@@ -41,7 +41,8 @@ export function checkDraw(d: Draw, b: Barrel): Check[] {
     out.push({ level: 'stop', text: `This dose would take ${num(Math.ceil(1 / d.dosesInVial), 0)} whole vials. Check mg against mcg.` });
   } else if (d.dosesInVial < 1 - 1e-9) {
     out.push({ level: 'care', text: 'This dose is more than one whole vial holds. If you did not mean to use two, check mg against mcg.' });
-  } else if (d.ml > b.capacityMl + 1e-9) {
+  }
+  if (d.dosesInVial >= 0.2 && d.ml > b.capacityMl + 1e-9) {
     out.push({ level: 'stop', text: `This does not fit your syringe: ${num(d.units, 1)} units, and it holds ${b.units}. Check the dose and the water.` });
   }
   if (d.units < 5 && d.units > 0) {
@@ -100,7 +101,7 @@ export function lateness(slot: Stamp, next: Stamp | null, at: Stamp, c: Compound
 /** Compare a dose about to be logged with the last one taken and with the plan. Both, or an overdose logged once would excuse the next. */
 export function checkJump(dose: number, unit: DoseUnit, last: { amount: number; unit: DoseUnit } | null, planned: number | null): Check | null {
   const ref = last ? convert(last.amount, last.unit, unit) : null;
-  if (planned !== null && Math.abs(dose - planned) <= planned * 0.001 && (ref === null || dose / ref < 5)) return null;
+  if (planned !== null && Math.abs(dose - planned) <= planned * 0.001 && (ref === null || dose / ref < 2.5)) return null;
   if (!(dose > 0)) return null;
   const vsLast = ref ? dose / ref : 0, vsPlan = planned ? dose / planned : 0;
   // a step up you planned and are partway into is measured from the plan; five times either one is a stop

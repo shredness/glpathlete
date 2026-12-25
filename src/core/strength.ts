@@ -185,6 +185,9 @@ export function compare(base: Session[], recent: Session[]): { ratio: number; ba
   // Matching the old best set outright settles it. Compared as lifted, so rir cannot argue with it.
   const proof = recent.some((s) => s.best.load >= baseBest.load * 0.999 && s.best.reps + (s.best.rir ?? 0) >= baseBest.reps + (baseBest.rir ?? 0));
   if (proof) ratio = Math.max(1, ratio);
+  // and the other way round: nobody is stronger on sets that are all lighter or shorter than the best one they started with
+  const eff = (b: Best) => b.reps + (b.rir ?? 0);
+  if (!proof && recent.every((s) => s.best.load <= baseBest.load && eff(s.best) <= eff(baseBest))) ratio = Math.min(1, ratio);
   return { ratio, base: baseBest, now, proof };
 }
 

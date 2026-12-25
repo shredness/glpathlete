@@ -1,5 +1,5 @@
 import { batch, computed, signal } from '@preact/signals';
-import { fillSettings, merge, mergeSettings } from './core/backup';
+import { fillSettings, merge, mergeSettings, settle } from './core/backup';
 import { now, today } from './core/dates';
 import { empty, settings0 } from './core/defaults';
 import { overview } from './core/insight';
@@ -85,6 +85,8 @@ export async function boot() {
     db = await open();
     try { data.value = await readAll(); } catch { data.value = await readAll(); }
     storage.value = 'ok';
+    const ahead = settle(data.value) as Write[];
+    if (ahead.length) { data.value = lay(data.value, ahead); await commit(ahead).catch(() => {}); }
   } catch (e) {
     // opened but not readable: the log is still in there, so nothing may be written over it
     storage.value = had ? 'unread' : 'memory';

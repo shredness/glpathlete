@@ -3,7 +3,7 @@ import { addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, rel
 import { APPROVAL_WORD, CHECKED, compound, PILL, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
-import { adherence, answered, dueOn, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
+import { adherence, answered, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
 import { holder, holders, needsMix, plan, portion } from '../core/portion';
 import { siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
@@ -150,7 +150,7 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const plan2: Protocol = { ...p, steps: [...p.steps.filter((x) => x.id !== next.id).map((x) => (moved.has(x.id) ? { ...x, from: moved.get(x.id)! } : x)), next].sort((a, b) => a.from.localeCompare(b.from)) };
   const fill = start < t && amount ? d.doses.filter((x) => inside(x, start) && x.note === FILLED && x.status === 'taken' && x.amount !== amount) : [];
   const x = amount && prev ? amount / prev.amount : 1;
-  const size: Check | null = checkSize(amount, p.unit, c) ?? (x >= 5 ? { level: 'stop', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check mg against mcg, and the decimal point.` } : null);
+  const size: Check | null = checkSize(amount, p.unit, c) ?? (x >= 5 ? { level: 'stop', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check mg against mcg, and the decimal point.` } : x >= 2.5 ? { level: 'care', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check it against what was prescribed.` } : null);
   const blocked = size?.level === 'stop' && !sure;
   const up = !!prev && !!amount && amount > prev.amount;
   const ok = !!amount && amount > 0 && !err;
@@ -237,7 +237,7 @@ export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onCl
   useEffect(() => setSure(false), [amt, vu, water, dose, du, bid]);
   async function submit() {
     if (!p || !vial || !water || !amt) return;
-    if (await save([{ c: 'vials', r: { ...vial, amount: amt, unit: vu, waterMl: water, mixedOn: on, useWithinDays: keep || null, ...(nasal && spray ? { sprayMl: spray } : {}) } as Vial }], { barrel: bid })) { onClose(); toast(vial.mixedOn ? 'Vial corrected' : 'Vial mixed', () => put('vials', vial)); }
+    if (await save([{ c: 'vials', r: { ...vial, amount: amt, unit: vu, waterMl: water, mixedOn: on, useWithinDays: keep || null, ...(vial.lost ? { lost: convert(vial.lost, vial.unit, vu) ?? vial.lost } : {}), ...(nasal && spray ? { sprayMl: spray } : {}) } as Vial }], { barrel: bid })) { onClose(); toast(vial.mixedOn ? 'Vial corrected' : 'Vial mixed', () => put('vials', vial)); }
   }
   return (
     <Sheet title={vial ? (vial.mixedOn ? `${p!.name} vial: water and date` : `Mix your ${p!.name} ${holder(p!.route)}`) : 'Mix and draw'} onClose={onClose} foot={vial ? <button type="button" class="btn" disabled={!water || !amt || (stop && !sure)} onClick={submit}>{vial.mixedOn ? 'Save changes' : 'Save mixed vial'}</button> : undefined}>
@@ -448,7 +448,7 @@ export function ProtocolPage() {
   return (
     <main>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => go('peptides')}><Icon n="back" /></button><div class="grow"><h1><Cap c={p.color} />{p.name}</h1><p>{cur ? `${showDose(cur.amount, p.unit)}, ${midSchedule(cur.schedule)}` : live ? `Starts ${fmtDay(steps[0].from, t)}` : `Ended ${fmtDay(p.endDate!, t)}`}</p></div><button type="button" class="link" onClick={() => setEdit(true)}>Edit</button></header>
-      <div class="stack row"><button type="button" class="btn" onClick={() => setDose({ protocol: p, slot: dueOn([p], d.doses, t).find((x) => !x.dose)?.slot })}>Log a dose</button>{live && <button type="button" class="btn ghost" onClick={() => setStep('new')}>Change dose</button>}</div>
+      <div class="stack row"><button type="button" class="btn" onClick={() => setDose({ protocol: p, slot: meant(p, d.doses, t) })}>Log a dose</button>{live && <button type="button" class="btn ghost" onClick={() => setStep('new')}>Change dose</button>}</div>
       {nx && <p class="hint">Next dose {relDay(nx.day, t)}, {fmtTime(nx.time)}.{lt ? ` Last taken ${relDay(lt.at.slice(0, 10), t)}.` : ''} <button type="button" class="link" onClick={() => setRemind(true)}>Remind me</button></p>}
       <div class="cols">
         <section class="block"><div class="bh"><h2>{vials.some((v) => v.pen) ? (vials.every((v) => v.pen) ? 'Pens' : 'Vials and pens') : holders(p.route)}</h2><button type="button" class="link" onClick={() => setVial('new')}>Add</button></div>

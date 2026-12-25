@@ -1,5 +1,5 @@
 import { addDays, daysBetween, today as now } from './dates';
-import { slots, stepNear } from './schedule';
+import { answered, slots, stepNear } from './schedule';
 import type { Day, Dose, DoseUnit, Protocol, Vial } from './types';
 import { convert } from './units';
 
@@ -64,6 +64,8 @@ export function supply(p: Protocol, vials: Vial[], doses: Dose[], today: Day): S
   const pools = mine.map((v) => ({ v, left: left(v, doses), until: goodUntil(v), opened: vialState(v) === 'open' }));
   let wasted = false;
   const taken = new Set(doses.filter((d) => !d.deleted && d.protocolId === p.id && d.slot).map((d) => d.slot));
+  // a time of day changed after today's dose was logged leaves the dose under its old name
+  for (const k of answered(p, doses, today, addDays(today, 14)).keys()) taken.add(k);
   let n = 0;
   let last: Day | null = null;
   for (const s of slots(p, today, addDays(today, 730))) {

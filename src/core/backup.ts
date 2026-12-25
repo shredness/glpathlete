@@ -90,6 +90,12 @@ export function checkData(d: unknown): Data {
   return out;
 }
 
+/**
+ * Records stamped more than a day ahead, from a time this phone's clock was fast, brought back to now. Left alone they
+ * would count as the oldest copy in the next merge, and an old backup would bring back what was corrected or deleted since.
+ */
+export const settle = (d: Data, at = Date.now()) => COLLECTIONS.flatMap((c) => (d[c] as Rec[]).filter((r) => (r.updatedAt ?? 0) > at + 86_400_000).map((r) => ({ c, r: { ...r, updatedAt: at } })));
+
 export interface MergeCount { added: number; updated: number }
 /** Newer copy of each record wins. Nothing on this device is lost unless the file holds a later edit of it. */
 export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>>; count: MergeCount } {

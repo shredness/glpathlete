@@ -1,4 +1,4 @@
-import { addDays, dayNum, daysBetween, hoursBetween, weekday, WEEKDAYS, fmtTime } from './dates';
+import { addDays, dayNum, daysBetween, hoursBetween, weekday, WEEKDAYS, fmtTime, now } from './dates';
 import type { Day, Dose, Protocol, Schedule, Stamp, Step } from './types';
 
 export interface Slot { key: string; day: Day; time: string; step: Step; protocolId: string }
@@ -140,6 +140,15 @@ export function matchSlot(p: Protocol, doses: Dose[], at: Stamp): string | undef
     if (h !== null && h < bestD) { best = s.key; bestD = h; }
   }
   return best;
+}
+
+/** The planned dose someone means when they log one from the peptide itself, not from a row on Today. */
+export function meant(p: Protocol, doses: Dose[], day: Day, at: Stamp = now()): Slot | undefined {
+  const open = dueOn([p], doses, day, at.slice(11, 16)).filter((x) => !x.dose).map((x) => x.slot);
+  // a weekly dose that is late has the label's advice to show, so the oldest one waiting comes first
+  if (open[0] && gapDays(open[0].step.schedule) >= 5) return open[0];
+  const key = matchSlot(p, doses, at);
+  return open.find((s) => s.key === key);
 }
 
 export interface Due { protocol: Protocol; slot: Slot; lateDays: number; dose?: Dose; /** a weekly dose too late to be waiting, still unexplained */ missed?: boolean }

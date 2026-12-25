@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, now, offsetAt } from '../core/dates';
+import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, hoursBetween, now, offsetAt } from '../core/dates';
 import { compound } from '../core/compounds';
 import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkSize, lateness, sayDose, type Check } from '../core/mix';
 import { alongside, holder, needsMix, plan, portion, vialName } from '../core/portion';
@@ -70,7 +70,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const siteDoses = others.filter((x) => inj.includes(x.protocolId));
   const [site, setSite] = useState<string | undefined>(dose ? dose.site : undefined);
   const vials = vialsFor(p, d.vials).filter((v) => vialState(v) === 'open' || v.id === dose?.vialId || v.id === dose?.split?.vialId);
-  const [vialId, setVialId] = useState<string | undefined>(dose ? dose.vialId : pickVial(p, d.vials, d.doses, step?.amount ?? null, day.value).vial?.id);
+  const [vialId, setVialId] = useState<string | undefined>(dose?.status === 'taken' ? dose.vialId : pickVial(p, d.vials, d.doses, step?.amount ?? null, day.value).vial?.id);
   const [mixing, setMixing] = useState(false);
   const [reason, setReason] = useState(dose?.reason ?? '');
   const [note, setNote] = useState(dose?.note ?? '');
@@ -117,7 +117,9 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
     const until = v && goodUntil(v);
     if (until && until < at.slice(0, 10) && mode === 'taken') checks.push({ level: 'care', text: `${v === vial ? 'This' : 'The other'} ${holder(p.route, v)} was good until ${fmtDay(until, day.value)}.` });
   }
-  const twin = others.find((x) => same.has(x.protocolId) && x.status === 'taken' && x.at.slice(0, 10) === at.slice(0, 10) && !planned(x) && step.schedule.every !== 'asNeeded' && slots(p, (slot?.day ?? at).slice(0, 10), (slot?.day ?? at).slice(0, 10)).length < 2);
+  // yesterday's bedtime dose taken past midnight is not today's
+  const other = (x: Dose) => x.protocolId === p.id && !!x.slot && !!slot && x.slot !== slot.key && Math.abs(hoursBetween(x.at, at)) >= gapHours(step.schedule) * 0.4;
+  const twin = others.find((x) => same.has(x.protocolId) && x.status === 'taken' && x.at.slice(0, 10) === at.slice(0, 10) && !planned(x) && !other(x) && step.schedule.every !== 'asNeeded' && slots(p, (slot?.day ?? at).slice(0, 10), (slot?.day ?? at).slice(0, 10)).length < 2);
   if (twin && mode === 'taken') checks.push({ level: 'stop', about: 'time', text: `You already logged ${showDose(twin.amount, twin.unit)}${twin.protocolId === p.id ? '' : ` under ${d.protocols.find((x) => x.id === twin.protocolId)?.name}`} on this day, at ${fmtTime(twin.at)}.` });
   if (bare && vials.length + (sealed ? 1 : 0) > 0) checks.push({ level: 'care', text: sealed ? `Nothing is open. ${needsMix(p.route, sealed) ? 'Mix' : 'Open'} the next one below, or this dose will not come off your stock.` : 'Nothing you have open fits this dose, so it will not come off your stock.' });
   // a dose already in the log, opened to add a note, was answered when it was logged

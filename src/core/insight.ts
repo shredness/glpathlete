@@ -2,7 +2,7 @@ import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
 import { gapDays, sortedSteps } from './schedule';
-import { against, BASE_BEFORE, baseline, bestOf, indexSeries, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
+import { against, BASE_BEFORE, baseline, bestOf, indexSeries, lighterBody, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
 import { convert } from './units';
 import type { Data, Day, Exercise, Protocol, Step } from './types';
 
@@ -218,7 +218,8 @@ export interface ThenNow { exercise: Exercise; then: Best; now: Best; thenKg: nu
 export function thenAndNow(d: Data, o: Overview): ThenNow[] {
   const tr = trend(weighIns(d.body)), out: ThenNow[] = [];
   for (const l of o.strength.lifts) {
-    if (l.since || !l.base) continue;
+    // a lift judged under its start, with the reps left in the tank counted, is not also one that was kept
+    if (l.since || !l.base || (l.verdict === 'below' && !lighterBody(l))) continue;
     const all = o.map.get(l.exercise.id) ?? [];
     const then = baseline(all, o.start).map((s) => s.plain).reduce((m, s) => (s.est > m.est ? s : m));
     const thenKg = weightOn(then.day, tr);

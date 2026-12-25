@@ -53,6 +53,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   }
 
   // 2. Strength
+  const low = new Set<string>();
   if (o) {
     // counted from the log itself: in the weeks after a first dose most sessions belong to the start, not to now
     const hard = [...o.map.values()].filter((all) => all.filter((s) => !s.easy && s.day > addDays(today, -28) && s.day <= today).length >= 2);
@@ -60,14 +61,15 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const r = rate(weighIns(d.body), today);
     const fast = r && r.points >= 6 && r.pctPerWeek <= -FAST_LOSS;
     const u = d.settings.weightUnit;
-    const sets = (l: LiftReport) => { const w = (b: NonNullable<LiftReport['base']>) => (l.exercise.kind === 'weight' ? `${withKg(b.kg, u)} × ${b.reps}` : `${b.reps} reps`); return `${w(l.base!)} then, ${w(l.now!)} now`; };
+    const sets = (l: LiftReport) => { const w = (b: NonNullable<LiftReport['base']>) => (l.exercise.kind === 'weight' ? `${withKg(b.kg, u)} × ${b.reps}` : `${b.reps} reps`) + (b.rir ? ` with ${num(b.rir, 0)} to spare` : ''); return `${w(l.base!)} then, ${w(l.now!)} now`; };
+    for (const x of slip) low.add(x.l.exercise.id);
     const main = mainProtocol(d), steps = main ? byDose(d, main, o) : [];
     if (slip.length >= 2 && slip.length >= hard.length / 3) {
       slip.sort((a, b) => b.s!.drop - a.s!.drop);
       const names = slip.slice(0, 3).map((x) => x.l.exercise.name);
       const prot = d.body.filter((b) => !b.deleted && b.id > addDays(today, -14) && b.proteinG !== undefined).map((b) => b.proteinG!);
       const avg = prot.length >= 5 ? prot.reduce((a, b) => a + b, 0) / prot.length : null;
-      const low = avg !== null && d.settings.proteinGoal && avg < d.settings.proteinGoal * 0.85;
+      const thin = avg !== null && d.settings.proteinGoal && avg < d.settings.proteinGoal * 0.85;
       const cur = steps.at(-1), since = cur?.current && steps.length > 1 && cur.days <= 28 ? cur : null;
       out.push({
         id: `slip-${names.join('-').toLowerCase()}-${addDays(today, -(daysBetween('2020-01-06', today) % 7))}`, tone: 'look', lead: true,
@@ -75,12 +77,12 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         body: `${slip.slice(0, 3).map((x) => `${x.l.exercise.name} −${num(x.s!.drop * 100, 0)}%`).join(', ')}${slip.length > 3 ? `, and ${slip.length - 3} more` : ''}, against the month before.` +
           (since ? ` You moved to ${showDose(since.step.amount, main!.unit)} ${since.days - 1} days ago, which may or may not have to do with it.` : '') +
           (fast ? ` You are also losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week, which is quick.` : '') +
-          (low ? ` Protein has averaged ${num(avg!, 0)} g against your target of ${d.settings.proteinGoal} g.` : ''),
+          (thin ? ` Protein has averaged ${num(avg!, 0)} g against your target of ${d.settings.proteinGoal} g.` : ''),
         list: ['Planned light? Mark those workouts easy and this goes away.', 'Rough week, poor sleep or little food? See if the next two sessions come back.', 'Still down after that? Raise it with your coach or whoever prescribes for you.'],
         because: 'Your best sets in the last two hard sessions of each lift, against the four weeks before.', source: LEAN, go: { label: 'See your lifts', to: 'progress' },
       });
     } else if (o.weeks >= 6) {
-      const low = o.strength.lifts.filter((l) => l.verdict === 'below' && !lighterBody(l) && l.recentSessions >= 2 && l.ratio! < 0.95).sort((a, b) => a.ratio! - b.ratio!);
+      const under = o.strength.lifts.filter((l) => l.verdict === 'below' && !lighterBody(l) && l.recentSessions >= 2 && l.ratio! < 0.95).sort((a, b) => a.ratio! - b.ratio!);
       const when = (l: LiftReport) => {
         const falls = steps.flatMap((x) => { const y = x.lifts.find((z) => z.exercise.id === l.exercise.id); return y && y.ratio <= 0.97 ? [{ at: showDose(x.step.amount, main!.unit), by: 1 - y.ratio }] : []; });
         // doses with too few sessions are not seen here, so the ones that are have to account for most of it
@@ -88,14 +90,15 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         const hits = falls.map((x) => x.at);
         return hits.length === 1 ? ` Most of it came while you were on ${hits[0]}.` : hits.length > 1 ? ` It came down on ${hits.slice(0, -1).join(', ')} and again on ${hits.at(-1)}.` : '';
       };
-      if (low.length === 1) out.push({
-        id: `under-${low[0].exercise.id}-${today.slice(0, 7)}`, tone: 'look', title: `${low[0].exercise.name} is ${num((1 - low[0].ratio!) * 100, 0)}% under ${low[0].since ? `where it began on ${fmtDay(low[0].since, today)}` : 'where you started'}`,
-        body: `${sets(low[0])}.${when(low[0])} You trained it hard ${low[0].recentSessions} times in the last four weeks.`,
-        because: 'Your best set of the last 28 days, against your first weeks.', go: { label: 'See when it dropped', to: `lift/${low[0].exercise.id}` },
+      for (const l of under) low.add(l.exercise.id);
+      if (under.length === 1) out.push({
+        id: `under-${under[0].exercise.id}-${today.slice(0, 7)}`, tone: 'look', title: `${under[0].exercise.name} is ${num((1 - under[0].ratio!) * 100, 0)}% under ${under[0].since ? `where it began on ${fmtDay(under[0].since, today)}` : 'where you started'}`,
+        body: `${sets(under[0])}.${when(under[0])} You trained it hard ${under[0].recentSessions} times in the last four weeks.`,
+        because: 'Your best set of the last 28 days, against your first weeks.', go: { label: 'See when it dropped', to: `lift/${under[0].exercise.id}` },
       });
-      if (low.length > 1) out.push({
-        id: `under-${low.length}-${low[0].exercise.id}-${today.slice(0, 7)}`, tone: 'look', lead: o.strength.split, title: `${low.length} lifts are under where you started`,
-        body: `${low.slice(0, 5).map((l) => `${l.exercise.name} −${num((1 - l.ratio!) * 100, 0)}% (${sets(l)})`).join('. ')}.${low.length > 5 ? ` And ${low.length - 5} more.` : ''}`,
+      if (under.length > 1) out.push({
+        id: `under-${under.length}-${under[0].exercise.id}-${today.slice(0, 7)}`, tone: 'look', lead: o.strength.split, title: `${under.length} lifts are under where you started`,
+        body: `${under.slice(0, 5).map((l) => `${l.exercise.name} −${num((1 - l.ratio!) * 100, 0)}% (${sets(l)})`).join('. ')}.${under.length > 5 ? ` And ${under.length - 5} more.` : ''}`,
         because: 'Your best set of the last 28 days on each lift, against your first weeks.', go: { label: 'See your lifts', to: 'progress' },
       });
     }
@@ -103,7 +106,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       const s = o.strength.ratio;
       out.push({
         id: `fast-${today.slice(0, 7)}`, tone: 'look', title: `You are losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week`,
-        body: s && s >= 0.97 ? 'Your lifts are holding, which is the thing to keep an eye on at this pace.' : 'That is quick. In trials a quarter to a third of weight lost was lean mass, and less when people lifted. Keep logging your main lifts so you can see which way it goes.',
+        body: s && s >= 0.97 && !o.strength.split && !low.size ? 'Your lifts are holding, which is the thing to keep an eye on at this pace.' : 'That is quick. In trials a quarter to a third of weight lost was lean mass, and less when people lifted. Keep logging your main lifts so you can see which way it goes.',
         because: `A straight-line fit through ${r!.points} weigh-ins over five weeks.`, source: LEAN,
       });
     }
@@ -232,7 +235,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       because: 'Each lift done at least twice in the two weeks before the change and twice in the two weeks after it. A lift has to be 8% down to be named, because two sessions against two can differ by several percent on their own.', go: { label: 'See each dose', to: 'progress' },
     }); else if (!chk.full) out.push({
       id: `dose-${p0.id}-${chk.amount}-early`, tone: 'todo', title: `Day ${chk.day} on ${amt}`,
-      body: `${chk.lifts.length ? `${chk.lifts.length} of ${chk.trained} lifts checked so far. ${names ? `${cap(names)}.` : 'Holding.'}` : `Do your usual lifts twice each and this will say how they took it.`} Full picture on ${fmtDay(chk.ends)}.`,
+      body: `${chk.lifts.length ? `${chk.lifts.length} of ${chk.trained} lifts checked so far. ${names ? `${cap(names)}.` : held === chk.lifts.length ? 'Holding.' : `${held} of ${chk.lifts.length} held.`}` : `Do your usual lifts twice each and this will say how they took it.`} Full picture on ${fmtDay(chk.ends)}.`,
       because: 'Your lifts since the change, against the two weeks before it.', go: { label: 'See each dose', to: 'progress' },
     });
   }
@@ -240,14 +243,14 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   // 7. Something worth being glad about, kept to one and made only of sets that happened
   if (o && o.weeks >= 4) {
     // down a month or two ago and level again now is worth more than any total
-    const back = o.strength.lifts.find((l) => !l.since && (l.verdict === 'holding' || l.verdict === 'up') && [28, 56].some((n) => [n, n + 7].every((m) => {
+    const back = o.strength.lifts.find((l) => !l.since && !low.has(l.exercise.id) && (l.verdict === 'holding' || l.verdict === 'up') && [28, 56].some((n) => [n, n + 7].every((m) => {
       // low on two readings a week apart, and not while the first weeks were still being counted
       const day = addDays(today, -m);
       if (day < addDays(o.start, 21)) return false;
       const was = reportLift(l.exercise, o.map.get(l.exercise.id)!, o.start, day);
       return was.verdict === 'below' && was.ratio! <= 0.95 && !lighterBody(was);
     })));
-    const kept = thenAndNow(d, o), tn = kept[Math.floor(daysBetween('2020-01-06', today) / 7) % Math.max(1, Math.min(3, kept.length))];
+    const kept = thenAndNow(d, o).filter((x) => !low.has(x.exercise.id)), tn = kept[Math.floor(daysBetween('2020-01-06', today) / 7) % Math.max(1, Math.min(3, kept.length))];
     if (back) out.push({
       id: `back-${back.exercise.id}-${today.slice(0, 7)}`, tone: 'good', title: `${back.exercise.name} is back`,
       body: `It had dropped under your start. Your best of the last four weeks is level with it again${back.verdict === 'up' ? ', and then some' : ''}.`,
