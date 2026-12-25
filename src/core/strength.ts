@@ -57,7 +57,7 @@ export function loadOf(set: WorkSet, ex: Exercise, bw: number | null): number | 
 }
 
 export interface Best { day: Day; kind: Exercise['kind']; kg: number; reps: number; rir?: number; load: number; est: number; bw: number | null }
-export interface Session { day: Day; /** when it began, so two on one day keep their order */ at: string; workoutId: string; easy: boolean; plan?: string; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number; /** the most weight in any working set, whatever its reps */ heavy: number }
+export interface Session { day: Day; /** when it began, so two on one day keep their order */ at: string; workoutId: string; easy: boolean; /** in time off, which is why it counts as easy */ off?: boolean; plan?: string; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number; /** the most weight in any working set, whatever its reps */ heavy: number }
 
 const eff = (b: Best) => b.reps + (b.rir ?? 0);
 const sameKg = (a: Best, b: Best) => Math.abs(a.kg - b.kg) < 0.01;
@@ -96,7 +96,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
         if (b && (!plain || beats(b, plain))) plain = b;
       }
     }
-    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy || !!offOn(breaks, day, ex.id), best, plain: plain!, volume, heavy, plan: w.name });
+    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy || !!offOn(breaks, day, ex.id), ...(offOn(breaks, day, ex.id) ? { off: true } : {}), best, plain: plain!, volume, heavy, plan: w.name });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -208,6 +208,8 @@ export interface LiftReport {
   verdict: Verdict;
   /** set when this lift was first logged after the start window, so it is measured from here instead */
   since: Day | null;
+  /** there are sessions before that day, easy ones or in time off, so it was not new then */
+  earlier?: boolean;
   /** now / start, 1 = the same */
   ratio: number | null;
   base: Best | null;
@@ -250,7 +252,7 @@ export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day):
   const seen = all.filter((s) => s.day <= asOf);
   const r: LiftReport = { exercise: ex, verdict: 'unclear', since: null, ratio: null, base: null, now: null, perKg: null, recentSessions: 0, totalSessions: seen.length, light: null, why: '' };
   const { sessions: base, late } = startOf(seen, start);
-  if (late && base.length) r.since = base[0].day;
+  if (late && base.length) { r.since = base[0].day; if (seen.some((s) => s.easy && s.day < r.since!)) r.earlier = true; }
   r.base = top(base);
   if (!r.base || base.length < 2) { r.why = 'Needs two sessions to set a starting point.'; return r; }
   const baseIds = new Set(base.map((s) => s.workoutId));
@@ -260,7 +262,7 @@ export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day):
   const recent = recentAll.filter((s) => !s.easy);
   r.recentSessions = recent.length;
   if (!recent.length) {
-    r.why = recentAll.length ? `Only easy sessions in the last ${RECENT_DAYS} days.` : seen.length > base.length ? `Not trained in the last ${RECENT_DAYS} days.` : 'Nothing to compare with your start yet.';
+    r.why = recentAll.length ? recentAll.some((s) => s.off) ? `Nothing outside your time off in the last ${RECENT_DAYS} days.` : `Only easy sessions in the last ${RECENT_DAYS} days.` : seen.length > base.length ? `Not trained in the last ${RECENT_DAYS} days.` : 'Nothing to compare with your start yet.';
     return r;
   }
   let c = compare(base, recent)!;
@@ -330,7 +332,7 @@ export const median = (xs: number[]): number | null => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftReport[]; counted: number; /** lifts in the headline that are under their start, furthest first */ down: LiftReport[]; /** enough of them are down that the middle result alone would hide it */ split: boolean; /** coming back after weeks off: this many of the lifts from the start have been done twice, out of this many */ back: { n: number; of: number } | null; /** set when no lift goes back to the start, so all of it is measured from here */ since: Day | null }
+export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftReport[]; counted: number; /** lifts in the headline that are under their start, furthest first */ down: LiftReport[]; /** enough of them are down that the middle result alone would hide it */ split: boolean; /** coming back after weeks off: this many of the lifts from the start have been done twice, out of this many */ back: { n: number; of: number } | null; /** set when no lift goes back to the start, so all of it is measured from here */ since: Day | null; /** and sessions before that did not count */ earlier?: boolean }
 
 export type SessionMap = Map<string, Session[]>;
 export function sessionMap(exercises: Exercise[], workouts: Workout[], body: BodyDay[], breaks: Break[] = []): SessionMap {
@@ -371,7 +373,25 @@ export function strengthIndex(exercises: Exercise[], map: SessionMap, start: Day
   const down = use.filter((l) => l.verdict === 'below' && !lighterBody(l)).sort((a, b) => a.ratio! - b.ratio!);
   const ratio = median(ratios);
   if (back) return { asOf, ratio: null, lifts, counted: 0, down: [], split: false, back, since: null };
-  return { asOf, ratio, down, back, split: ratio !== null && verdictOf(ratio) !== 'below' && down.length >= 2 && (down.length >= 3 || down.length >= ratios.length / 4) || ratio !== null && verdictOf(ratio) !== 'below' && down.some((l) => BIG.has(l.exercise.id) && l.ratio! <= 0.92), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0] };
+  return { asOf, ratio, down, back, split: ratio !== null && verdictOf(ratio) !== 'below' && down.length >= 2 && (down.length >= 3 || down.length >= ratios.length / 4) || ratio !== null && verdictOf(ratio) !== 'below' && down.some((l) => BIG.has(l.exercise.id) && l.ratio! <= 0.92), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0], ...(!old.length && known.some((l) => l.earlier) ? { earlier: true } : {}) };
+}
+
+/**
+ * The weeks before the start, on the same scale: each lift's best of the four weeks up to that day against its own start.
+ * It says where someone was coming from. Only lifts that go back to the start are in it, and at least half of those have to
+ * have been done.
+ */
+export function beforeStart(map: SessionMap, start: Day, asOf: Day, days: Day[]): { day: Day; ratio: number }[] {
+  const lifts = [...map.values()].flatMap((all) => { const seen = all.filter((s) => s.day <= asOf), { sessions, late } = startOf(seen, start); return !late && sessions.length >= 2 ? [{ hard: seen.filter((s) => !s.easy), base: sessions }] : []; });
+  return days.flatMap((day) => {
+    const xs = lifts.flatMap(({ hard, base }) => {
+      const then = hard.filter((s) => s.day > addDays(day, -RECENT_DAYS) && s.day <= day);
+      if (then.length < 2) return [];
+      const c = compare(base, then)!, p = mixed([...base, ...then]) ? compare(plainly(base), plainly(then))!.ratio : c.ratio;
+      return [smaller(c.ratio, p)];
+    });
+    return xs.length && xs.length >= lifts.length / 2 ? [{ day, ratio: median(xs)! }] : [];
+  });
 }
 
 /** The index at each of the given days, for a chart. */
@@ -391,7 +411,7 @@ export function records(w: Workout, exercises: Exercise[], map: SessionMap): Rec
   for (const ex of exercises) {
     const all = map.get(ex.id);
     const me = all?.find((s) => s.workoutId === w.id);
-    if (!all || !me) continue;
+    if (!all || !me || me.easy) continue;
     const prev = all.filter((s) => s.workoutId !== w.id && s.at <= me.at);
     if (prev.length < 3) continue;
     const was = Math.max(...prev.map((s) => s.best.est));

@@ -1,10 +1,11 @@
+import { nearby, SETTLE } from './breaks';
 import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
 import { gapDays, sortedSteps } from './schedule';
-import { against, atBodies, BASE_BEFORE, baseline, bestOf, evenly, heaviestBody, HOLD, indexSeries, lighterBody, matched, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
+import { against, atBodies, BASE_BEFORE, baseline, beforeStart, bestOf, evenly, heaviestBody, HOLD, indexSeries, lighterBody, matched, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
 import { convert } from './units';
-import type { Data, Day, Exercise, Protocol, Step } from './types';
+import type { Break, Data, Day, Exercise, Protocol, Step } from './types';
 
 export interface Overview {
   start: Day;
@@ -92,10 +93,24 @@ function gapPoints(d: Data, o: Overview): { weight: { day: Day; v: number }[]; s
   const inRange = (x: Day) => x >= o.start && x <= o.asOf;
   return {
     strength,
-    weight: base ? [{ day: o.weighedFrom ?? o.start, v: 1 }, ...tr.filter((p) => p.day > (o.weighedFrom ?? o.start) && p.day <= o.asOf).map((p) => ({ day: p.day, v: p.kg / base }))] : [],
+    // one weigh-in is a number and not a line: nothing says the weight has stayed there since
+    weight: base && pts.filter((p) => p.day <= o.asOf).length > 1 ? [{ day: o.weighedFrom ?? o.start, v: 1 }, ...tr.filter((p) => p.day > (o.weighedFrom ?? o.start) && p.day <= o.asOf).map((p) => ({ day: p.day, v: p.kg / base }))] : [],
     dots: base ? pts.filter((p) => inRange(p.day)).map((p) => ({ day: p.day, v: p.kg / base })) : [],
   };
 }
+
+/** How far back the chart reaches before the start, for someone who was logging already. */
+export const PRIOR_WEEKS = 12;
+export interface Prior { from: Day; strength: { day: Day; v: number }[]; weight: { day: Day; v: number }[] }
+/** The months before the first dose, which are what the ones after it are really held against. */
+export const prior = kept((d: Data, o: Overview): Prior | null => {
+  if (o.strength.since) return null;
+  const days = Array.from({ length: PRIOR_WEEKS - 1 }, (_, i) => addDays(o.start, -7 * (PRIOR_WEEKS - i)));
+  const strength = beforeStart(o.map, o.start, o.asOf, days).map((p) => ({ day: p.day, v: p.ratio }));
+  if (strength.length < 3) return null;
+  const from = strength[0].day, near = !o.startKg || o.weighedFrom ? [] : trend(weighIns(d.body)).filter((p) => p.day >= from && p.day < o.start);
+  return { from, strength: [...strength, { day: o.start, v: 1 }], weight: near.length > 1 ? [...near.map((p) => ({ day: p.day, v: p.kg / o.startKg! })), { day: o.start, v: 1 }] : [] };
+});
 
 /** The protocol doses are compared by: the one chosen, else the running one with the most dose changes. */
 export function mainProtocol(d: Data): Protocol | null {
@@ -153,6 +168,8 @@ export interface StepRow {
   off?: boolean;
   /** lifts that went under their range for good while on it, and how many days in that was */
   left: { exercise: Exercise; day: Day; into: number }[];
+  /** time off in the weeks being compared, or just before them */
+  near: Break[];
   /** lifts done in its last two weeks, whether or not there was enough before it to compare them with */
   done: number;
 }
@@ -214,6 +231,7 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
       kg, kgTo, alone, pctPerWeek: kg !== null ? ((kg / fit[0].kg) * 100 * 7) / span : null,
       strength: days >= 14 && lifts.length >= 2 ? median(lifts.map((x) => x.ratio)) : null, lifts,
       left: turns.filter((x) => x.day >= m.from && x.day <= m.to).map((x) => ({ ...x, into: daysBetween(m.from, x.day) })),
+      near: nearby(d.breaks, addDays(m.from, -14), m.to).filter((b) => b.from <= m.from || (b.to ?? m.to) >= addDays(upTo, -13 - SETTLE)),
       done: [...o.map.values()].filter((ss) => ss.some((s) => !s.easy && s.day >= m.from && s.day > addDays(upTo, -14) && s.day <= upTo)).length,
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),
@@ -254,7 +272,7 @@ function around(d: Data, map: SessionMap, from: Day, to: Day): LiftChange[] {
   return out;
 }
 
-export interface DoseCheck { amount: number; day: number; /** two full weeks are in, so both sides are the same length */ full: boolean; lifts: LiftChange[]; trained: number; /** done twice before the change and not yet since */ once: number; down: LiftChange[]; ends: Day }
+export interface DoseCheck { amount: number; day: number; /** two full weeks are in, so both sides are the same length */ full: boolean; lifts: LiftChange[]; trained: number; /** done twice before the change and not yet since */ once: number; down: LiftChange[]; ends: Day; near: Break[] }
 /** While a dose is new: which lifts have been done twice on it, and how they compare with the two weeks before. */
 export function doseCheck(d: Data, p: Protocol, o: Overview): DoseCheck | null {
   const rows = byDose(d, p, o), now = rows.at(-1);
@@ -263,7 +281,7 @@ export function doseCheck(d: Data, p: Protocol, o: Overview): DoseCheck | null {
   const twice = (all: Session[], a: Day, b: Day) => all.filter((s) => !s.easy && s.day >= a && s.day <= b).length >= 2, ends = addDays(now.from, 13);
   const before = [...o.map.values()].filter((all) => twice(all, addDays(now.from, -14), addDays(now.from, -1))), trained = before.length, once = before.filter((all) => !twice(all, now.from, ends)).length;
   if (!trained) return null;
-  return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts, trained, once, down: fell(lifts), ends };
+  return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts, trained, once, down: fell(lifts), ends, near: now.near };
 }
 
 export interface Turn { last: Day | null; since: Day; sessions: number; dose: { amount: number; from: Day; up: boolean } | null; before: Stretch; after: Stretch }
@@ -312,7 +330,7 @@ export function thenAndNow(d: Data, o: Overview): ThenNow[] {
     const thenKg = weightOn(then.day, tr);
     if (!thenKg || !near(then.day)) continue;
     const helped = l.exercise.kind === 'assisted';
-    const hits = all.filter((s) => s.day > addDays(o.asOf, -RECENT_DAYS) && s.day > then.day && near(s.day)).map((s) => s.plain).filter((s) => (helped ? s.kg <= then.kg + 0.01 : s.kg >= then.kg - 0.01) && s.reps >= then.reps);
+    const hits = all.filter((s) => s.day > addDays(o.asOf, -RECENT_DAYS) && s.day > then.day && !s.easy && near(s.day)).map((s) => s.plain).filter((s) => (helped ? s.kg <= then.kg + 0.01 : s.kg >= then.kg - 0.01) && s.reps >= then.reps);
     const now = hits.sort((a, b) => (Math.abs(a.est - b.est) > 1e-6 ? b.est - a.est : b.reps - a.reps || b.day.localeCompare(a.day)))[0];
     const nowKg = now && weightOn(now.day, tr);
     if (!nowKg || nowKg > thenKg * 0.98) continue;

@@ -1,4 +1,3 @@
-import { days as daysOff, offOn } from './breaks';
 import { addDays, weekday } from './dates';
 import { AREAS } from './exercises';
 import { isWork } from './strength';
@@ -8,7 +7,8 @@ import type { Break, Data, Day } from './types';
 export const USUAL_WEEKS = 4;
 export interface AreaSets { area: string; now: number; /** a middling week, from the last full ones; null until there are two */ usual: number | null }
 export const mondayOf = (d: Day): Day => addDays(d, -((weekday(d) + 6) % 7));
-const mostlyOff = (bs: Break[], monday: Day) => Array.from({ length: 7 }, (_, i) => offOn(bs, addDays(monday, i))).filter((b) => b && daysOff(b, addDays(monday, 6)) >= 3).length >= 3;
+/** Three days or more of the week off, from everything or from a lift for this part of the body. */
+const mostlyOff = (bs: Break[], monday: Day, inArea: (id: string) => boolean) => Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((x) => bs.some((b) => !b.deleted && x >= b.from && (!b.to || x <= b.to) && (!b.lifts?.length || b.lifts.some(inArea)))).length >= 3;
 
 /**
  * Working sets this week for each part of the body, beside the usual week. A lift counts once, for the part it is filed
@@ -33,10 +33,13 @@ export function weekSets(d: Data, today: Day): { rows: AreaSets[]; workouts: num
   }
   if (!first || !count.size) return null;
   // the week the log began in may be half a week
-  const full = Array.from({ length: USUAL_WEEKS }, (_, i) => addDays(monday, -7 * (i + 1))).filter((m) => first! <= m && !mostlyOff(d.breaks, m));
+  const last = Array.from({ length: USUAL_WEEKS }, (_, i) => addDays(monday, -7 * (i + 1))).filter((m) => first! <= m);
+  let of = 0;
   const rows = AREAS.flatMap((a) => {
+    const full = last.filter((m) => !mostlyOff(d.breaks, m, (id) => area.get(id) === a));
+    of = Math.max(of, full.length);
     const now = by.get(monday)?.get(a) ?? 0, usual = full.length >= 2 ? Math.round(full.reduce((n, m) => n + (by.get(m)?.get(a) ?? 0), 0) / full.length) : null;
     return now || usual ? [{ area: a, now, usual }] : [];
   });
-  return rows.length ? { rows, workouts: count.get(monday) ?? 0, of: full.length } : null;
+  return rows.length ? { rows, workouts: count.get(monday) ?? 0, of } : null;
 }

@@ -68,7 +68,7 @@ really happened, a drop is never hidden behind an average, and none of it is beh
 ### 5. Reminders that fire
 - "try to edit the reminder times and it never saves it… I get several reminders per day on the same shot" (SHOTLOG, Nov 2025). "I wish the reminder notifications let you set a window" (StackTrackr, Aug 2026).
 
-**Built as:** a calendar file, so the phone's own calendar does the reminding. Entries say only "Scheduled item" unless you choose otherwise.
+**Built as:** a calendar file, so the phone's own calendar does the reminding. Each dose time is one repeating entry, doses at the same time share one, and it can warn a week before stock runs out. Entries say only "Scheduled item" unless you choose otherwise.
 
 ### 6. Train around the shot
 - One Strongly reviewer found the fatigue was "really two days later", not the day after, and now plans workouts around it (Jul 2026, paraphrased).

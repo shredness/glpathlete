@@ -3,11 +3,11 @@ import { effectName, rate, trend, weighIns } from './body';
 import { compound } from './compounds';
 import { byDose, doseCheck, fell, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
-import { unsettled } from './breaks';
+import { sayWhy, unsettled } from './breaks';
 import { BIG } from './exercises';
 import { lighterBody, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
-import type { Data, Day, Protocol, Settings } from './types';
-import { holder, needsMix } from './portion';
+import type { Data, Day, Protocol, Settings, Vial } from './types';
+import { holder, holders, needsMix } from './portion';
 import { convert, fromKg, num, showDose, withKg } from './units';
 import { currentVial, goodUntil, left, supply, vialsFor, vialState } from './vials';
 
@@ -152,6 +152,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   }
 
   // 4. Doses
+  const shelf = (p: Protocol, v?: Vial | null) => `See ${v?.pen ? 'pens' : holders(p.route).toLowerCase()}`;
   const shut = (p: Protocol) => vialsFor(p, d.vials).find((x) => vialState(x) === 'sealed');
   const runs: Notice[] = [], olds: Notice[] = [];
   for (const x of d.doses) {
@@ -189,13 +190,13 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       });
     }
     const v = currentVial(p, d.vials, d.doses, today);
-    const until = v && goodUntil(v);
+    const until = v && goodUntil(v), multi = holder(p.route, v) === 'vial';
     if (v && until && until < today) {
       olds.push({
         id: `old-${v.id}`, tone: 'look', title: `Your ${p.name} ${holder(p.route, v)} is past its date`,
-        body: `It was good until ${fmtDay(until, today)}. Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.`,
+        body: `It was good until ${fmtDay(until, today)}. ${multi ? 'Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.' : 'The leaflet or the pharmacy says how long it keeps once opened.'}`,
         because: v.mixedOn && v.useWithinDays ? `${v.waterMl && !v.ready ? 'Mixed' : 'Opened'} ${fmtDay(v.mixedOn, today)}, with ${v.useWithinDays} days to use it.` : 'The expiry date you entered.',
-        source: { label: 'CDC on multi-dose vials', url: 'https://www.cdc.gov/injection-safety/hcp/clinical-safety' }, go: { label: 'Open vials', to: `protocol/${p.id}` },
+        ...(multi ? { source: { label: 'CDC on multi-dose vials', url: 'https://www.cdc.gov/injection-safety/hcp/clinical-safety' } } : {}), go: { label: shelf(p, v), to: `protocol/${p.id}` },
       });
     }
     const s = supply(p, d.vials, d.doses, today), dated = !!v && !!until && s?.wasted && s.runsOut && until < s.runsOut;
@@ -205,10 +206,10 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       runs.push({
         id: `out-${p.id}-${s.runsOut}`, tone: 'todo', title: dated ? `Your ${p.name} ${holder(p.route, v)} expires on ${fmtDay(until, today)}${s.doses === 0 ? ', before your next dose' : ' with some left'}` : s.doses === 0 ? `Not enough ${p.name} for your next dose` : `${p.name} runs out after ${s.doses} more ${s.doses === 1 ? 'dose' : 'doses'}`,
         body: `${dated ? `There is ${showDose(Number(left(v, d.doses).toPrecision(3)), v.unit)} in it. ` : ''}The first dose you cannot cover is ${relDay(s.runsOut, today)}${relDay(s.runsOut, today) === fmtDay(s.runsOut, today) ? '' : `, ${fmtDay(s.runsOut)}`}.`,
-        because: dated ? 'The date it was opened and the days you gave it, against your planned doses.' : 'What is left in your vials, against your planned doses.', go: { label: 'Open vials', to: `protocol/${p.id}` },
+        because: dated ? 'The date it was opened and the days you gave it, against your planned doses.' : 'What is left on your shelf, against your planned doses.', go: { label: shelf(p, v), to: `protocol/${p.id}` },
       });
     } else if (!v && vialsFor(p, d.vials).some((x) => vialState(x) === 'sealed') && vialsFor(p, d.vials).some((x) => vialState(x) === 'open' && left(x, d.doses) <= 1e-9)) {
-      out.push({ id: `mix-${p.id}-${today.slice(0, 7)}`, tone: 'todo', title: `Your open ${p.name} ${holder(p.route, shut(p))} is empty`, body: `You have a sealed one ready to ${needsMix(p.route, shut(p)!) ? 'mix' : 'open'}.`, because: 'Doses logged against the open one.', go: { label: 'Open vials', to: `protocol/${p.id}` } });
+      out.push({ id: `mix-${p.id}-${today.slice(0, 7)}`, tone: 'todo', title: `Your open ${p.name} ${holder(p.route, shut(p))} is empty`, body: `You have a sealed one ready to ${needsMix(p.route, shut(p)!) ? 'mix' : 'open'}.`, because: 'Doses logged against the open one.', go: { label: shelf(p, v), to: `protocol/${p.id}` } });
     }
   }
 
@@ -263,9 +264,17 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       because: 'Your last two weeks on that dose against the two weeks before it, and your smoothed weight from its first day to its last.', go: { label: 'See each dose', to: 'progress' },
     });
   }
-  if (chk && p0 && !(shut2 && !chk.full)) {
+  // weeks with time off in them, or right after it, cannot say how the lifts took the dose
+  if (chk?.near.length && p0) {
+    const b = chk.near.at(-1)!;
+    out.push({
+      id: `dose-${p0.id}-${chk.amount}-off-${b.id}`, tone: 'todo', title: `No fair comparison yet on ${showDose(chk.amount, p0.unit)}`,
+      body: `You were ${sayWhy(b)} from ${fmtDay(b.from, today)}${b.to ? ` to ${fmtDay(b.to, today)}` : ''}, close to when this dose began. A drop in these weeks could come from either, so the app does not put it down to the dose.`,
+      because: 'Time off within the weeks that would be compared, or in the two weeks before them.', go: { label: 'See each dose', to: 'progress' },
+    });
+  } else if (chk && p0 && !(shut2 && !chk.full)) {
     const amt = showDose(chk.amount, p0.unit), held = chk.lifts.filter((x) => verdictOf(x.ratio) !== 'below').length;
-    const names = chk.down.map((x) => `${x.exercise.name.toLowerCase()} −${num((1 - x.ratio) * 100, 0)}%${doses.slice(0, -1).some((r) => r.left.some((l) => l.exercise.id === x.exercise.id)) ? `, and it was under its range before ${amt}` : x.before !== null && x.before <= 0.97 ? ', and it was already falling before' : ''}`).join('. ');
+    const names = chk.down.map((x) => `${x.exercise.name} −${num((1 - x.ratio) * 100, 0)}%${doses.slice(0, -1).some((r) => r.left.some((l) => l.exercise.id === x.exercise.id)) ? `, and it was under its range before ${amt}` : x.before !== null && x.before <= 0.97 ? ', and it was already falling before' : ''}`).join('. ');
     const apart = chk.trained - chk.lifts.length - chk.once;
     const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase());
     if (chk.full && chk.lifts.length) out.push({

@@ -3,7 +3,7 @@ import { relDay, addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, hereAt, hour
 import { compound } from '../core/compounds';
 import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkRestart, checkSize, lateness, sayDose, type Check } from '../core/mix';
 import { alongside, holder, needsMix, plan, portion, vialName } from '../core/portion';
-import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, unanswered, type Due, type Slot } from '../core/schedule';
+import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, askFrom, unanswered, type Due, type Slot } from '../core/schedule';
 import { reactions, restedSite, SITES, siteName, siteUse } from '../core/sites';
 import type { Dose, DoseUnit, Protocol, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
@@ -216,16 +216,16 @@ export function LogAll({ due, onClose }: { due: Due[]; onClose: () => void }) {
   const sofar = d.doses.filter((y) => !y.deleted);
   const rows = due.map((x) => {
     const p = x.protocol, amount = x.slot.step.amount, pl = plan(p, d.vials, sofar, amount, t, b), planned = `${x.slot.day}T${x.slot.time}`;
-    const later = planned > now(), at = later ? now() : planned, same = kin(p, d.protocols);
+    const later = planned > now(), at = later ? now() : planned, same = kin(p, d.protocols), tonight = later && x.slot.day > t;
     const two = compound(p.compoundId, p.route)?.incretin && due.some((y) => y.protocol.id !== p.id && !same.has(y.protocol.id) && compound(y.protocol.compoundId)?.incretin);
-    const stop = two ? 'The labels say not to use two of these together. If you switched, stop the old one first.' : later ? null : [checkGap(p, at, sofar, x.slot.step.schedule, compound(p.compoundId, p.route), same), checkJump(amount, p.unit, lastTaken(p, sofar, at, isWeekly(x.slot.step.schedule) ? same : undefined), amount)].find((y) => y?.level === 'stop')?.text ?? (pl.warn || pl.sealed ? pl.text : null);
-    if (!later && !stop) sofar.push({ id: x.slot.key + p.id, updatedAt: 0, protocolId: p.id, at, slot: x.slot.key, status: 'taken', amount, unit: p.unit, vialId: pl.pick.vial?.id, ...(pl.pick.second ? { split: { vialId: pl.pick.second.id, amount: amount - pl.pick.first } } : {}) });
+    const stop = two ? 'The labels say not to use two of these together. If you switched, stop the old one first.' : tonight ? null : [checkGap(p, at, sofar, x.slot.step.schedule, compound(p.compoundId, p.route), same), checkJump(amount, p.unit, lastTaken(p, sofar, at, isWeekly(x.slot.step.schedule) ? same : undefined), amount)].find((y) => y?.level === 'stop')?.text ?? (pl.warn || pl.sealed ? pl.text : null);
+    if (!tonight && !stop) sofar.push({ id: x.slot.key + p.id, updatedAt: 0, protocolId: p.id, at, slot: x.slot.key, status: 'taken', amount, unit: p.unit, vialId: pl.pick.vial?.id, ...(pl.pick.second ? { split: { vialId: pl.pick.second.id, amount: amount - pl.pick.first } } : {}) });
     let site: string | undefined;
-    if (p.route === 'injection' && !stop && !later) { site = restedSite(used, t); used.push({ id: x.slot.key, updatedAt: 0, protocolId: p.id, at: now(), status: 'taken', amount, unit: p.unit, site }); }
-    return { x, p, amount, pl, at, stop, site, later, off: !!stop || later };
+    if (p.route === 'injection' && !stop && !tonight) { site = restedSite(used, t); used.push({ id: x.slot.key, updatedAt: 0, protocolId: p.id, at: now(), status: 'taken', amount, unit: p.unit, site }); }
+    return { x, p, amount, pl, at, stop, site, later, off: !!stop || tonight };
   });
   // last night's is asked about, never assumed
-  const [off, setOff] = useState<string[]>(rows.filter((r) => r.off || r.x.slot.day < t).map((r) => r.p.id + r.x.slot.key));
+  const [off, setOff] = useState<string[]>(rows.filter((r) => r.off || r.later || r.x.slot.day < t).map((r) => r.p.id + r.x.slot.key));
   const on = rows.filter((r) => !off.includes(r.p.id + r.x.slot.key) && !r.off);
   async function submit() {
     if (busy || !on.length) return;
@@ -236,16 +236,16 @@ export function LogAll({ due, onClose }: { due: Due[]; onClose: () => void }) {
   return (
     <Sheet title="Log as planned" onClose={onClose} foot={<button type="button" class="btn" disabled={busy || !on.length} onClick={submit}>{on.length ? `Log ${on.length} as taken` : 'Tick what you took'}</button>}>
       <p class="hint">Each at its planned amount and time. Open a dose on its own to change anything.</p>
-      <ul class="rows">{rows.map((r) => { const k = r.p.id + r.x.slot.key; return <li key={k}><label class={`tick line${r.off ? ' off' : ''}`}><input type="checkbox" disabled={r.off} checked={!off.includes(k) && !r.off} onChange={() => setOff(off.includes(k) ? off.filter((y) => y !== k) : [...off, k])} /><Cap c={r.p.color} size={14} /><span class="grow"><b>{r.p.name}, {showDose(r.amount, r.p.unit)}</b><small>{r.later ? `Planned for ${fmtTime(r.x.slot.time)}. Log it when you take it.` : r.stop ? `${r.stop.replace(/\.$/, '')}. Open this one on its own.` : [`${r.x.slot.day < t ? `${relDay(r.x.slot.day, t).replace(/^./, (c) => c.toUpperCase())}, ` : ''}${fmtTime(r.x.slot.time)}`, r.pl.text, r.site && sites && siteName(r.site)].filter(Boolean).join('. ')}</small></span></label></li>; })}</ul>
+      <ul class="rows">{rows.map((r) => { const k = r.p.id + r.x.slot.key; return <li key={k}><label class={`tick line${r.off ? ' off' : ''}`}><input type="checkbox" disabled={r.off} checked={!off.includes(k) && !r.off} onChange={() => setOff(off.includes(k) ? off.filter((y) => y !== k) : [...off, k])} /><Cap c={r.p.color} size={14} /><span class="grow"><b>{r.p.name}, {showDose(r.amount, r.p.unit)}</b><small>{r.later && !r.stop ? `Planned for ${fmtTime(r.x.slot.time)}. Tick it if you are taking it now.` : r.stop ? `${r.stop.replace(/\.$/, '')}. Open this one on its own.` : [`${r.x.slot.day < t ? `${relDay(r.x.slot.day, t).replace(/^./, (c) => c.toUpperCase())}, ` : ''}${fmtTime(r.x.slot.time)}`, r.pl.text, r.site && sites && siteName(r.site)].filter(Boolean).join('. ')}</small></span></label></li>; })}</ul>
       {rows.some((r) => r.site) && <Switch label="Record the sites shown" hint="The ones rested longest. Turn this off if you used others." on={sites} onChange={setSites} />}
     </Sheet>
   );
 }
 
 /** Planned doses nobody answered, to be settled in one go: taken as planned, or skipped. */
-export function GapsSheet({ of, from, onClose }: { of: Protocol[]; from: string; onClose: () => void }) {
+export function GapsSheet({ of, from, asked, onClose }: { of: Protocol[]; from: string; /** opened from the count on Today: the same doses */ asked?: boolean; onClose: () => void }) {
   const d = data.value, t = day.value;
-  const [list] = useState(() => of.flatMap((p) => unanswered(p, d.doses, from, t, now().slice(11)).map((s) => ({ p, s }))).sort((a, b) => b.s.key.localeCompare(a.s.key)));
+  const [list] = useState(() => of.flatMap((p) => unanswered(p, d.doses, asked ? askFrom(p, d.doses, from, t) : from, t, now().slice(11)).map((s) => ({ p, s }))).sort((a, b) => b.s.key.localeCompare(a.s.key)));
   const [on, setOn] = useState<string[]>([]);
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);

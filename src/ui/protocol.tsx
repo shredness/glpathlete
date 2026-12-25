@@ -370,7 +370,7 @@ export function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Via
   const miss = (bad: boolean, text: string) => (tried && bad ? text : null);
   return (
     <Sheet title={vial ? `Edit ${word}${single ? 's' : ''}` : form ? `Add ${p.name} ${word}s` : `Add ${p.name}`} onClose={onClose} foot={!form ? undefined : vial ? <button type="button" class="btn" disabled={busy} onClick={() => submit()}>Save changes</button> : single ? <button type="button" class="btn" disabled={busy} onClick={() => submit()}>Add pens</button> : <><button type="button" class="btn ghost" disabled={busy} onClick={() => submit()}>Add sealed</button><button type="button" class="btn" disabled={busy} onClick={() => submit('open')}>Add and {needsMix(p.route, made) ? 'mix' : 'open'} one</button></>}>
-      {wet && !vial && (form ? <Seg show label="How it comes" value={form} onChange={(v) => setForm(v)} options={FORMS} /> : <fieldset><legend>How does it come?</legend><ul class="rows pick">{FORMS.map((o) => <li key={o.v}><button type="button" class="line" onClick={() => setForm(o.v)}><span class="grow"><b>{o.l}</b><small>{o.hint}</small></span><Icon n="next" size={18} /></button></li>)}</ul></fieldset>)}
+      {wet && !vial && (form ? <Seg show label="How it comes" value={form} onChange={(v) => setForm(v)} options={formsFor(p.route)} /> : <fieldset><legend>How does it come?</legend><ul class="rows pick">{formsFor(p.route).map((o) => <li key={o.v}><button type="button" class="line" onClick={() => setForm(o.v)}><span class="grow"><b>{o.l}</b><small>{o.hint}</small></span><Icon n="next" size={18} /></button></li>)}</ul></fieldset>)}
       {form && <>
         {form === 'pen' && !vial && <Seg show label="Each pen" value={pen} onChange={(v) => setPen(v)} options={[{ v: 'single', l: 'Holds one dose' }, { v: 'dial', l: 'Is set to a dose' }]} />}
         {counted && <><div class="two"><Field label={single ? 'In each pen' : 'In each capsule'} error={miss(!each, 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={each} onChange={(v) => set({ each: v ?? undefined })} big />}</Field>{unitSeg}</div>
@@ -408,6 +408,8 @@ export function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Via
     </Sheet>
   );
 }
+/** A nose spray is never a pen, and nobody draws it with a syringe. */
+const formsFor = (r: Protocol['route']) => (r === 'nasal' ? FORMS.filter((x) => x.v !== 'pen').map((x) => (x.v === 'ready' ? { ...x, l: 'Ready-made spray', hint: 'A bottle you use as it is' } : x)) : FORMS);
 const FORMS: { v: Form; l: string; hint: string }[] = [{ v: 'powder', l: 'Powder to mix', hint: 'You add bacteriostatic water' }, { v: 'ready', l: 'Ready-made liquid', hint: 'A vial you draw from with a syringe' }, { v: 'pen', l: 'Pens', hint: 'Zepbound, Wegovy, Ozempic and others' }];
 
 /** The draw worked out here against the one printed by the pharmacy. The two disagreeing is the moment to stop. */

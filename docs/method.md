@@ -48,8 +48,16 @@ It measures strength in logged lifts. It does not measure muscle, and never says
 A trip, an illness, an injury or a rest, from its first day to its last, or still going on. Sets logged in it are kept and treated as easy
 sessions. An injury can name lifts, and then only those are set aside. After a break of five days or more, warnings about a drop
 (two sessions down, three running, under the start) wait 14 days from its last day. Progress and each lift's page still show the
-numbers as they are: only the alarm waits. Time off does not touch the dose plan. The sheet lists the planned doses in those days.
+numbers as they are: only the alarm waits. Where a break is near a dose change, the lifts on both sides are not a fair
+comparison, and the row says so with no lift named. A set-aside lift opens its next session with its own latest numbers and
+gets no verdict. If a break has no last day and the log shows training on two of the last ten days, Today asks whether it
+ended on the first session after the longest gap. Time off does not touch the dose plan. The sheet lists the planned doses in those days.
+The usual week in "Sets this week" is worked out for each body part, without the weeks one of its lifts was set aside.
 Strength falls with time off, and more the longer it lasts ([meta-analysis of 103 studies, 2013](https://doi.org/10.1111/sms.12047)).
+
+### Before the first dose
+Where there is a log from before the start, the chart on Today also shows up to 12 weeks of it, on the same scale (100% is the
+start), so a line that was already rising or falling is not mistaken for something that came with the dose.
 
 ## Days after the shot
 Each lift is compared with the same lift on **other** days after a shot, within 17 days either way. A fixed split

@@ -185,6 +185,12 @@ export function unanswered(p: Protocol, doses: Dose[], from: Day, today: Day, cl
   const done = answered(p, doses, from, today);
   return slots(p, from, today).filter((s) => !done.has(s.key) && hoursBetween(slotAt(s), `${today}T${clock}`) > graceHours(s.step.schedule)).reverse();
 }
+/** Someone who adds a peptide they have taken for weeks is not asked about all of it: only days after the first dose logged, or yesterday. */
+export function askFrom(p: Protocol, doses: Dose[], from: Day, today: Day): Day {
+  const first = doses.filter((x) => !x.deleted && x.protocolId === p.id).map((x) => x.at.slice(0, 10)).sort()[0], y = addDays(today, -1);
+  const at = first && first < y ? first : y;
+  return at > from ? at : from;
+}
 export interface Adherence { planned: number; taken: number; skipped: number; missed: number; missedRun: number; /** of those taken, how many were filled in at setup */ filled: number; }
 /** Today's dose counts once it is answered, so an evening dose is not "missed" at noon. */
 /** The note on doses written in one go when a plan was added, so nothing passes them off as logged day by day. */

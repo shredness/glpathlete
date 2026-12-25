@@ -72,7 +72,7 @@ describe('calendar', () => {
   const o = { from: T, days: 30, names: false, alarmMinutes: [0], stamp: '2026-12-25T10:00:00.000Z' };
   it('names nothing unless asked', () => {
     const d = sampleData(T); const c = calendar(d.protocols, d.doses, o);
-    expect(c.events).toBeGreaterThan(20); expect(c.text.match(/^(SUMMARY|DESCRIPTION):.*$/gm)!.every((l) => /:Scheduled item/.test(l))).toBe(true); expect(calendar(d.protocols, d.doses, { ...o, names: true }).text).toContain('Tirzepatide\\, 7.5 mg');
+    expect(c.reminders).toBeGreaterThan(20); expect(c.events).toBeLessThan(6); expect(c.text.match(/^(SUMMARY|DESCRIPTION):.*$/gm)!.every((l) => /:Scheduled item/.test(l))).toBe(true); expect(calendar(d.protocols, d.doses, { ...o, names: true }).text).toContain('Tirzepatide\\, 7.5 mg');
   });
   it('keeps ids fixed and lines short', () => {
     const d = sampleData(T); const ids = (t: string) => t.match(/^UID:.*$/gm); const c = calendar(d.protocols, d.doses, o).text;

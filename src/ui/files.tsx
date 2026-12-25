@@ -5,7 +5,7 @@ import { parseCsv, toCsv } from '../core/csv';
 import { empty } from '../core/defaults';
 import { fmtDay } from '../core/dates';
 import { importDoses, isDoseLog, spanOf, type DoseImport } from '../core/doselog';
-import { calendar } from '../core/ics';
+import { calendar, stockDays } from '../core/ics';
 import { importCsv, type ImportResult } from '../core/importers';
 import { isRunning, midSchedule, sortedSteps } from '../core/schedule';
 
@@ -116,7 +116,7 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
   const live: Data = data.value;
-  const make = async () => { setBusy(true); try { const t = await makeBackup(live, pass, new Date().toISOString()); if (await share(`glpathlete-${day.value}.json`, t, 'application/json')) { await setSettings({ lastBackup: day.value }); toast('Backup made. Keep it somewhere other than this phone.'); onClose(); } } catch (e) { toast('The backup could not be made on this browser.', undefined, true); console.error(e); } finally { setBusy(false); } };
+  const make = async () => { setBusy(true); try { const t = await makeBackup({ ...live, settings: { ...live.settings, lastBackup: day.value } }, pass, new Date().toISOString()); if (await share(`glpathlete-${day.value}.json`, t, 'application/json')) { await setSettings({ lastBackup: day.value }); toast('Backup made. Keep it somewhere other than this phone.'); onClose(); } } catch (e) { toast('The backup could not be made on this browser.', undefined, true); console.error(e); } finally { setBusy(false); } };
   return (
     <Sheet title="Back up" onClose={onClose} foot={<button type="button" class="btn" disabled={busy} onClick={make}>{busy ? 'Making it' : 'Make backup file'}</button>}>
       <p>One file with everything in it. It opens on any phone or computer running glpathlete.</p>
@@ -157,20 +157,22 @@ export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?
 
 export function CalendarSheet({ onClose }: { onClose: () => void }) {
   const [names, setNames] = useState(settings.value.calendarNames);
+  const [stock, setStock] = useState(true);
   const [win, setWin] = useState('0');
   const [days, setDays] = useState('90');
   const live = data.value.protocols.filter((p) => isRunning(p, day.value));
   const make = async () => {
-    const c = calendar(live, data.value.doses, { from: day.value, days: Number(days), names, alarmMinutes: win === '0' ? [0] : [Number(win), 0], stamp: new Date().toISOString() });
+    const c = calendar(live, data.value.doses, { from: day.value, days: Number(days), names, alarmMinutes: win === '0' ? [0] : [Number(win), 0], stamp: new Date().toISOString(), stock: stock ? stockDays(data.value, live, day.value, Number(days), names) : [] });
     if (!c.events) { toast('Nothing is planned in that time.'); return; }
-    if (await share('glpathlete-reminders.ics', c.text, 'text/calendar')) { await setSettings({ calendarNames: names, calendarMade: Date.now() }); toast(`${c.events} reminders in the file. Open it with your calendar app to add them`); onClose(); }
+    if (await share('glpathlete-reminders.ics', c.text, 'text/calendar')) { await setSettings({ calendarNames: names, calendarMade: Date.now() }); toast(`${c.reminders} reminders in ${c.events} ${c.events === 1 ? 'entry' : 'repeating entries'}. Open the file with your calendar app to add them`); onClose(); }
   };
   return (
     <Sheet title="Reminders in your calendar" onClose={onClose} foot={<button type="button" class="btn" onClick={make}>Make calendar file</button>}>
       <p>Open the file and your phone's own calendar does the reminding, even with this app closed. Your phone will ask which calendar to put it in.</p>
-      <p class="note">Give it a calendar of its own if you can. If your plan changes, delete the old entries before you add a new file, or the old times keep alerting too.</p>
+      <p class="note">Give it a calendar of its own if you can. Each dose time is one repeating entry. If your plan changes, delete the old entries before you add a new file, or the old times keep alerting too.</p>
       <Seg label="Cover" value={days} onChange={setDays} options={[{ v: '30', l: '30 days' }, { v: '90', l: '90 days' }, { v: '180', l: '180 days' }]} />
       <Field label="Alert">{(id) => <select id={id} value={win} onChange={(e) => setWin(e.currentTarget.value)}><option value="0">At the time</option><option value="30">30 minutes before, and at the time</option><option value="60">An hour before, and at the time</option><option value="120">Two hours before, and at the time</option></select>}</Field>
+      <Switch label="Remind me about stock" hint="At 9:00, a week before something runs out or passes its date, as things stand today." on={stock} onChange={setStock} />
       <Switch label="Name the peptide" hint="Off, entries only say “Scheduled item”. Calendars often sync to work accounts and show on lock screens." on={names} onChange={setNames} />
     </Sheet>
   );

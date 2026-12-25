@@ -171,15 +171,17 @@ addEventListener('keydown', (e) => {
   if (b) { e.preventDefault(); b.click(); }
 });
 
-export interface Ask { title: string; body: string; yes: string; no?: string; danger?: boolean; run: () => unknown }
+export interface Ask { title: string; body: string; yes: string; no?: string; danger?: boolean; run: () => unknown; /** what the other button goes on to do */ back?: () => unknown }
 export const asking = signal<Ask | null>(null);
 export const ask = (a: Ask) => { asking.value = a; };
+/** A sheet hands the focus back as it goes, so what moves it on waits until it has gone. */
+const afterSheet = (run: () => unknown, tries = 60) => { if (tries && document.querySelector('dialog[open]')) requestAnimationFrame(() => afterSheet(run, tries - 1)); else setTimeout(run, 40); };
 export const AskSheet = () => {
   const a = asking.value;
   if (!a) return null;
   const close = () => { asking.value = null; };
   return (
-    <Sheet title={a.title} onClose={close} foot={<><button class="btn ghost" type="button" onClick={close}>{a.no ?? 'Cancel'}</button><button class={`btn ${a.danger ? 'danger' : ''}`} type="button" onClick={() => { close(); a.run(); }}>{a.yes}</button></>}>
+    <Sheet title={a.title} onClose={close} foot={<><button class="btn ghost" type="button" onClick={() => { close(); if (a.back) afterSheet(a.back); }}>{a.no ?? 'Cancel'}</button><button class={`btn ${a.danger ? 'danger' : ''}`} type="button" onClick={() => { close(); a.run(); }}>{a.yes}</button></>}>
       <p>{a.body}</p>
     </Sheet>
   );

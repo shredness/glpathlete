@@ -44,10 +44,11 @@ const at = (pts: P[], day: Day): number | null => {
  * The picture the app is built around. Both lines leave from 100% on the first day; the space that opens
  * between them is strength for your size.
  */
-export function GapChart({ start, end, weight, strength, dots, steps, height = 220 }: { start: Day; end: Day; weight: P[]; strength: P[]; dots: P[]; steps?: { from: Day; to: Day; label: string }[]; height?: number }) {
+export function GapChart({ start: origin, end, weight: weightNow, strength: strengthNow, dots, steps, height = 220, before }: { /** the weeks before the first day, on the same scale */ before?: { from: Day; strength: P[]; weight: P[] } | null; start: Day; end: Day; weight: P[]; strength: P[]; dots: P[]; steps?: { from: Day; to: Day; label: string }[]; height?: number }) {
   const [ref, w] = useWidth();
   const [pick, setPick] = useState<Day | null>(null);
   const [keys, setKeys] = useState(false);
+  const start = before?.from ?? origin, strength = before ? [...before.strength.slice(0, strengthNow.length ? -1 : undefined), ...strengthNow] : strengthNow, weight = before ? [...before.weight.slice(0, weightNow.length ? -1 : undefined), ...weightNow] : weightNow;
   const span = Math.max(1, daysBetween(start, end));
   const padR = 76, padL = 6, padT = 14, padB = steps?.length ? 44 : 22;
   const vals = [1, ...weight.map((p) => p.v), ...strength.map((p) => p.v), ...dots.map((p) => p.v)];
@@ -62,7 +63,9 @@ export function GapChart({ start, end, weight, strength, dots, steps, height = 2
   const sEnd = strength.at(-1), wEnd = weight.at(-1);
   let ys = sEnd ? y(sEnd.v) : 0, yw = wEnd ? y(wEnd.v) : 0;
   if (sEnd && wEnd && Math.abs(ys - yw) < 34) { const mid = (ys + yw) / 2; const up = ys <= yw ? -1 : 1; ys = mid + up * 17; yw = mid - up * 17; }
-  const gap = S.length > 1 && B.length > 1 ? path(S) + path([...B].reverse()).replace('M', 'L') + 'Z' : '';
+  // the space between them only means something from the first day on
+  const S1 = strengthNow.map((p) => [x(p.day), y(p.v)] as [number, number]), B1 = weightNow.map((p) => [x(p.day), y(p.v)] as [number, number]);
+  const gap = S1.length > 1 && B1.length > 1 ? path(S1) + path([...B1].reverse()).replace('M', 'L') + 'Z' : '';
   const move = (e: PointerEvent) => {
     const r = (e.currentTarget as Element).getBoundingClientRect();
     const n = Math.round(((e.clientX - r.left - padL) / W) * span);
@@ -75,9 +78,10 @@ export function GapChart({ start, end, weight, strength, dots, steps, height = 2
       <p class="sr">{monthTicks(start, end, 9999).map((m) => { const a = at(strength, m), b = at(weight, m); return `${fmtDay(m)}: ${[a && `strength ${num(a * 100, 0)}%`, b && `bodyweight ${num(b * 100, 0)}%`].filter(Boolean).join(', ')}.`; }).join(' ')}</p>
       <p class="sr" role="status">{keys && pick ? `${fmtDay(pick)}: ${[ps !== null && `strength ${num(ps * 100, 0)}%`, pw !== null && `bodyweight ${num(pw * 100, 0)}%`].filter(Boolean).join(', ')}` : ''}</p>
       {w > 0 && (
-        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight since you started. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)} tabIndex={0} onBlur={() => { setPick(null); setKeys(false); }} onKeyDown={(e) => { const by = { ArrowLeft: -7, ArrowRight: 7 }[e.key]; if (by) { e.preventDefault(); setKeys(true); setPick(addDays(start, Math.max(0, Math.min(span, daysBetween(start, pick ?? end) + by)))); } }}>
+        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight ${before ? `from ${fmtDay(start)}, and since you started on ${fmtDay(origin)}` : 'since you started'}. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)} tabIndex={0} onBlur={() => { setPick(null); setKeys(false); }} onKeyDown={(e) => { const by = { ArrowLeft: -7, ArrowRight: 7 }[e.key]; if (by) { e.preventDefault(); setKeys(true); setPick(addDays(start, Math.max(0, Math.min(span, daysBetween(start, pick ?? end) + by)))); } }}>
           <line class="base" x1={padL} x2={padL + W} y1={y(1)} y2={y(1)} />
           {monthTicks(start, end, W).filter((d) => x(d) < padL + W - 20).map((d) => <text key={d} class="tick" x={x(d)} y={padT + H + 15}>{tickText(d, false)}</text>)}
+          {before && <g class="origin"><line x1={x(origin)} x2={x(origin)} y1={padT - 6} y2={padT + H} /><text class="tick" x={x(origin) + (x(origin) > padL + W - 40 ? -5 : 5)} y={padT} text-anchor={x(origin) > padL + W - 40 ? 'end' : 'start'}>Start</text></g>}
           {gap && <path class="fill" d={gap} />}
           {dots.map((p) => <circle key={p.day} class="dot" cx={x(p.day)} cy={y(p.v)} r="1.6" />)}
           {B.length > 1 && <path class="lw" d={path(B)} />}

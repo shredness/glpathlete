@@ -83,6 +83,7 @@ small.err { color: var(--red); }
 .chart svg { display: block; overflow: visible; touch-action: pan-y; }
 .chart.gap { margin: 6px 0 2px; }
 .gap .base { stroke: #4d7f8a; stroke-dasharray: 2 4; }
+.gap .origin line { stroke: #6fa3ad; stroke-width: 1; }
 .gap .fill { fill: var(--plate); opacity: .2; }
 .gap .ls { fill: none; stroke: var(--plate); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
 .gap .lw { fill: none; stroke: var(--aqua); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }

@@ -1,6 +1,6 @@
 import { addDays, daysBetween } from './dates';
 import { slots } from './schedule';
-import type { Break, Day, Protocol } from './types';
+import type { Break, Day, Protocol, Workout } from './types';
 
 /** After time off the first sessions say little, so early warnings wait this long. */
 export const SETTLE = 14;
@@ -20,7 +20,29 @@ export const backFrom = (bs: Break[], day: Day, lift?: string): Break | null => 
 /** Too close to a break for a drop to mean anything. */
 export const unsettled = (bs: Break[], day: Day, lift?: string) => !!offOn(bs, day, lift) || !!backFrom(bs, day, lift);
 
-/** What is planned in these days, so it can be packed. */
-export function dosesWithin(ps: Protocol[], from: Day, to: Day): { protocol: Protocol; n: number; days: Day[] }[] {
-  return ps.filter((p) => !p.deleted && p.steps.length).flatMap((p) => { const s = slots(p, from, to); return s.length ? [{ protocol: p, n: s.length, days: [...new Set(s.map((x) => x.day))] }] : []; });
+/** What is planned in these days, so it can be packed: a line for each amount, since a rise can fall in the middle. */
+export function dosesWithin(ps: Protocol[], from: Day, to: Day): { protocol: Protocol; amount: number; n: number; days: Day[] }[] {
+  const out: { protocol: Protocol; amount: number; n: number; days: Day[] }[] = [];
+  for (const p of ps) if (!p.deleted && p.steps.length) for (const s of slots(p, from, to)) {
+    const at = out.find((x) => x.protocol === p && x.amount === s.step.amount) ?? out[out.push({ protocol: p, amount: s.step.amount, n: 0, days: [] }) - 1];
+    at.n++; if (at.days.at(-1) !== s.day) at.days.push(s.day);
+  }
+  return out;
+}
+
+/** Full breaks long enough to matter that fall in, or shortly before, the weeks being compared. */
+export const nearby = (bs: Break[], from: Day, to: Day): Break[] => bs.filter((b) => touches(b) && days(b, to) >= SHORT && b.from <= to && (!b.to || b.to >= addDays(from, -SETTLE)));
+
+/**
+ * A break with no last day while the log shows training again: the day it seems to have begun again. A session or two in a
+ * hotel is still a break, so it takes two in the last ten days, a week or more in.
+ */
+export function backAlready(b: Break, workouts: Workout[], today: Day): { day: Day; n: number } | null {
+  if (b.to || b.lifts?.length || daysBetween(b.from, today) < 7) return null;
+  const on = [...new Set(workouts.filter((w) => !w.deleted).map((w) => w.start.slice(0, 10)).filter((x) => x >= b.from && x <= today))].sort();
+  if (on.filter((x) => x > addDays(today, -10)).length < 2) return null;
+  // after the longest stretch with nothing in it, if one stands out from the days between two ordinary sessions
+  let at = 0, most = daysBetween(b.from, on[0]);
+  on.forEach((x, i) => { const gap = i ? daysBetween(on[i - 1], x) : 0; if (gap > Math.max(most, 6)) { most = gap; at = i; } });
+  return { day: on[at], n: on.length - at };
 }
