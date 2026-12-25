@@ -230,7 +230,9 @@ export function turned(d: Data, o: Overview, id: string): Turn | null {
   if (!base) return null;
   const hard = all.filter((s) => !s.easy && s.day <= o.asOf && (ids.has(s.workoutId) || s.day > first.at(-1)!.day));
   let i = hard.length;
-  while (i > 0 && !ids.has(hard[i - 1].workoutId) && hard[i - 1].best.est < base.est * (1 - HOLD)) i--;
+  // the same rules as the verdict: a day too far off in reps says nothing, and as many reps at a lighter body is no drop
+  const fell = (s: Session) => s.best.est < base.est * (1 - HOLD) && !tooFar(base, s.best, s.best.est / base.est) && !(s.best.bw !== null && s.best.kg >= base.kg && s.best.reps + (s.best.rir ?? 0) >= base.reps + (base.rir ?? 0));
+  while (i > 0 && !ids.has(hard[i - 1].workoutId) && fell(hard[i - 1])) i--;
   const run = hard.slice(i);
   if (run.length < 2) return null;
   const since = run[0].day, last = hard[i - 1]?.day ?? null, tr = trend(weighIns(d.body));
@@ -239,7 +241,7 @@ export function turned(d: Data, o: Overview, id: string): Turn | null {
     return { days, pctPerWeek: x && y && days >= 14 ? ((y / x - 1) * 700) / days : null, protein: prot.length >= 5 ? prot.reduce((s, z) => s + z.proteinG!, 0) / prot.length : null, perWeek: (hard.filter((s) => s.day >= a && s.day <= b).length * 7) / days, rough: body.filter((z) => Object.values(z.effects ?? {}).some((v) => v >= 2)).length };
   };
   const end = addDays(since, 27) < o.asOf ? addDays(since, 27) : o.asOf, p = mainProtocol(d), st = p ? stepsTaken(d, p, since) : [], s = st.at(-1), was = st.at(-2);
-  const dose = s && was && was.step.amount !== s.step.amount && s.from > addDays(last && last < addDays(since, -14) ? last : addDays(since, -14), -1) ? { amount: s.step.amount, from: s.from, up: s.step.amount > was.step.amount } : null;
+  const dose = s && was && was.step.amount !== s.step.amount && s.from >= addDays(since, -14) ? { amount: s.step.amount, from: s.from, up: s.step.amount > was.step.amount } : null;
   return { last, since, sessions: run.length, dose, before: look(addDays(since, -28), addDays(since, -1)), after: look(since, end) };
 }
 

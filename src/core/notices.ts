@@ -47,8 +47,8 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       id: `severe-${[...severe].sort().join('-')}-${recent.filter((b) => Object.values(b.effects ?? {}).some((v) => v >= 3)).map((b) => b.id).sort().at(-1)}`, tone: 'urgent',
       title: belly ? 'Severe stomach pain needs a call, not a log entry' : `Severe ${names} needs a call today`,
       body: belly
-        ? 'The label for tirzepatide says to stop using it and call your provider right away if you have severe stomach pain that will not go away. It can be a sign of pancreatitis. If you cannot reach anyone, or it is getting worse, get emergency care.'
-        : 'Losing fluids this way can harm your kidneys. The label for tirzepatide says to contact your provider right away if it will not stop. If you cannot keep fluids down, get seen today.',
+        ? 'Severe stomach pain that does not go away can be pancreatitis. Call your provider now. If you take a GLP‑1 medicine, do not take more until you have spoken to them. Fever, yellow skin or eyes, or clay-coloured stools can mean a gallbladder problem, so call about those too. If you cannot reach anyone, or it is getting worse, get emergency care.'
+        : 'Losing fluids this way can harm your kidneys. Contact your provider right away if it will not stop. If you cannot keep fluids down, get seen today.',
       because: `You logged ${names} as severe in the last three days.`, source: MG_LABEL,
     });
   }
@@ -109,7 +109,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       const s = o.strength.ratio;
       out.push({
         id: `fast-${today.slice(0, 7)}`, tone: 'look', title: `You are losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week`,
-        body: s && s >= 0.97 && !o.strength.split && !low.size ? 'Your lifts are holding, which is the thing to keep an eye on at this pace.' : 'That is quick. In trials a quarter to a third of weight lost was lean mass, and less when people lifted. Keep logging your main lifts so you can see which way it goes.',
+        body: s && s >= 0.97 && !o.strength.split && !low.size ? 'Your lifts are holding. This is still quick: if you are eating very little or feel unwell, tell whoever prescribes for you.' : 'That is quick. In trials of these drugs, 25 to 39% of the weight lost was lean mass, and in a tirzepatide trial people who lifted lost less of it. If you are eating very little or feel unwell, tell whoever prescribes for you.',
         because: `A straight-line fit through ${r!.points} weigh-ins over five weeks.`, source: LEAN,
       });
     }

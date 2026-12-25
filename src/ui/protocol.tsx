@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, relDay } from '../core/dates';
-import { APPROVAL_WORD, CHECKED, compound, PILL, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, type Compound } from '../core/compounds';
+import { APPROVAL_WORD, CHECKED, compound, PILL, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
 import { adherence, answered, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
@@ -226,7 +226,8 @@ export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onCl
   const [bid, setBid] = useState<BarrelId>(settings.value.barrel);
   const [want, setWant] = useState<number | null>(null);
   const [on, setOn] = useState<Day>(vial?.mixedOn ?? day.value);
-  const [keep, setKeep] = useState<number | null>(vial?.useWithinDays ?? 28);
+  const fresh = compound(p?.compoundId ?? null)?.keepDays;
+  const [keep, setKeep] = useState<number | null>(vial?.mixedOn ? vial.useWithinDays : fresh && (vial?.useWithinDays ?? 28) === 28 ? fresh.days : vial?.useWithinDays ?? 28);
   const b = barrel(bid);
   const nasal = p?.route === 'nasal';
   const [spray, setSpray] = useState<number | null>(vial?.sprayMl ?? lastV?.sprayMl ?? null);
@@ -260,7 +261,7 @@ export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onCl
       {vial && stop && <label class="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.currentTarget.checked)} /><span>I have checked, and this is right</span></label>}
       {!nasal && <details open={!!vial && !vial.mixedOn && !water}><summary>Not mixed yet? Choose an easy mark to draw to</summary><Field label="I want one dose to be">{(id) => <Num id={id} value={want} onChange={setWant} unit="units" />}</Field>
         {back !== null && back > 0 && <p>Add <b>{num(back, 2)} mL</b> of water.{back > 3 ? ' Many vials only hold 3 mL, so check it fits.' : ''} <button type="button" class="link" onClick={() => setWater(Number(back.toFixed(2)))}>Use this</button></p>}</details>}
-      {vial && <div class="two"><Field label="Mixed on">{(id) => <input id={id} type="date" max={day.value} value={on} onChange={(e) => e.currentTarget.value && setOn(e.currentTarget.value)} />}</Field><Field label="Use within" hint="28 days is the usual rule for opened multi-dose vials.">{(id, h) => <Num id={id} describedBy={h} int value={keep} onChange={setKeep} unit="days" />}</Field></div>}
+      {vial && <div class="two"><Field label="Mixed on">{(id) => <input id={id} type="date" max={day.value} value={on} onChange={(e) => e.currentTarget.value && setOn(e.currentTarget.value)} />}</Field><Field label="Use within" hint={fresh?.note ?? '28 days is the usual rule for opened multi-dose vials.'}>{(id, h) => <Num id={id} describedBy={h} int value={keep} onChange={setKeep} unit="days" />}</Field></div>}
     </Sheet>
   );
 }
@@ -392,7 +393,7 @@ export function Facts({ c, brief }: { c: Compound; brief?: boolean }) {
     <div class="facts">
       {!brief && <p>{c.what}</p>}
       <dl><div><dt>{APPROVAL_WORD[c.approval]}</dt><dd>{c.approvalNote}</dd></div>
-        <div class={t && (c.sport === 'prohibited' || c.sport === 'unapproved') ? 'warn' : ''}><dt>{SPORT_WORD[c.sport]}</dt><dd>{c.sportNote} <Link href={USADA}>USADA, 2027 list</Link>, <Link href={GLOBAL_DRO}>Global DRO</Link></dd></div>
+        <div class={t && (c.sport === 'prohibited' || c.sport === 'unapproved') ? 'warn' : ''}><dt>{SPORT_WORD[c.sport]}</dt><dd>{c.sportNote} <Link href={USADA}>USADA on the 2027 list</Link>, <Link href={WADA}>WADA list, 2025</Link>, <Link href={GLOBAL_DRO}>Global DRO</Link></dd></div>
         {!brief && <div><dt>{c.halfLife ? `Half-life ${c.halfLife >= 48 ? `about ${num(c.halfLife / 24, 1)} days` : c.halfLife >= 1 ? `about ${num(c.halfLife, 1)} hours` : `about ${num(c.halfLife * 60, 0)} minutes`}` : 'Half-life not established'}</dt><dd>{c.halfLifeNote} {c.source && <Link href={c.source.url}>{c.source.label}</Link>}</dd></div>}
         {c.warns && <div><dt>{brief ? 'The label warns' : 'Also on the label'}</dt>{c.warns.map((w) => <dd key={w}>{w}</dd>)}<dd>{c.source && <Link href={c.source.url}>{c.source.label}</Link>}</dd></div>}
         {!brief && c.late && <div><dt>If a weekly shot is late</dt><dd>{c.late.text} <Link href={c.late.url}>{c.late.label}</Link></dd></div>}</dl>

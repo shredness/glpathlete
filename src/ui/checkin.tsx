@@ -4,6 +4,7 @@ import { daysBetween, relDay } from '../core/dates';
 import type { BodyDay, Day } from '../core/types';
 import { CM_PER_IN, fromKg, num, toKg, withKg } from '../core/units';
 import { data, day, put, setSettings, settings, view } from '../store';
+import { Allergy } from './dose';
 import { Field, Icon, Link, Num, Sheet, toast } from './bits';
 
 const FEEL = ['Drained', 'Low', 'Okay', 'Good', 'Strong'];
@@ -18,7 +19,8 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const [sure, setSure] = useState(false);
   const [own, setOwn] = useState<string | null>(null);
   const mine = [...new Set([...ownEffects(data.value.body), ...Object.keys(f.effects).filter((k) => k.startsWith('own:'))])];
-  const addOwn = () => { const n = own?.trim(); if (n) { const known = [...EFFECTS.map((e) => e.id), ...mine].find((k) => effectName(k).toLowerCase() === n.toLowerCase()) ?? ownEffect(n); set({ effects: { ...f.effects, [known]: f.effects[known] || 1 } }); } setOwn(null); };
+  const withOwn = () => { const n = own?.trim(); if (!n) return f.effects; const known = [...EFFECTS.map((e) => e.id), ...mine].find((k) => effectName(k).toLowerCase() === n.toLowerCase()) ?? ownEffect(n); return { ...f.effects, [known]: f.effects[known] || 1 }; };
+  const addOwn = () => { set({ effects: withOwn() }); setOwn(null); };
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const kg = f.kg ? toKg(f.kg, s.weightUnit) : null;
   const odd = kg !== null && (kg < 30 || kg > 350);
@@ -34,17 +36,19 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
     return `${withKg(kg!, u)} today${o.nowKg ? `, ${num(fromKg(o.nowKg, u), 1)} smoothed` : ''}${by > 0.45 ? `, ${withKg(by, u, 0)} down since your start` : ''}`;
   };
   async function submit() {
+    // one typed and not yet added counts: it is on the screen, so it is meant
+    const effects = withOwn();
     if (odd || badFat || badPulse || badChair || badGrip || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
     if (goal) await setSettings({ proteinGoal: goal });
     // only what was changed here is written, over the record as it is now: another tab may have added to it
     const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
-    const eff = Object.fromEntries(Object.entries(f.effects).filter(([, v]) => v > 0));
+    const eff = Object.fromEntries(Object.entries(effects).filter(([, v]) => v > 0));
     const rec: BodyDay = { ...(data.value.body.find((b) => b.id === d && !b.deleted) ?? {}), id: d, updatedAt: 0 };
     const write = <K extends keyof BodyDay>(k: K, v: BodyDay[K] | undefined | null) => { const gone = new Set(rec.cleared); if (v === undefined || v === null || v === '') { delete rec[k]; gone.add(k); } else { rec[k] = v; gone.delete(k); } if (gone.size) rec.cleared = [...gone]; else delete rec.cleared; };
     if (!same('kg')) write('kg', kg);
     if (!same('protein')) write('proteinG', f.protein);
     if (!same('energy')) write('energy', f.energy);
-    if (!same('effects') || (!same('energy') && !rec.effects)) write('effects', eff);
+    if (JSON.stringify(effects) !== JSON.stringify(from.effects) || (!same('energy') && !rec.effects)) write('effects', eff);
     if (!same('waist')) write('waistCm', f.waist && (s.lengthUnit === 'in' ? f.waist * CM_PER_IN : f.waist));
     if (!same('fat')) write('fatPct', f.fat);
     if (!same('pulse')) write('pulse', f.pulse);
@@ -67,7 +71,8 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
       <fieldset><legend>Side effects</legend><p class="hint">Tap to step through mild, moderate and severe.</p>
         <div class="chips">{[...EFFECTS, ...mine.map((id) => ({ id, name: effectName(id) }))].map((e) => { const v = f.effects[e.id] ?? 0; return <button type="button" key={e.id} class={`chip lv${v}`} aria-label={`${e.name}: ${LEVELS[v]}`} onClick={() => set({ effects: { ...f.effects, [e.id]: (v + 1) % 4 } })}>{e.name}{v > 0 && <b>{LEVELS[v].toLowerCase()}</b>}</button>; })}{own === null && <button type="button" class="chip add" onClick={() => setOwn('')}><Icon n="plus" size={16} />Something else</button>}</div>
         {own !== null && <div class="two end"><Field label="What was it?">{(id) => <input id={id} maxLength={40} value={own} autoFocus onInput={(e) => setOwn(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } }} />}</Field><button type="button" class="btn ghost" onClick={addOwn}>Add it</button></div>}
-        {(f.effects.belly ?? 0) >= 3 && <p class="check stop" role="alert">Severe stomach pain that will not go away can be pancreatitis. Do not wait for the app: call your provider now, or emergency care if you cannot reach them.</p>}
+        {(f.effects.belly ?? 0) >= 3 && <p class="check stop" role="alert">Severe stomach pain that does not go away can be pancreatitis. Call your provider now, or get emergency care if you cannot reach them.</p>}
+        {((f.effects.site ?? 0) >= 3 || (f.effects.skin ?? 0) >= 3) && <Allergy />}
       </fieldset>
       <details open={!!(from.waist || from.fat || from.note || from.pulse || from.chair || from.grip)}><summary>Waist, pulse, simple tests, note, another day</summary>
         <div class="two"><Field label="Waist">{(id) => <Num id={id} value={f.waist} onChange={(v) => set({ waist: v })} unit={s.lengthUnit} />}</Field>

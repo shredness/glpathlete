@@ -23,6 +23,12 @@ export interface Compound {
   farAbove?: number;
   /** hours the US label wants between two doses */
   minGapH?: number;
+  /** whose label says so, when it is not the one named as the source */
+  gapSource?: { label: string; url: string };
+  /** hours since the last dose after which the label says to start low again */
+  restart?: { hours: number; text: string; label: string; url: string };
+  /** days its label gives a mixed vial, where that is not the usual 28 */
+  keepDays?: { days: number; note: string };
   /** other warnings on the US label that this app's data touches */
   warns?: string[];
   incretin?: boolean;
@@ -32,9 +38,12 @@ export interface Compound {
 /** When approval and sport status were last checked. Shown in the app: both change. */
 export const CHECKED = '2026-12-25';
 export const USADA = 'https://www.usada.org/spirit-of-sport/athlete-advisory-2027-prohibited-list/';
+export const WADA = 'https://rm.coe.int/1680b2f847';
 export const GLOBAL_DRO = 'https://www.globaldro.com';
 
 const TEICHMAN = { label: 'Teichman 2006, phase 1', url: 'https://doi.org/10.1210/jc.2005-1536' };
+const OZEMPIC = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/209637s038lbl.pdf';
+const GLEMWAY = 'https://www.drugs.com/glemway.html';
 const WEGOVY = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/215256s031lbl218316s003lbl.pdf';
 const ZEPBOUND = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806Orig1s050lbl.pdf';
 const S0 = 'Not named, but the list prohibits any drug with no approval for human use anywhere (S0). Treat it as prohibited until you have checked.';
@@ -47,7 +56,7 @@ export const COMPOUNDS: Compound[] = [
   {
     id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP‑1 agonist, usually weekly.',
     approval: 'approved', approvalNote: 'FDA approved (Wegovy, Ozempic). Compounded versions are not.',
-    farAbove: 60, incretin: true, warns: [THYROID, NO_PAIR],
+    farAbove: 60, minGapH: 48, gapSource: { label: 'Ozempic label', url: OZEMPIC }, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 168, tmax: 48, halfLifeNote: 'About a week, from the Wegovy label. Peak one to three days after a shot.', source: { label: 'Wegovy label', url: WEGOVY },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
     late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Wegovy label', url: WEGOVY },
@@ -68,16 +77,26 @@ export const COMPOUNDS: Compound[] = [
     sport: 'unapproved', sportNote: S0,
   },
   {
-    id: 'cagrilintide', name: 'Cagrilintide', aka: ['cagri', 'CagriSema'], what: 'Long-acting amylin analogue, usually weekly.',
+    id: 'cagrilintide', name: 'Cagrilintide', aka: ['cagri'], what: 'Long-acting amylin analogue, usually weekly.',
     approval: 'investigational', approvalNote: 'On its own, not approved. Combined with semaglutide it was approved by the FDA in December 2026.',
     farAbove: 15,
     halfLife: 177, tmax: 24, halfLifeNote: 'Between 159 and 195 hours in the first human study.', source: { label: 'Enebo 2021, phase 1b', url: 'https://pubmed.ncbi.nlm.nih.gov/33894838/' },
     sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
   },
   {
+    id: 'cagrisema', name: 'Cagrilintide + semaglutide', aka: ['Glemway', 'CagriSema'], what: 'An amylin analogue and a GLP‑1 agonist in one shot, usually weekly. Write the dose as the semaglutide half.',
+    approval: 'approved', approvalNote: 'FDA approved in December 2026 (Glemway). Mixing the two yourself is not that product.',
+    farAbove: 24, minGapH: 48, gapSource: { label: 'Drugs.com on Glemway', url: GLEMWAY }, incretin: true, warns: [THYROID, NO_PAIR],
+    halfLife: null, halfLifeNote: 'Two drugs with half-lives of about a week each, so one curve would not be right for both.',
+    sport: 'monitored', sportNote: 'Contains semaglutide, which is on the WADA monitoring programme. Cagrilintide is not named by the sources we checked.',
+    late: { text: 'If the next dose is more than 48 hours away, take the missed one as soon as you can. If it is less than 48 hours away, skip it and take the next one on its usual day.', before: 48, label: 'Drugs.com on Glemway', url: GLEMWAY },
+  },
+  {
     id: 'liraglutide', name: 'Liraglutide', aka: ['Saxenda', 'Victoza'], what: 'GLP‑1 agonist, taken daily.',
     approval: 'approved', approvalNote: 'FDA approved (Saxenda, Victoza).',
-    farAbove: 9, incretin: true, warns: [THYROID, NO_PAIR],
+    farAbove: 9, incretin: true,
+    restart: { hours: 72, text: 'The label says that after more than 3 days without it, you start again at the lowest dose and not at the one you were on. Ask your prescriber first.', label: 'Saxenda label', url: 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/206321s025lbl.pdf' },
+    warns: [THYROID, NO_PAIR],
     halfLife: 13, tmax: 10, halfLifeNote: 'About 13 hours, from the Victoza label.', source: { label: 'Victoza label', url: 'https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=5a9ef4ea-c76a-4d34-a604-27c5b505f5a4' },
     sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
   },
@@ -127,6 +146,7 @@ export const COMPOUNDS: Compound[] = [
   {
     id: 'tesamorelin', name: 'Tesamorelin', aka: ['Egrifta', 'tesa'], what: 'GHRH analogue. Raises growth hormone.',
     approval: 'approved', approvalNote: 'FDA approved for abdominal fat in people with HIV (Egrifta).',
+    keepDays: { days: 7, note: 'The Egrifta WR label gives 7 days after mixing. For another product, go by its own label.' },
     halfLife: 0.19, tmax: 0.15, halfLifeNote: 'About 11 minutes, from the Egrifta WR label.', source: { label: 'Egrifta WR label', url: 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/022505s020lbl.pdf' },
     sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.',
   },
@@ -157,11 +177,11 @@ export const COMPOUNDS: Compound[] = [
   },
   {
     id: 'selank', name: 'Selank', aka: [], what: 'Peptide sold for anxiety, usually a nasal spray.',
-    approval: 'unapproved', approvalNote: 'Not approved in the US.', halfLife: null, halfLifeNote: NONE, sport: 'unapproved', sportNote: S0, route: 'nasal', unit: 'mcg',
+    approval: 'unapproved', approvalNote: 'Not approved in the US.', halfLife: null, halfLifeNote: NONE, sport: 'unapproved', sportNote: 'Not named. It is registered in Russia, so the rule for drugs approved nowhere (S0) may not settle it. Treat it as prohibited until you have checked.', route: 'nasal', unit: 'mcg',
   },
   {
     id: 'semax', name: 'Semax', aka: [], what: 'Peptide sold for focus, usually a nasal spray.',
-    approval: 'unapproved', approvalNote: 'Not approved in the US.', halfLife: null, halfLifeNote: NONE, sport: 'unapproved', sportNote: S0, route: 'nasal', unit: 'mcg',
+    approval: 'unapproved', approvalNote: 'Not approved in the US.', halfLife: null, halfLifeNote: NONE, sport: 'unapproved', sportNote: 'Not named. It is registered in Russia, so the rule for drugs approved nowhere (S0) may not settle it. Treat it as prohibited until you have checked.', route: 'nasal', unit: 'mcg',
   },
   {
     id: 'pt-141', name: 'PT-141', aka: ['bremelanotide', 'Vyleesi'], what: 'Melanocortin agonist, taken as needed.',

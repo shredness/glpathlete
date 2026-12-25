@@ -82,12 +82,20 @@ export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c:
   if (c?.minGapH && p.route === 'injection' && h < c.minGapH) {
     const clear = before ? addHours(near.at, c.minGapH - moved) : undefined;
     // Monday and Thursday at eight sits exactly on 72 hours: twenty minutes early is worth saying, not worth stopping
-    return { level: h >= c.minGapH - 2 ? 'care' : 'stop', about: 'time', clear, text: `${said} The label says to leave at least ${c.minGapH} hours.${clear ? ` That is ${fmtWeekday(clear.slice(0, 10))} ${fmtDay(clear)}, ${fmtTime(clear)}.` : ''}` };
+    return { level: h >= c.minGapH - 2 ? 'care' : 'stop', about: 'time', clear, text: `${said} The label says to leave at least ${c.minGapH} hours${c.gapSource ? ` (${c.gapSource.label})` : ''}.${clear ? ` That is ${fmtWeekday(clear.slice(0, 10))} ${fmtDay(clear)}, ${fmtTime(clear)}.` : ''}` };
   }
   if (s.every === 'asNeeded') return null;
   const plan = minGapHours(s);
   if (h >= plan * 0.4) return null;
-  return { level: plan >= 72 ? 'stop' : 'care', about: 'time', text: `${said} Your plan never has them closer than ${sayHours(plan)}.` };
+  // where the label's own limit has been kept, a move of the day is allowed: the plan alone does not stop it
+  return { level: plan >= 72 && !(c?.minGapH && p.route === 'injection') ? 'stop' : 'care', about: 'time', text: `${said} Your plan never has them closer than ${sayHours(plan)}.` };
+}
+
+/** Some labels start low again after a break. Said before the dose, and never as a number to take. */
+export function checkRestart(at: Stamp, last: Dose | null, c: Compound | null): Check | null {
+  if (!c?.restart || !last || last.at >= at) return null;
+  const h = hoursBetween(last.at, at);
+  return h > c.restart.hours ? { level: 'care', text: `Your last dose in the log was ${sayHours(h)} ago. ${c.restart.text} (${c.restart.label})` } : null;
 }
 
 export interface Late { hours: number; /** last moment the label allows it, when it says */ closes: Stamp | null; past: boolean }

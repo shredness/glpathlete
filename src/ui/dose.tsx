@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, hoursBetween, now, offsetAt } from '../core/dates';
 import { compound } from '../core/compounds';
-import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkSize, lateness, sayDose, type Check } from '../core/mix';
+import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkRestart, checkSize, lateness, sayDose, type Check } from '../core/mix';
 import { alongside, holder, needsMix, plan, portion, vialName } from '../core/portion';
 import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, unanswered, type Due, type Slot } from '../core/schedule';
 import { reactions, restedSite, SITES, siteName, siteUse } from '../core/sites';
@@ -51,6 +51,8 @@ export function Syringe({ units, barrelId }: { units: number; barrelId: Paramete
   );
 }
 
+/** The one thing about a reaction that cannot wait, in the words of the medication guides. */
+export const Allergy = () => <p class="check stop" role="alert">Swelling of the face, lips, tongue or throat, or trouble breathing or swallowing, is not a spot reaction. Get emergency help right away. <Link href="https://pi.lilly.com/us/zepbound-us-mg.pdf">Medication guide</Link></p>;
 const REASONS = ['Side effects', 'Unwell', 'Forgot', 'Travelling', 'Out of stock', 'Told to pause'];
 
 export interface DoseTarget { protocol: Protocol; slot?: Slot; dose?: Dose }
@@ -113,7 +115,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const often = (x: Protocol) => { const s = stepNear(x, at.slice(0, 10)).schedule; return s.every !== 'asNeeded' && gapHours(s) <= 48; };
   const planned = (x: Dose) => x.protocolId !== p.id && !!x.slot && often(p) && often(d.protocols.find((y) => y.id === x.protocolId)!);
   const last = oneOf && planned(oneOf) ? lastTaken(p, others, at) : oneOf;
-  const checks: Check[] = mode === 'taken' && amount ? [checkSize(amount, unit, c) ?? checkJump(amount, unit, last, step?.amount ?? null), checkGap(p, at, others, step.schedule, c, same), ...(dr ? checkDraw(dr, b) : []), ...(dr2 ? checkDraw(dr2, b) : []), ...(count?.note ? [{ level: vial!.pen ? 'stop' as const : 'care' as const, text: count.note }] : [])].filter((x) => x !== null) : [];
+  const checks: Check[] = mode === 'taken' && amount ? [checkSize(amount, unit, c) ?? checkJump(amount, unit, last, step?.amount ?? null), checkGap(p, at, others, step.schedule, c, same), checkRestart(at, last, c), ...(dr ? checkDraw(dr, b) : []), ...(dr2 ? checkDraw(dr2, b) : []), ...(count?.note ? [{ level: vial!.pen ? 'stop' as const : 'care' as const, text: count.note }] : [])].filter((x) => x !== null) : [];
   // drawing the whole dose by one vial's strength when part of it comes from elsewhere is a wrong dose
   if (short && !split && mode === 'taken') checks.push({ level: 'stop', text: `The log says only ${showDose(have!, vial!.unit)} is left in this ${word}, so it cannot give the whole dose. Another ${word} can be a different strength.` });
   for (const v of [vial, split && second]) {
@@ -170,7 +172,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
         {extra.length > 0 && <p class="hint">Along with it: {extra.map((x) => `${showDose(Number(x.amount.toPrecision(3)), x.unit)} ${x.name}`).join(', ')}.</p>}
         {sealed && <button type="button" class="btn ghost wide" onClick={async () => { if (needsMix(p.route, sealed)) setMixing(true); else { await openIt(p, sealed); setVialId(pickVial(p, data.value.vials, data.value.doses, amount, day.value).vial?.id); } }}>{needsMix(p.route, sealed) ? 'Mix' : 'Open'} the next {holder(p.route, sealed)}</button>}
         {p.route === 'injection' && <fieldset><legend>Where</legend>{!site && siteDoses.some((x) => x.site) && <button type="button" class="line boxed" onClick={() => setSite(rested)}><span class="grow"><b>{siteName(rested)}</b><small>Rested longest</small></span><span class="btn small ghost">Use this</span></button>}<SiteMap plain={siteDoses.some((x) => x.site)} value={site} onPick={(s) => setSite(s === site ? undefined : s)} doses={siteDoses} />{before && <p class="hint">This spot reacted after {before.hit} of {before.of} shots.</p>}</fieldset>}
-        {dose && p.route === 'injection' && <><Switch label="The spot reacted" hint="Red, itchy, sore or a lump. Counted by spot and by vial on the peptide's page." on={reacted} onChange={setReacted} />{reacted && <p class="check stop">Swelling of the face, lips, tongue or throat, or trouble breathing or swallowing, is not a spot reaction. Get emergency help right away.</p>}</>}
+        {dose && p.route === 'injection' && <><Switch label="The spot reacted" hint="Red, itchy, sore or a lump. Counted by spot and by vial on the peptide's page." on={reacted} onChange={setReacted} />{reacted && <Allergy />}</>}
         {vials.length > 0 && <Field label="From">{(id) => <select id={id} value={vialId ?? ''} onChange={(e) => { setVialId(e.currentTarget.value || undefined); setChosen(true); setSplitOn(true); setSure(false); }}>{vials.map((v) => <option key={v.id} value={v.id}>{vialLabel(v)}</option>)}<option value="">Not from one listed here</option></select>}</Field>}
       </>) : (
         <fieldset><legend>Why, if you want to note it</legend><div class="chips">{REASONS.map((r) => <button type="button" key={r} class={`chip${reason === r ? ' on' : ''}`} aria-pressed={reason === r} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}</div></fieldset>

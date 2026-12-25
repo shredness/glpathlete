@@ -37,6 +37,16 @@ describe('when a lift changed', () => {
     const d = log(); d.workouts = d.workouts.map((w) => (w.id.startsWith('bench') && w.id !== 'bench108' ? { ...w, entries: [{ ...w.entries[0], sets: [{ kg: 100, reps: 5, done: true }] }] } : w));
     expect(turned(d, overview(d, at(111))!, 'bench')).toBeNull();
   });
+  it('does not date a drop from a change of rep range or a lighter body', () => {
+    const d = log(); d.workouts = d.workouts.map((w) => { const n = Number(w.id.replace(/\D/g, '')); return w.id.startsWith('bench') ? lift('bench', n, n < 40 ? 100 : n < 77 ? 77.5 : 88, n < 40 ? 5 : n < 77 ? 12 : 5) : lift('pull-up', n, 0, n < 90 ? 8 : 5); });
+    const o = overview(d, at(111))!;
+    expect(turned(d, o, 'bench')!.since).toBe(at(77));
+    const p = turned(d, o, 'pull-up'); if (p) expect(p.since >= at(90)).toBe(true);
+  });
+  it('names a dose step only within two weeks of the drop', () => {
+    const d = log(); d.workouts = d.workouts.filter((w) => { const n = Number(w.id.replace(/\D/g, '')); return n < 50 || n >= 77; });
+    expect(turned(d, overview(d, at(111))!, 'bench')!.dose).toBeNull();
+  });
   it('offers what to check next, and none of it is a dose', () => {
     const d = log(), n = notices(d, at(111), overview(d, at(111))).filter((x) => x.list);
     expect(n.length).toBeGreaterThan(0);

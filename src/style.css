@@ -330,7 +330,7 @@ dialog::backdrop { background: rgb(4 24 30 / .62); }
 .amt { text-align: right; } .amt small { font-weight: 400; font-stretch: 100%; }
 .site.hot span { border-color: var(--line); background: var(--sunk); } .site.warm span { border-color: var(--soft); background: var(--surface); } .site.sug span { border-style: dashed; border-width: 3px; }
 h3.sub { margin: 22px 0 8px; } .lot { display: inline; font-weight: 400; }
-.tick.line { margin: 0; } .tick.off { opacity: .7; cursor: default; }
+.tick.line { margin: 0; } .tick.off { cursor: default; } .tick.off b { color: var(--soft); }
 .rows .tick input { accent-color: var(--green); }
 
 /* how the headline and the doses are read */
@@ -410,3 +410,4 @@ main h1:focus { outline: none; }
 [id='kept'], [id='lifts'] { scroll-margin-top: 12px; }
 .nw { white-space: nowrap; }
 .hero.start .proof { font-size: .9375rem; padding: 10px 0; border-block: 1px solid rgb(255 255 255 / .2); } .proof a { color: inherit; }
+@media print { :root:root:root { color-scheme: light; --ground: #fff; --surface: #fff; --sunk: #e4eded; --line: #cbdadb; --edge: #6f8f95; --ink: #0b2f39; --soft: #38545b; --red: #c62420; --green: #1c7a45; --strength: #b37f00; --chart: #0b3c49; } .restbar { display: none !important; } .report .keep { break-inside: avoid; } }

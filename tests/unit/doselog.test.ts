@@ -78,3 +78,67 @@ it('does not take a workout or a weight file for doses', () => {
   expect(isDoseLog(parseCsv('date,weight\n2026-01-01,80'))).toBe(false);
   expect(isDoseLog(parseCsv('Date,Workout Name,Exercise Name,Weight,Reps\n'))).toBe(false);
 });
+
+describe('what a messy file must not do', () => {
+  const one = (head: string, ...rows: string[]) => importDoses(csv(head, ...rows), [], [], today, 1);
+  it('believes the unit nearest the number', () => {
+    for (const x of ['10 units', '0.5 mL', '1 g', '2,500']) expect(readAmount(x, 'Dose (mg)')).toBeNull();
+    expect(readAmount('10', 'Dose (mg)', 'units')).toBeNull();
+    expect(readAmount('10', 'Dose (mg)', 'mcg')).toEqual({ v: 10, unit: 'mcg' });
+  });
+  it('tells look-alike names apart', () => {
+    const is = (n: string) => compoundOf(n)?.id ?? null;
+    expect([is('CJC-1295 no DAC'), is('CJC-1295 w/o DAC'), is('CJC-1295 with DAC'), is('CJC-1295')]).toEqual(['cjc-1295', 'cjc-1295', 'cjc-1295-dac', null]);
+    expect([is('HGH Frag 176-191'), is('HGH'), is('GLOW (GHK-Cu/BPC/TB)'), is('Ipamorelin + GHRP-2'), is('CJC-1295 / Ipamorelin')]).toEqual(['aod-9604', 'hgh', null, null, null]);
+    expect([is('CagriSema'), is('Glemway'), is('Semaglutide, compounded'), is('Tirzepatide + B12'), is('Tirzepatide 10 mg/mL')]).toEqual(['cagrisema', 'cagrisema', 'semaglutide', 'tirzepatide', 'tirzepatide']);
+  });
+  it('does not take the shot number for the dose', () => {
+    expect(one('Dose #,Date,Medication,Dosage,Unit', '1,2026-08-03,Zepbound,2.5,mg', '2,2026-08-10,Zepbound,2.5,mg').doses.map((d) => d.amount)).toEqual([2.5, 2.5]);
+  });
+  it('does not take a planned or refused dose for one taken', () => {
+    const r = one('date,peptide,dose_mg,status', '2026-08-03,Zepbound,2.5,Taken', '2026-08-10,Zepbound,2.5,Not taken', '2026-08-17,Zepbound,2.5,Pending');
+    expect(r.doses.map((d) => d.status)).toEqual(['taken', 'skipped']); expect(r.skipped[0].why).toBe('Planned, not taken');
+    expect(one('date,peptide,dose_mg,taken', '2026-08-03,Zepbound,2.5,Yes', '2026-08-10,Zepbound,2.5,No').doses.map((d) => d.status)).toEqual(['taken', 'skipped']);
+  });
+  it('turns a time with a zone into the time here, and reads 8 PM', () => {
+    const at = '2026-08-04T01:30:00.000Z', d = new Date(at), p2 = (n: number) => String(n).padStart(2, '0');
+    expect(one('timestamp,peptide,dose_mg', `${at},Zepbound,2.5`).doses[0].at).toBe(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`);
+    expect(one('date,time,peptide,dose_mg', '2026-08-04,8 PM,Zepbound,2.5').doses[0].at).toBe('2026-08-04T20:00');
+  });
+  it('does not double a dose first brought in without its time', () => {
+    const a = one('date,peptide,dose_mg', '2026-08-03,Zepbound,2.5', '2026-08-10,Zepbound,2.5');
+    expect(importDoses(csv('date,peptide,dose_mg', '2026-08-03 08:15,Zepbound,2.5', '2026-08-10 08:15,Zepbound,2.5'), a.protocols, a.doses, today, 2).doses).toHaveLength(0);
+  });
+  it('puts each dose under the plan that was running that day', () => {
+    const base = one('date,peptide,dose_mg', '2026-08-03,Zepbound,2.5').protocols[0], wk = { every: 'days' as const, n: 7, days: [], times: ['08:00'] };
+    const was = { ...base, id: 'old', steps: [{ id: 'a', from: '2026-01-05', amount: 2.5, schedule: wk }], endDate: '2026-03-01' }, now = { ...base, id: 'new', steps: [{ id: 'b', from: '2026-09-01', amount: 5, schedule: wk }], endDate: null };
+    const r = importDoses(csv('date,peptide,dose_mg', '2026-01-12,Zepbound,2.5', '2026-09-08,Zepbound,5', '2026-09-15,Zepbound,5'), [was, now], [], today, 2);
+    expect(r.doses.map((d) => d.protocolId)).toEqual(['old', 'new', 'new']); expect(r.protocols).toHaveLength(0);
+    const later = importDoses(csv('date,peptide,dose_mg', '2026-06-01,Zepbound,2.5', '2026-06-08,Zepbound,2.5'), [was], [], today, 2);
+    expect(later.protocols[0].id).not.toBe('old'); expect(later.protocols[0].endDate).toBe('2026-06-08');
+  });
+  it('leaves a peptide that was renamed and corrected since as it is', () => {
+    const f = (n: number) => csv('date,peptide,dose_mg', ...Array.from({ length: n }, (_, i) => `${addDays(t0, i * 7)},Glow,2`));
+    const a = importDoses(f(6), [], [], today, 1), p = { ...a.protocols[0], name: 'Glow blend', notes: 'mine' }, doses = a.doses.map((d, i) => (i ? d : { ...d, amount: 1.5, site: 'thigh-l' }));
+    const b = importDoses(f(8), [p], doses, today, 2);
+    expect(b.protocols).toMatchObject([{ id: p.id, name: 'Glow blend', notes: 'mine', steps: p.steps, endDate: addDays(t0, 49) }]); expect(b.doses).toHaveLength(2); expect(b.doses.every((d) => d.protocolId === p.id)).toBe(true);
+  });
+  it('makes no missed doses out of the time between an old stretch and the plan here', () => {
+    const p = { ...one('date,peptide,dose_mg', '2026-08-03,Zepbound,2.5').protocols[0], id: 'mine', steps: [{ id: 'b', from: '2026-10-05', amount: 2.5, schedule: { every: 'days' as const, n: 7, days: [], times: ['08:00'] } }], endDate: null };
+    const r = importDoses(csv('date,peptide,dose_mg', ...Array.from({ length: 8 }, (_, i) => `${addDays('2026-01-05', i * 7)} 08:00,Zepbound,${i === 3 ? 1.25 : 2.5}`)), [p], [], today, 2);
+    expect(r.protocols[0].steps.map((s) => s.amount)).toEqual([2.5, 2.5]);
+    expect(adherence(r.protocols[0], r.doses, '2026-01-05', '2026-10-04')).toMatchObject({ taken: 8, missed: 0 });
+  });
+  it('sees twice a day, weekdays and three times a week for what they are', () => {
+    const days = Array.from({ length: 56 }, (_, i) => addDays(t0, i)), dow = (d: string) => new Date(`${d}T12:00`).getDay();
+    expect(rhythm(days.flatMap((d) => [`${d}T07:30`, `${d}T21:00`]))).toMatchObject({ every: 'days', n: 1, times: ['07:30', '21:00'] });
+    expect(rhythm(days.filter((d) => [1, 3, 5].includes(dow(d))).map((d) => `${d}T08:00`))).toMatchObject({ every: 'weekdays', days: [1, 3, 5] });
+    expect(rhythm(days.filter((d) => dow(d) % 6 !== 0).map((d) => `${d}T08:00`))).toMatchObject({ every: 'weekdays', days: [1, 2, 3, 4, 5] });
+    expect(rhythm(days.filter((_, i) => i % 2 === 0).map((d) => `${d}T08:00`))).toMatchObject({ every: 'days', n: 2 });
+    expect(rhythm(days.flatMap((d) => [`${d}T12:00`, `${d}T12:00`])).every).toBe('asNeeded');
+  });
+  it('does not let one odd last dose change the plan, and says so', () => {
+    const r = one('date,peptide,dose_mg', ...Array.from({ length: 11 }, (_, i) => `${addDays(t0, i * 7)},Zepbound,${i === 10 ? 2.5 : 5}`));
+    expect(r.protocols[0].steps.map((s) => s.amount)).toEqual([5]); expect(r.odd).toEqual([{ name: 'Tirzepatide', last: 2.5, plan: 5, unit: 'mg' }]);
+  });
+});

@@ -84,7 +84,7 @@ really happened, a drop is never hidden behind an average, and none of it is beh
 **Built as:** no account, no payment, nothing held back.
 
 ### 9. Will this get me banned from my sport?
-My inference: no app reviewed was seen to answer it, and it matters to strength athletes in tested federations. BPC-157, TB-500, CJC-1295, ipamorelin, sermorelin, tesamorelin and MOTS-c are prohibited. Semaglutide and tirzepatide are monitored, not prohibited ([USADA, 2027 list](https://www.usada.org/spirit-of-sport/athlete-advisory-2027-prohibited-list/)).
+My inference: no app reviewed was seen to answer it, and it matters to strength athletes in tested federations. BPC-157, TB-500, CJC-1295, ipamorelin, sermorelin, tesamorelin and MOTS-c are prohibited. Semaglutide and tirzepatide are monitored, not prohibited ([USADA on the 2027 list](https://www.usada.org/spirit-of-sport/athlete-advisory-2027-prohibited-list/); CJC-1295, sermorelin, tesamorelin and MOTS-c are named in the [WADA list of 2025](https://rm.coe.int/1680b2f847), the last full text that could be read from here).
 
 **Built as:** a sport status on each compound, off unless you say you compete in a tested sport.
 
