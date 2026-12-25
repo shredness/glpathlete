@@ -54,7 +54,7 @@ export function loadOf(set: WorkSet, ex: Exercise, bw: number | null): number | 
 }
 
 export interface Best { day: Day; kg: number; reps: number; rir?: number; load: number; est: number; bw: number | null }
-export interface Session { day: Day; workoutId: string; easy: boolean; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number }
+export interface Session { day: Day; workoutId: string; easy: boolean; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number; /** the most weight in any working set, whatever its reps */ heavy: number }
 
 export const isWork = (s: WorkSet) => s.done && !s.warm && s.reps > 0;
 
@@ -65,7 +65,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
     if (w.deleted) continue;
     const day = w.start.slice(0, 10);
     let best: Best | null = null, plain: Best | null = null;
-    let volume = 0;
+    let volume = 0, heavy = -Infinity;
     let bw: number | null | undefined;
     for (const e of w.entries) {
       if (e.exerciseId !== ex.id) continue;
@@ -74,14 +74,14 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
         if (bw === undefined) bw = weightOn(day, tr);
         const load = loadOf(s, ex, bw);
         if (load === null) continue;
-        volume += load * s.reps;
+        volume += load * s.reps; heavy = Math.max(heavy, load);
         const est = e1rm(load, s.reps, s.rir);
         if (est !== null && (!best || est > best.est)) best = { day, kg: s.kg, reps: s.reps, rir: s.rir, load, est, bw };
         const flat = e1rm(load, s.reps);
         if (flat !== null && (!plain || flat > plain.est)) plain = { day, kg: s.kg, reps: s.reps, load, est: flat, bw };
       }
     }
-    if (best) out.push({ day, workoutId: w.id, easy: !!w.easy, best, plain: plain!, volume });
+    if (best) out.push({ day, workoutId: w.id, easy: !!w.easy, best, plain: plain!, volume, heavy });
   }
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
@@ -100,6 +100,31 @@ export const smaller = (a: number, b: number) => (Math.abs(Math.log(a)) <= Math.
 export function against(me: Session, others: Session[], pick: (xs: number[]) => number): number {
   const r = (m: Session, o: Session[]) => m.best.est / pick(o.map((s) => s.best.est));
   return mixed([me, ...others]) ? smaller(r(me, others), r(plainly([me])[0], plainly(others))) : r(me, others);
+}
+
+export interface Reading {
+  /** against the last hard session: null when it is the first one */
+  word: 'up' | 'held' | 'under' | 'apart' | null;
+  ratio: number | null; prev: Session | null;
+  /** more on the bar than ever before, whatever the formula makes of it */
+  heaviest: boolean;
+  /** how far this session is under where the lift started, when that is too much to be a day's wobble */
+  under: number | null;
+}
+/** A last session can hold week after week while the lift slides, so each one is read against last time and against the start. */
+export function reading(me: Session, all: Session[], start: Day | null): Reading {
+  const before = all.filter((s) => s.workoutId !== me.workoutId && s.day <= me.day), prev = before.filter((s) => !s.easy && s.day >= addDays(me.day, -60)).at(-1) ?? null;
+  const ratio = prev && against(me, [prev], (xs) => xs[0]);
+  const heaviest = before.length >= 3 && me.heavy > Math.max(...before.map((s) => s.heavy)) + 0.01 && me.best.bw === null;
+  const word = !prev || ratio === null ? null : tooFar(prev.best, me.best, ratio) ? 'apart' : ratio > 1.01 ? 'up' : ratio >= 0.97 ? 'held' : 'under';
+  let under: number | null = null;
+  const base = start ? startOf(all.filter((s) => s.day <= me.day), start).sessions : [];
+  if (base.length >= 2 && !base.some((s) => s.workoutId === me.workoutId)) {
+    const r = against(me, base, (xs) => median(xs)!), was = top(base)!;
+    const lighter = me.best.bw !== null && me.best.reps + (me.best.rir ?? 0) >= was.reps + (was.rir ?? 0);
+    if (r < 0.96 && !lighter && !tooFar(was, me.best, r)) under = 1 - r;
+  }
+  return { word: heaviest && word !== 'up' ? 'up' : word, ratio, prev, heaviest, under };
 }
 
 /** Sessions that define where a lift started. */
@@ -215,7 +240,10 @@ export function slipping(all: Session[], asOf: Day): { sessions: number; drop: n
   const prior = hard.slice(0, -2).filter((s) => s.day >= addDays(last[0].day, -28));
   if (prior.length < 2) return null;
   const left = Math.max(...last.map((s) => against(s, prior, (xs) => median(xs)!)));
-  if (tooFar(top(last)!, top(prior)!, left)) return null;
+  const a = top(last)!, b = top(prior)!;
+  if (tooFar(a, b, left)) return null;
+  // one notch lighter for the same reps is the smallest change a stack or a dumbbell rack can make
+  if (a.bw === null && b.kg - a.kg <= 2.51 && a.reps >= b.reps) return null;
   return left < 0.95 ? { sessions: 2, drop: 1 - left } : null;
 }
 

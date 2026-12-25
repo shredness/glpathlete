@@ -15,6 +15,8 @@ export interface ImportResult {
   skipped: { row: number; why: string; /** the exercise, when it is known */ name?: string }[];
   /** exercises with nothing in them that could be used */
   lost: string[];
+  /** sets that had a distance, which has no place here */
+  far: number;
   /** the file does not say lb or kg, so the person has to */
   needsUnit: boolean;
 }
@@ -65,7 +67,7 @@ const hash = (s: string) => {
 const slug = (s: string) => 'x-' + (s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'lift') + '-' + hash(s.toLowerCase()).slice(0, 4);
 
 export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], stampMs: number): ImportResult {
-  const res: ImportResult = { kind: 'unknown', workouts: [], newExercises: [], body: [], sets: 0, skipped: [], lost: [], needsUnit: false };
+  const res: ImportResult = { kind: 'unknown', workouts: [], newExercises: [], body: [], sets: 0, skipped: [], lost: [], far: 0, needsUnit: false };
   const rows = parseCsv(text);
   if (rows.length < 2) return res;
   const head = rows[0].map(key);
@@ -105,6 +107,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
   const typeCol = col('set_type', 'set_order');
   const rpeCol = col('rpe');
   const secCol = col('duration_seconds', 'seconds'), superCol = hevy ? col('superset_id') : -1, exNoteCol = col('exercise_notes', 'notes', 'exercise_note'), dropCol = ours ? col('drop') : -1;
+  const farCol = head.findIndex((h) => /^distance/.test(h));
   const read = new Set<string>();
   const supers = new Map<Entry, string>(), notes = new Map<Entry, Set<string>>();
   const noteCol = col('description', 'workout_notes');
@@ -159,6 +162,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     const rpe = rpeCol >= 0 ? parseNum(r[rpeCol] ?? '') : null;
     const rir = leftCol >= 0 ? parseNum(r[leftCol] ?? '') : null;
     en.sets.push({ kg: toKg(Math.abs(got.v), got.unit ?? rowUnit), reps: Math.round(bare ? secs! : reps!), done: true, ...(rpe !== null && rpe >= 5 && rpe <= 10 ? { rir: 10 - rpe } : rir !== null ? { rir } : /^f/.test(type) ? { rir: 0 } : {}), ...(/^d/.test(type) || (dropCol >= 0 && r[dropCol] === 'yes') ? { drop: true } : {}), ...(/^w/.test(type) || (warmCol >= 0 && r[warmCol] === 'yes') ? { warm: true } : {}) });
+    if (farCol >= 0 && (parseNum(r[farCol] ?? '') ?? 0) > 0) res.far++;
     read.add(exName);
     res.sets++;
   });

@@ -18,7 +18,7 @@ export async function sane(page: Page) {
     const t = document.body.innerText;
     const small = [...document.querySelectorAll<HTMLElement>('button, a.btn, select, summary')].filter((e) => e.offsetParent && !e.closest('p, .hint') && e.getBoundingClientRect().height < 31).map((e) => e.innerText || e.getAttribute('aria-label'));
     const noName = [...document.querySelectorAll<HTMLElement>('button, input, select, textarea')].filter((e) => !(e.textContent?.trim() || e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || (e as HTMLInputElement).labels?.length)).map((e) => e.outerHTML.slice(0, 120));
-    return { wide: document.documentElement.scrollWidth - innerWidth, junk: t.match(/.{0,30}\b(NaN|undefined|null|Infinity|Invalid Date|\[object)\b.{0,20}/)?.[0] ?? null, small, noName };
+    return { wide: document.documentElement.scrollWidth - innerWidth, junk: t.match(/.{0,30}\b(NaN|Opening your log|undefined|null|Infinity|Invalid Date|\[object)\b.{0,20}/)?.[0] ?? null, small, noName };
   });
   expect(r).toEqual({ wide: expect.any(Number), junk: null, small: [], noName: [] });
   expect(r.wide).toBeLessThanOrEqual(0);

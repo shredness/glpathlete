@@ -103,6 +103,8 @@ export interface WorkSet {
   warm?: boolean;
   /** taken straight after the set above it, with less weight */
   drop?: boolean;
+  /** tried and not made: kept with no reps, and never counted */
+  missed?: boolean;
   done: boolean;
 }
 export interface Entry {

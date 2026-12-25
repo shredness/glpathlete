@@ -37,7 +37,7 @@ test('a slipped decimal point in a weight is asked about', async ({ page }) => {
 test('training at home without a scale still logs, and says what a weigh-in would add', async ({ page }) => {
   await start(page);
   await tab(page, 'Train');
-  await page.getByRole('button', { name: /At home/ }).click();
+  await page.getByRole('button', { name: /At home, no equipment/ }).click();
   await page.getByRole('button', { name: /^Start Home A/ }).click();
   await page.getByLabel('Bodyweight squat set 1 done').click();
   await page.getByRole('button', { name: 'Finish workout' }).click();
@@ -51,4 +51,23 @@ test('one main lift well under its start is in the headline', async ({ page }) =
   const w = (id: string, now: number) => days.map((d, i) => ({ id: d + id, updatedAt: 1, name: 'A', start: `${d}T10:00`, entries: [{ exerciseId: id, sets: [set(i < 2 ? 200 : 200 * now, 5)] }] }));
   await seed(page, '2026-12-25T10:00:00', { workouts: [...w('bench', 0.88), ...w('squat', 1), ...w('row', 1), ...w('deadlift', 1.02), ...w('press', 1)] }, { startDay: '2026-09-01' });
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Holding overall, but bench press is down 12%');
+});
+
+test('a missed attempt is kept, last time\'s other sets are one tap, and a light day is asked about', async ({ page }) => {
+  await seed(page, '2026-12-25T10:00:00', { workouts: [push('2026-12-22', [set(225, 5), set(225, 5), set(225, 5), set(185, 8), set(185, 8)])], routines: [{ id: 'r', updatedAt: 1, name: 'Push', order: 0, items: [{ exerciseId: 'bench', sets: 3, reps: 5 }] }] });
+  await tab(page, 'Train');
+  await page.getByRole('button', { name: 'Start Push' }).click();
+  await page.getByRole('button', { name: /Add the 2 other sets from last time/ }).click();
+  await expect(page.getByLabel('Bench press set 5 weight')).toHaveValue('185');
+  await page.getByLabel('Bench press set 1 weight').fill('135');
+  await page.getByLabel('Bench press set 1 done').click();
+  await page.getByRole('button', { name: 'Bench press set 2, change kind or remove' }).click();
+  await page.getByRole('radio', { name: 'Missed' }).check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await page.getByRole('button', { name: 'It was planned, mark it easy' }).click();
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await expect(page.getByText(/, missed/)).toBeVisible();
+  await expect(page.getByText('Easy session, left out of your strength line.')).toBeVisible();
+  await sane(page);
 });

@@ -60,3 +60,27 @@ test('correcting the count and what is left together adds up', async ({ page }) 
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText(/6 of 8 pens left/)).toBeVisible();
 });
+
+test('yesterday\'s daily doses can be settled in one go', async ({ page }) => {
+  await seed(page, '2026-12-21T09:00:00', { protocols: [{ ...protocol([['2026-12-19', 250]], { id: 'b', name: 'BPC', compoundId: 'bpc-157', unit: 'mcg' }), steps: [{ id: 's', from: '2026-12-19', amount: 250, schedule: daily(1, ['08:00', '20:00']) }] }] });
+  await expect(page.getByText('2 doses from yesterday were not logged.')).toBeVisible();
+  await page.getByRole('button', { name: 'Fill in', exact: true }).click();
+  await page.getByLabel(/8:00\sAM/).check();
+  await page.getByRole('button', { name: 'Took 1' }).click();
+  await expect(page.getByText('1 dose from yesterday was not logged.')).toBeVisible();
+  await tab(page, 'Peptides'); await page.getByRole('button', { name: /^BPC/ }).click();
+  await page.getByRole('button', { name: 'Fill in the gaps' }).click();
+  await page.getByRole('button', { name: /Tick all/ }).click();
+  await sane(page);
+  await page.getByRole('button', { name: /^Skipped 3/ }).click();
+  await expect(page.getByRole('button', { name: 'Fill in the gaps' })).toHaveCount(0);
+});
+
+test('someone who looks up the name on the box keeps that name', async ({ page }) => {
+  await seed(page, '2026-12-21T09:00:00', { });
+  await tab(page, 'Peptides');
+  await page.getByRole('button', { name: /Add/ }).first().click();
+  await page.getByLabel('Search peptides').fill('zepb');
+  await page.getByRole('button', { name: /^Zepbound, tirzepatide/ }).click();
+  await expect(page.getByLabel('Name')).toHaveValue('Zepbound');
+});

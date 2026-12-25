@@ -3,7 +3,7 @@ import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, now, offsetAt } from
 import { compound } from '../core/compounds';
 import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkSize, lateness, sayDose, type Check } from '../core/mix';
 import { alongside, holder, needsMix, plan, portion, vialName } from '../core/portion';
-import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, type Due, type Slot } from '../core/schedule';
+import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, unanswered, type Due, type Slot } from '../core/schedule';
 import { restedSite, SITES, siteName, siteUse } from '../core/sites';
 import type { Dose, DoseUnit, Protocol, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
@@ -213,6 +213,36 @@ export function LogAll({ due, onClose }: { due: Due[]; onClose: () => void }) {
       <p class="hint">Each at its planned amount and time. Open a dose on its own to change anything.</p>
       <ul class="rows">{rows.map((r) => { const k = r.p.id + r.x.slot.key; return <li key={k}><label class={`tick line${r.off ? ' off' : ''}`}><input type="checkbox" disabled={r.off} checked={!off.includes(k) && !r.off} onChange={() => setOff(off.includes(k) ? off.filter((y) => y !== k) : [...off, k])} /><Cap c={r.p.color} size={14} /><span class="grow"><b>{r.p.name}, {showDose(r.amount, r.p.unit)}</b><small>{r.later ? `Planned for ${fmtTime(r.x.slot.time)}. Log it when you take it.` : r.stop ? `${r.stop.replace(/\.$/, '')}. Open this one on its own.` : [fmtTime(r.x.slot.time), r.pl.text, r.site && sites && siteName(r.site)].filter(Boolean).join('. ')}</small></span></label></li>; })}</ul>
       {rows.some((r) => r.site) && <Switch label="Record the sites shown" hint="The ones rested longest. Turn this off if you used others." on={sites} onChange={setSites} />}
+    </Sheet>
+  );
+}
+
+/** Planned doses nobody answered, to be settled in one go: taken as planned, or skipped. */
+export function GapsSheet({ of, from, onClose }: { of: Protocol[]; from: string; onClose: () => void }) {
+  const d = data.value, t = day.value;
+  const [list] = useState(() => of.flatMap((p) => unanswered(p, d.doses, from, t, now().slice(11)).map((s) => ({ p, s }))).sort((a, b) => b.s.key.localeCompare(a.s.key)));
+  const [on, setOn] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const key = (x: (typeof list)[number]) => x.p.id + x.s.key;
+  async function submit(status: 'taken' | 'skipped') {
+    if (busy || !on.length) return;
+    setBusy(true);
+    const sofar = d.doses.filter((x) => !x.deleted), w: Dose[] = [];
+    for (const x of [...list].reverse()) if (on.includes(key(x))) {
+      const { p, s } = x, at = `${s.day}T${s.time}`;
+      // out of a vial only if one was open that day with enough in it
+      const from2 = status === 'taken' ? pickVial(p, d.vials.filter((v) => v.mixedOn && v.mixedOn <= s.day), sofar, s.step.amount, s.day) : null;
+      const r: Dose = { id: uid(), updatedAt: 0, protocolId: p.id, at, slot: s.key, status, amount: s.step.amount, unit: p.unit, off: offsetAt(at), ...(from2?.vial && !from2.second && from2.enough ? { vialId: from2.vial.id } : {}) };
+      w.push(r); sofar.push(r);
+    }
+    if (await save(w.map((r) => ({ c: 'doses' as const, r })))) { onClose(); toast(`${w.length} ${w.length === 1 ? 'dose' : 'doses'} ${status === 'taken' ? 'logged' : 'marked as skipped'}`, () => save(w.map((r) => ({ c: 'doses' as const, r: { ...r, deleted: true } })))); } else setBusy(false);
+  }
+  return (
+    <Sheet title="Doses not logged" onClose={onClose} foot={<><button type="button" class="btn ghost" disabled={!on.length || busy} onClick={() => submit('skipped')}>Skipped {on.length || ''}</button><button type="button" class="btn" disabled={!on.length || busy} onClick={() => submit('taken')}>Took {on.length || ''}</button></>}>
+      <p>Tick some, then say whether you took them as planned or skipped them. Leave out any you do not remember.</p>
+      {list.length > 1 && <button type="button" class="link" onClick={() => setOn(on.length === list.length ? [] : list.map(key))}>{on.length === list.length ? 'Untick all' : `Tick all ${list.length}`}</button>}
+      <ul class="rows">{list.map((x) => <li key={key(x)}><label class="tick line"><input type="checkbox" checked={on.includes(key(x))} onChange={() => setOn(on.includes(key(x)) ? on.filter((y) => y !== key(x)) : [...on, key(x)])} /><span class="grow"><b>{fmtWeekday(x.s.day)} {fmtDay(x.s.day, t)}, {fmtTime(x.s.time)}</b><small>{of.length > 1 ? `${x.p.name}, ` : ''}{showDose(x.s.step.amount, x.p.unit)}</small></span></label></li>)}</ul>
+      {!list.length && <p class="empty">Every planned dose has an answer.</p>}
     </Sheet>
   );
 }

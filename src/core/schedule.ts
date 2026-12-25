@@ -170,6 +170,11 @@ export function dueOn(protocols: Protocol[], doses: Dose[], day: Day, clock = '1
   return out.sort((a, b) => b.lateDays - a.lateDays || a.slot.time.localeCompare(b.slot.time) || a.protocol.name.localeCompare(b.protocol.name));
 }
 
+/** Planned doses with nothing against them, newest first, once they are too late to still be waiting. */
+export function unanswered(p: Protocol, doses: Dose[], from: Day, today: Day, clock = '12:00'): Slot[] {
+  const done = answered(p, doses, from, today);
+  return slots(p, from, today).filter((s) => !done.has(s.key) && hoursBetween(slotAt(s), `${today}T${clock}`) > graceHours(s.step.schedule)).reverse();
+}
 export interface Adherence { planned: number; taken: number; skipped: number; missed: number; missedRun: number }
 /** Today's dose counts once it is answered, so an evening dose is not "missed" at noon. */
 export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day): Adherence {

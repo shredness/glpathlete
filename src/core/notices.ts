@@ -54,7 +54,8 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
 
   // 2. Strength
   if (o) {
-    const hard = o.strength.lifts.filter((l) => l.recentSessions >= 2);
+    // counted from the log itself: in the weeks after a first dose most sessions belong to the start, not to now
+    const hard = [...o.map.values()].filter((all) => all.filter((s) => !s.easy && s.day > addDays(today, -28) && s.day <= today).length >= 2);
     const slip = o.strength.lifts.map((l) => ({ l, s: slipping(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s);
     const r = rate(weighIns(d.body), today);
     const fast = r && r.points >= 6 && r.pctPerWeek <= -FAST_LOSS;
@@ -103,7 +104,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       out.push({
         id: `fast-${today.slice(0, 7)}`, tone: 'look', title: `You are losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week`,
         body: s && s >= 0.97 ? 'Your lifts are holding, which is the thing to keep an eye on at this pace.' : 'That is quick. In trials a quarter to a third of weight lost was lean mass, and less when people lifted. Keep logging your main lifts so you can see which way it goes.',
-        because: `A straight-line fit through ${r!.points} weigh-ins over four weeks.`, source: LEAN,
+        because: `A straight-line fit through ${r!.points} weigh-ins over five weeks.`, source: LEAN,
       });
     }
   }
@@ -168,12 +169,14 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         source: { label: 'CDC on multi-dose vials', url: 'https://www.cdc.gov/injection-safety/hcp/clinical-safety' }, go: { label: 'Open vials', to: `protocol/${p.id}` },
       });
     }
-    const s = supply(p, d.vials, d.doses, today);
-    if (s && s.daysLeft !== null && s.runsOut && s.daysLeft <= 14) {
+    const s = supply(p, d.vials, d.doses, today), dated = !!v && !!until && s?.wasted && s.runsOut && until < s.runsOut;
+    // past its date already said it: a second card for the same vial adds nothing
+    if (dated && until < today) { /* said above */ }
+    else if (s && s.daysLeft !== null && s.runsOut && s.daysLeft <= 14) {
       runs.push({
-        id: `out-${p.id}-${s.runsOut}`, tone: 'todo', title: s.doses === 0 ? `Not enough ${p.name} for your next dose` : `${p.name} runs out after ${s.doses} more ${s.doses === 1 ? 'dose' : 'doses'}`,
-        body: `The first dose you cannot cover is ${relDay(s.runsOut, today)}${relDay(s.runsOut, today) === fmtDay(s.runsOut, today) ? '' : `, ${fmtDay(s.runsOut)}`}.`,
-        because: 'What is left in your vials, against your planned doses.', go: { label: 'Open vials', to: `protocol/${p.id}` },
+        id: `out-${p.id}-${s.runsOut}`, tone: 'todo', title: dated ? `Your ${p.name} ${holder(p.route, v)} passes its date before ${s.doses === 0 ? 'your next dose' : 'it is used up'}` : s.doses === 0 ? `Not enough ${p.name} for your next dose` : `${p.name} runs out after ${s.doses} more ${s.doses === 1 ? 'dose' : 'doses'}`,
+        body: `${dated ? `There is ${showDose(Number(left(v, d.doses).toPrecision(3)), v.unit)} in it, good until ${fmtDay(until, today)}. ` : ''}The first dose you cannot cover is ${relDay(s.runsOut, today)}${relDay(s.runsOut, today) === fmtDay(s.runsOut, today) ? '' : `, ${fmtDay(s.runsOut)}`}.`,
+        because: dated ? 'The date it was opened and the days you gave it, against your planned doses.' : 'What is left in your vials, against your planned doses.', go: { label: 'Open vials', to: `protocol/${p.id}` },
       });
     } else if (!v && vialsFor(p, d.vials).some((x) => vialState(x) === 'sealed') && vialsFor(p, d.vials).some((x) => vialState(x) === 'open' && left(x, d.doses) <= 1e-9)) {
       out.push({ id: `mix-${p.id}-${today.slice(0, 7)}`, tone: 'todo', title: `Your open ${p.name} ${holder(p.route, shut(p))} is empty`, body: `You have a sealed one ready to ${needsMix(p.route, shut(p)!) ? 'mix' : 'open'}.`, because: 'Doses logged against the open one.', go: { label: 'Open vials', to: `protocol/${p.id}` } });
@@ -184,7 +187,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   for (const [xs, what] of [[olds, 'are past their date'], [runs, 'run out within two weeks']] as const) {
     if (xs.length < 2) { out.push(...xs); continue; }
     const name = (n: Notice) => d.protocols.find((p) => `protocol/${p.id}` === n.go!.to)!.name;
-    out.push({ ...xs[0], id: xs.map((x) => x.id).join('+'), title: `${xs.length} of your peptides ${what}`, body: xs === runs ? xs.map((x) => `${name(x)}: ${x.title.startsWith('Not enough') ? 'not enough for the next dose' : x.body.replace('The first dose you cannot cover is ', 'nothing for ').replace(/\.$/, '')}`).join('. ') + '.' : `${xs.map(name).join(', ')}. Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.`, go: { label: 'Open peptides', to: 'peptides' } });
+    out.push({ ...xs[0], id: xs.map((x) => x.id).join('+'), title: `${xs.length} of your peptides ${what}`, body: xs === runs ? xs.map((x) => `${name(x)}: ${x.title.startsWith('Not enough') ? 'not enough for the next dose' : x.body.replace(/^There is.*?\. (?=The first)/, '').replace('The first dose you cannot cover is ', 'nothing for ').replace(/\.$/, '')}`).join('. ') + '.' : `${xs.map(name).join(', ')}. Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.`, go: { label: 'Open peptides', to: 'peptides' } });
   }
 
   const inc = live.filter((p) => compound(p.compoundId)?.incretin);

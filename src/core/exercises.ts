@@ -43,6 +43,12 @@ export const STARTERS: { name: string; blurb: string; routines: Omit<Routine, 'i
     ],
   },
   {
+    name: 'At home, dumbbells', blurb: 'A pair of dumbbells and some floor', routines: [
+      { name: 'Dumbbells A', items: [{ exerciseId: 'goblet-squat', sets: 3, reps: 10 }, { exerciseId: 'db-row', sets: 3, reps: 10 }, { exerciseId: 'db-press', sets: 3, reps: 8 }, { exerciseId: 'glute-bridge', sets: 3, reps: 12 }] },
+      { name: 'Dumbbells B', items: [{ exerciseId: 'split-squat', sets: 3, reps: 8 }, { exerciseId: 'db-bench', sets: 3, reps: 10 }, { exerciseId: 'curl', sets: 3, reps: 10 }, { exerciseId: 'plank', sets: 3, reps: 20 }] },
+    ],
+  },
+  {
     name: 'At home, no equipment', blurb: 'Weigh in now and then, since your body is the load', routines: [
       { name: 'Home A', items: [{ exerciseId: 'bw-squat', sets: 3, reps: 10 }, { exerciseId: 'incline-push-up', sets: 3, reps: 8 }, { exerciseId: 'glute-bridge', sets: 3, reps: 12 }, { exerciseId: 'plank', sets: 3, reps: 20 }] },
       { name: 'Home B', items: [{ exerciseId: 'step-up', sets: 3, reps: 8 }, { exerciseId: 'knee-push-up', sets: 3, reps: 8 }, { exerciseId: 'sit-to-stand', sets: 3, reps: 8 }, { exerciseId: 'side-plank', sets: 3, reps: 15 }] },

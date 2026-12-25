@@ -28,8 +28,9 @@ export function monthTicks(from: Day, to: Day, width: number): Day[] {
     if (d > to) break;
     out.push(d);
   }
-  const step = Math.ceil(out.length / Math.max(1, Math.floor(width / 52)));
-  return out.filter((_, i) => i % step === 0);
+  const fit = Math.ceil(out.length / Math.max(1, Math.floor(width / 52))), step = [1, 2, 3, 4, 6, 12].find((n) => n >= fit) ?? Math.ceil(fit / 12) * 12;
+  // counted from January, so the tick that names the year is always one of them
+  return out.filter((d) => (Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1) % step === 0);
 }
 /** A January says which year it opens. */
 const tickText = (d: Day, first: boolean) => (d.slice(5, 7) === '01' || first ? d.slice(0, 4) : fmtDay(d).split(' ')[1]);

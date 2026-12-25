@@ -11,6 +11,8 @@ export interface Overview {
   asOf: Day;
   weeks: number;
   startKg: number | null;
+  /** set when nobody stood on a scale near the start, so weight is measured from here */
+  weighedFrom: Day | null;
   nowKg: number | null;
   /** now / start */
   weightRatio: number | null;
@@ -43,14 +45,14 @@ export function overview(d: Data, asOf: Day): Overview | null {
   const map = sessions(d, ex);
   const strength = strengthIndex(ex, map, start, asOf);
   const tr = trend(weighIns(d.body));
-  const startKg = trendOn(tr, start) ?? tr.find((p) => p.day >= start)?.kg ?? null;
+  const near = trendOn(tr, start), first = near === null ? tr.find((p) => p.day >= start) : undefined, startKg = near ?? first?.kg ?? null, weighedFrom = first?.day ?? null;
   const last = tr.filter((p) => p.day <= asOf).at(-1);
   const nowKg = last && daysBetween(last.day, asOf) <= 21 ? last.kg : null;
   const weightRatio = startKg && nowKg ? nowKg / startKg : null;
   return {
-    start, asOf, weeks: Math.floor(daysBetween(start, asOf) / 7), startKg, nowKg, weightRatio, strength, map,
+    start, asOf, weeks: Math.floor(daysBetween(start, asOf) / 7), startKg, weighedFrom, nowKg, weightRatio, strength, map,
     // both halves have to cover the same stretch of time
-    perKg: strength.ratio && weightRatio && !strength.since ? strength.ratio / weightRatio : null,
+    perKg: strength.ratio && weightRatio && !strength.since && !weighedFrom ? strength.ratio / weightRatio : null,
   };
 }
 
@@ -78,7 +80,7 @@ function gapPoints(d: Data, o: Overview): { weight: { day: Day; v: number }[]; s
   const inRange = (x: Day) => x >= o.start && x <= o.asOf;
   return {
     strength,
-    weight: base ? [{ day: o.start, v: 1 }, ...tr.filter((p) => p.day > o.start && p.day <= o.asOf).map((p) => ({ day: p.day, v: p.kg / base }))] : [],
+    weight: base ? [{ day: o.weighedFrom ?? o.start, v: 1 }, ...tr.filter((p) => p.day > (o.weighedFrom ?? o.start) && p.day <= o.asOf).map((p) => ({ day: p.day, v: p.kg / base }))] : [],
     dots: base ? pts.filter((p) => inRange(p.day)).map((p) => ({ day: p.day, v: p.kg / base })) : [],
   };
 }
@@ -120,6 +122,10 @@ export function stepsTaken(d: Data, p: Protocol, asOf: Day): { step: Step; from:
 export interface StepRow {
   step: Step; from: Day; to: Day; days: number; current: boolean;
   kg: number | null; pctPerWeek: number | null;
+  /** the last weigh-in, when the dose went on for longer than that */
+  kgTo: Day | null;
+  /** no lift was done twice in the two weeks before it, so there is nothing to hold it against but its own beginning */
+  alone: boolean;
   /** last two weeks of the step / the two weeks before it, over lifts done twice in both */
   strength: number | null;
   lifts: LiftChange[];
@@ -144,16 +150,18 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
   return merged.filter((m) => m.to >= m.from).map((m, i, all) => {
     const days = daysBetween(m.from, m.to) + 1;
     const a = trendOn(tr, m.from);
-    const b = trendOn(tr, m.to);
+    const lastIn = tr.filter((x) => x.day > addDays(m.from, 6) && x.day <= m.to).at(-1);
+    const late = trendOn(tr, m.to), b = late ?? lastIn?.kg ?? null, kgTo = late === null && lastIn ? lastIn.day : null;
     const kg = a !== null && b !== null && days >= 7 ? b - a : null;
     const body = d.body.filter((x) => !x.deleted && x.id >= m.from && x.id <= m.to);
     const eff: Record<string, number> = {};
     for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff[k] = (eff[k] ?? 0) + 1;
-    const lifts = around(d, o.map, m.from, m.to);
+    const alone = ![...o.map.values()].some((all) => all.filter((s) => !s.easy && s.day >= addDays(m.from, -14) && s.day < m.from).length >= 2);
+    const lifts = alone && i === 0 && days >= 28 ? around(d, o.map, addDays(m.from, 14), m.to) : around(d, o.map, m.from, m.to);
     const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!);
     return {
       step: m.step, from: m.from, to: m.to, days, current: i === all.length - 1 && !p.endDate,
-      kg, pctPerWeek: kg !== null && a ? ((kg / a) * 100 * 7) / days : null,
+      kg, kgTo, alone, pctPerWeek: kg !== null && a ? ((kg / a) * 100 * 7) / (kgTo ? daysBetween(m.from, kgTo) : days) : null,
       strength: days >= 14 && lifts.length >= 2 ? median(lifts.map((x) => x.ratio)) : null, lifts,
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),

@@ -24,7 +24,8 @@ The app shows the same rules under You, How it works things out. The code is the
 | Then and now | The best set of your start weeks beside a later set of at least the same weight and reps, at 2% less bodyweight or lower | Both sets happened. Nothing is estimated |
 | Best ever | Beats every earlier session after at least three, or is heavier than any set before it | |
 | Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
-| Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of them | The best of 28 days hides a slide for weeks |
+| Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of those trained. One notch lighter for the same reps (2.5 kg) does not count | The best of 28 days hides a slide for weeks, and the smallest step on a stack or dumbbell rack is over 5% on small lifts |
+| After a workout | Each lift against last time, and against its start when it is 4% or more under it. A first-ever weight says so whatever the formula makes of it | Losing 1% a week reads as held every single week |
 | Bodyweight lifts | Load is bodyweight × a share + what was added, less any help | Otherwise losing weight looks like getting stronger at pull-ups |
 
 It measures strength in logged lifts. It does not measure muscle, and never says it does.

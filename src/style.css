@@ -386,3 +386,9 @@ main h1:focus { outline: none; }
 .restbar span, .restbar button { white-space: nowrap; }
 .opening { padding: 40vh 24px 0; text-align: center; animation: late 0s 3s both; }
 @keyframes late { from { visibility: hidden; } to { visibility: visible; } }
+/* an Undo sits on its own strip over the tab bar, and the page makes room so the last button can be scrolled clear of it */
+.shell > .toasts { bottom: calc(var(--nav) + env(safe-area-inset-bottom)); padding: 0; justify-items: stretch; }
+.shell > .toasts .toast { border-radius: 0; border-width: 1px 0 0; max-width: none; justify-content: space-between; padding: 6px var(--gut); min-height: 48px; }
+.shell:has(> .toasts .toast) .page { padding-bottom: 60px; }
+.shell:has(.restbar) > .toasts { bottom: calc(var(--nav) + 54px + env(safe-area-inset-bottom)); }
+@media (min-width: 640px) { .shell > .toasts { bottom: 0; } .shell:has(.restbar) > .toasts { bottom: 54px; } }

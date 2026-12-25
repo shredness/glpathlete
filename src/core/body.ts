@@ -40,8 +40,8 @@ export function trendOn(tr: Point[], day: Day): number | null {
 }
 
 export interface Rate { kgPerWeek: number; pctPerWeek: number; points: number }
-/** Straight-line fit over the last four weeks. Needs four weigh-ins across two weeks. */
-export function rate(pts: Point[], asOf: Day, window = 28): Rate | null {
+/** Straight-line fit over the last five weeks, so a weekly weigher can miss one. Needs four weigh-ins across two weeks. */
+export function rate(pts: Point[], asOf: Day, window = 35): Rate | null {
   const xs = pts.filter((p) => p.day > addDays(asOf, -window) && p.day <= asOf);
   if (xs.length < 4 || daysBetween(xs[0].day, xs[xs.length - 1].day) < 13) return null;
   const mx = xs.reduce((s, p) => s + dayNum(p.day), 0) / xs.length;

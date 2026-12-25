@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, weekday } from '../core/dates';
 import { STARTERS } from '../core/exercises';
-import { against, baseline, evenly, HOLD, isWork, lighterBody, RECENT_DAYS, records, reportLift, sessionsOf, type LiftReport } from '../core/strength';
+import { baseline, evenly, HOLD, isWork, lighterBody, reading, RECENT_DAYS, records, reportLift, sessionsOf, type LiftReport } from '../core/strength';
 import type { Entry, Routine, Workout, WorkSet } from '../core/types';
 import { num, showKg, withKg } from '../core/units';
 import { data, day, put, remove, save, settings, uid, view } from '../store';
@@ -62,6 +62,7 @@ const routineFrom = (w: Workout, order: number): Routine => {
 function RoutineSheet({ r, onClose, order }: { r: Routine | null; onClose: () => void; order: number }) {
   const [f, setF] = useState<Routine>(r ?? { id: uid(), updatedAt: 0, name: '', items: [], order });
   const [pick, setPick] = useState(false);
+  const above = r && data.value.routines.filter((x) => !x.deleted).sort((a, b) => a.order - b.order).filter((_, i, all) => all[i + 1]?.id === r.id)[0];
   if (pick) return <ExercisePicker skip={f.items.map((i) => i.exerciseId)} onClose={() => setPick(false)} onPick={(id) => { setF({ ...f, items: [...f.items, { exerciseId: id, sets: 3, reps: 8 }] }); setPick(false); }} />;
   const item = (i: number, p: Partial<Routine['items'][number]>) => setF({ ...f, items: f.items.map((x, k) => (k === i ? { ...x, ...p } : x)) });
   return (
@@ -70,6 +71,7 @@ function RoutineSheet({ r, onClose, order }: { r: Routine | null; onClose: () =>
       <ul class="rows">{f.items.map((it, i) => { const n = exById(it.exerciseId).name; return <li key={it.exerciseId} class="ritem"><b>{n}</b><span class="rnum"><Num label={`${n} sets`} int value={it.sets} onChange={(v) => item(i, { sets: v ?? 1 })} unit="sets" /><Num label={`${n} reps`} int value={it.reps} onChange={(v) => item(i, { reps: v ?? 1 })} unit={exById(it.exerciseId).kind === 'time' ? 's' : 'reps'} />
         <button type="button" class="icon" disabled={i === 0} aria-label={`Move ${n} up`} onClick={() => { const a = [...f.items]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; /* a superset is the two places, not the lifts in them */ const links = f.items.map((x) => x.link); setF({ ...f, items: a.map((x, k) => ({ ...x, link: links[k] })) }); }}><Icon n="up" size={18} /></button><button type="button" class="icon" aria-label={`Remove ${n}`} onClick={() => setF({ ...f, items: f.items.map((x, k) => (k === i - 1 && !it.link ? { ...x, link: undefined } : x)).filter((_, k) => k !== i).map((x, k, a) => (k === a.length - 1 ? { ...x, link: undefined } : x)) })}><Icon n="x" size={18} /></button></span>{i < f.items.length - 1 && <label class="tick small"><input type="checkbox" checked={!!it.link} onChange={(ev) => item(i, { link: ev.currentTarget.checked || undefined })} />Superset with {exById(f.items[i + 1].exerciseId).name}</label>}</li>; })}</ul>
       <button type="button" class="btn ghost wide" onClick={() => setPick(true)}><Icon n="plus" size={18} />Add exercise</button>
+      {r && above && <button type="button" class="link" onClick={async () => { const a = r.order, b = above.order; if (await save([{ c: 'routines', r: { ...r, order: a === b ? b - 0.5 : b } }, { c: 'routines', r: { ...above, order: a } }])) { onClose(); toast(`${r.name} now comes before ${above.name}`, () => save([{ c: 'routines', r }, { c: 'routines', r: above }])); } }}>Move it before {above.name}</button>}
     </Sheet>
   );
 }
@@ -83,10 +85,12 @@ export function LogPage() {
   const stars = !w.easy && view.value ? records(w, data.value.exercises, view.value.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id) : [];
   const tags = new Map<string, [string, string]>();
   if (!w.easy && view.value) for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
-    const all = view.value.map.get(id) ?? [], me = all.find((s) => s.workoutId === w.id), prev = me && all.filter((s) => s.workoutId !== w.id && !s.easy && s.day <= me.day && s.day >= addDays(me.day, -60)).at(-1);
-    if (!me || !prev || stars.includes(id)) continue;
-    const r = against(me, [prev], (xs) => xs[0]);
-    tags.set(id, r > 1.01 ? ['Up on the time before', 'good'] : r >= 0.97 ? ['Held', 'held'] : ['Under the time before', '']);
+    const all = view.value.map.get(id) ?? [], me = all.find((s) => s.workoutId === w.id), r = me && reading(me, all, view.value.start);
+    if (!r?.word || stars.includes(id)) continue;
+    const low = r.under ? `${num(r.under * 100, 0)}% under your start` : '';
+    if (r.heaviest) tags.set(id, ['Heaviest yet', 'good']);
+    else if (r.word !== 'apart') tags.set(id, r.word === 'up' ? [`Up on the time before${low && `, still ${low}`}`, 'good'] : r.word === 'held' ? [low ? `Held on the time before, ${low}` : 'Held', low ? '' : 'held'] : [`Under the time before${low && `, and ${low}`}`, '']);
+    else if (low) tags.set(id, [low, '']);
   }
   const edit = (x: Workout) => { if (draft.value && draft.value.id !== x.id) { toast('Finish the workout you have open first'); go('workout'); return; } setDraft(structuredClone(x)); go('workout'); };
   return (

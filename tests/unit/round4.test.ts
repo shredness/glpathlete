@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { empty } from '../../src/core/defaults';
 import { compound } from '../../src/core/compounds';
-import { stepsTaken } from '../../src/core/insight';
+import { addDays } from '../../src/core/dates';
+import { byDose, gapSeries, overview, stepsTaken } from '../../src/core/insight';
 import { barrel, checkGap } from '../../src/core/mix';
 import { notices } from '../../src/core/notices';
 import { plan } from '../../src/core/portion';
-import type { Data, Dose, Protocol, Schedule, Vial } from '../../src/core/types';
+import { unanswered } from '../../src/core/schedule';
+import { reading, sessionsOf } from '../../src/core/strength';
+import type { Data, Dose, Protocol, Schedule, Vial, Workout } from '../../src/core/types';
 
 const every = (n: number, ...times: string[]): Schedule => ({ every: 'days', n, days: [], times: times.length ? times : ['08:00'] });
 const P = (steps: [string, number, Schedule?][], x: Partial<Protocol> = {}): Protocol => ({ id: 'p', updatedAt: 0, name: 'T', compoundId: 'tirzepatide', route: 'injection', unit: 'mg', color: 0, endDate: null, steps: steps.map(([from, amount, schedule = every(7)]) => ({ id: from, from, amount, schedule })), ...x });
@@ -40,4 +43,41 @@ it('nothing open but one sealed is something to do first', () => expect(plan(P([
 it('the same drug as a shot and a pill is pointed out', () => {
   const a = P([['2026-12-01', 1]], { compoundId: 'semaglutide', name: 'Wegovy' }), b = P([['2026-12-01', 14, every(1)]], { id: 'q', compoundId: 'semaglutide', route: 'oral', name: 'Rybelsus' });
   expect(notices(all({ protocols: [a, b] }), '2026-12-25').map((x) => x.title)).toContain('Wegovy and Rybelsus are both in your plan');
+});
+
+describe('reading one session', () => {
+  const w = (id: string, day: string, kg: number, reps: number, x: Partial<Workout> = {}): Workout => ({ id, updatedAt: 0, name: 'A', start: `${day}T10:00`, entries: [{ exerciseId: 'bench', sets: [{ kg, reps, done: true }] }], ...x });
+  const read = (ws: Workout[], id: string) => { const all = sessionsOf(empty().exercises.find((e) => e.id === 'bench')!, ws, []); return reading(all.find((s) => s.workoutId === id)!, all, '2026-10-01'); };
+  const slide = [100, 99, 98, 97, 96, 95, 94].map((kg, i) => w(`w${i}`, addDays('2026-10-01', i * 7), kg, 5));
+  it('says a slide against the start even when each week holds against the last', () => {
+    expect(read(slide, 'w6')).toMatchObject({ word: 'held' });
+    expect(read(slide, 'w6').under).toBeCloseTo(0.055, 2);
+    expect(read(slide, 'w2').under).toBeNull();
+  });
+  it('does not call the heaviest single ever a drop', () => {
+    const ws = [...slide.slice(0, 4), w('meet', '2026-11-10', 108, 1)];
+    expect(read(ws, 'meet')).toMatchObject({ heaviest: true, word: 'up' });
+    expect(read([...slide.slice(0, 4), w('heavy', '2026-11-10', 99, 1)], 'heavy').word).not.toBe('apart');
+  });
+});
+it('one notch down on a few small lifts just after a first dose is no alarm', () => {
+  const ids = ['lateral-raise', 'pushdown', 'db-incline', ...['bench', 'squat', 'row', 'press', 'deadlift', 'curl', 'pulldown', 'leg-press', 'leg-curl', 'cable-row']];
+  const ws: Workout[] = Array.from({ length: 12 }, (_, i) => ({ id: `w${i}`, updatedAt: 0, name: 'A', start: `${addDays('2026-11-14', i * 3)}T10:00`, entries: ids.map((id, k) => ({ exerciseId: id, sets: [{ kg: k < 3 && i > 9 ? 27.7 : 30, reps: 8, done: true }] })) }));
+  const d = all({ workouts: ws, protocols: [P([['2026-12-14', 2]])], doses: [D('2026-12-14T08:00', 2)] });
+  expect(notices(d, '2026-12-18').filter((x) => x.id.startsWith('slip'))).toEqual([]);
+});
+it('someone who began lifting with the first dose is held against its first two weeks', () => {
+  const ws: Workout[] = Array.from({ length: 12 }, (_, i) => ({ id: `w${i}`, updatedAt: 0, name: 'A', start: `${addDays('2026-11-02', i * 4)}T10:00`, entries: ['row', 'bench'].map((id) => ({ exerciseId: id, sets: [{ kg: 30 + i, reps: 8, done: true }] })) }));
+  const d = all({ workouts: ws, protocols: [P([['2026-11-01', 2.5]])], doses: [D('2026-11-01T08:00', 2.5)] });
+  const r = byDose(d, d.protocols[0], overview(d, '2026-12-18')!)[0];
+  expect(r.alone).toBe(true); expect(r.strength).toBeGreaterThan(1.1);
+});
+it('weight is measured from the first weigh-in when there was none near the start', () => {
+  const d = all({ protocols: [P([['2026-10-01', 2.5]])], doses: [D('2026-10-01T08:00', 2.5)], body: ['2026-11-01', '2026-11-08', '2026-11-15'].map((id, i) => ({ id, updatedAt: 0, kg: 90 - i })) });
+  const o = overview(d, '2026-11-20')!;
+  expect(o.weighedFrom).toBe('2026-11-01'); expect(gapSeries(d, o).weight[0].day).toBe('2026-11-01');
+});
+it('lists planned doses nobody answered, and not the one still waiting', () => {
+  const p = P([['2026-12-20', 1, every(1, '08:00', '20:00')]]);
+  expect(unanswered(p, [D('2026-12-20T08:00', 1, { slot: '2026-12-20#08:00' })], '2026-12-20', '2026-12-21', '09:00').map((s) => s.key)).toEqual(['2026-12-20#20:00']);
 });

@@ -125,7 +125,7 @@ export function toast(text: string, undo?: () => unknown, bad = false) {
   toasts.value = [{ id, text, undo, bad }];
   // one being read or reached for stays up
   const end = () => { if (document.querySelector('.toast:hover, .toast:focus-within')) setTimeout(end, 2000); else toasts.value = toasts.value.filter((t) => t.id !== id); };
-  setTimeout(end, undo || bad ? 12_000 : 4000);
+  setTimeout(end, undo || bad ? 10_000 : 4000);
 }
 /** A plain confirmation has done its job once you move on. One with an Undo stays until its time is up. */
 export const clearToasts = () => { toasts.value = toasts.value.filter((t) => t.undo || t.bad); };

@@ -12,7 +12,7 @@ import { costPerDose, currentVial, goodUntil, left, supply, used, vialsFor, vial
 import { data, day, put, remove, save, settings, uid, type Write } from '../store';
 import { ask, Cap, Field, Icon, Link, Num, Seg, Sheet, Switch, toast } from './bits';
 import { LineChart } from './charts';
-import { Checks, DoseSheet, SiteMap, Syringe, type DoseTarget } from './dose';
+import { Checks, DoseSheet, GapsSheet, SiteMap, Syringe, type DoseTarget } from './dose';
 import { CalendarSheet } from './files';
 import { arg, go } from './route';
 
@@ -60,12 +60,14 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
   const [newId] = useState(uid);
   const live = data.value.protocols.filter((p) => !p.deleted);
   if (!picked) {
-    const hits = findCompounds(q);
-    const choose = (c: Compound | null, n: string) => { setPicked({ c, name: n }); setName(n); setRoute(c?.route ?? 'injection'); setUnit(c?.unit ?? 'mg'); const weekly = !c || ['semaglutide', 'tirzepatide', 'retatrutide', 'cagrilintide', 'cjc-1295-dac'].includes(c.id); setSch({ ...blank(), n: weekly && c ? 7 : 1 }); };
+    const hits = findCompounds(q), plain = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+    // someone who searched for the name on their box should find that name on every screen after
+    const brand = (c: Compound) => (plain(q).length < 3 || plain(c.name).startsWith(plain(q)) ? c.name : c.aka.find((x) => /^[A-Z][a-z]+$/.test(x) && plain(x).startsWith(plain(q))) ?? c.name);
+    const choose = (c: Compound | null, n: string) => { setPicked({ c, name: n }); setName(n); const pill = n === 'Rybelsus'; setRoute(pill ? 'oral' : c?.route ?? 'injection'); setUnit(c?.unit ?? 'mg'); const weekly = !pill && (!c || ['semaglutide', 'tirzepatide', 'retatrutide', 'cagrilintide', 'cjc-1295-dac'].includes(c.id)); setSch({ ...blank(), n: weekly && c ? 7 : 1 }); };
     return (
       <Sheet title="Add a peptide" onClose={onClose}>
         <input class="search" type="search" placeholder="Name or brand" aria-label="Search peptides" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-        <ul class="rows pick">{hits.map((c) => <li key={c.id}><button type="button" class="line" onClick={() => choose(c, c.name)}><span class="grow"><b>{c.name}</b><small>{c.what}</small></span><Icon n="next" size={18} /></button></li>)}</ul>
+        <ul class="rows pick">{hits.map((c) => <li key={c.id}><button type="button" class="line" onClick={() => choose(c, brand(c))}><span class="grow"><b>{brand(c) === c.name ? c.name : `${brand(c)}, ${c.name.toLowerCase()}`}</b><small>{c.what}</small></span><Icon n="next" size={18} /></button></li>)}</ul>
         <button type="button" class="btn ghost wide" onClick={() => choose(null, q.trim())}>{q.trim() && !hits.length ? `Use “${q.trim()}”` : 'Something else, or a blend'}</button>
       </Sheet>
     );
@@ -424,6 +426,7 @@ export function ProtocolPage() {
   const [edit, setEdit] = useState(false);
   const [back, setBack] = useState(false);
   const [remind, setRemind] = useState(false);
+  const [gaps, setGaps] = useState(false);
   const mixOrOpen = async (v: Vial) => { if (needsMix(p!.route, v)) setMix(v); else { await openIt(p!, v); toast('Opened', () => put('vials', v)); } };
   const [more, setMore] = useState(12);
   const c = compound(p?.compoundId ?? null);
@@ -455,7 +458,7 @@ export function ProtocolPage() {
         </section>
         <section class="block"><div class="bh"><h2>Doses over time</h2></div>
           <ol class="steps">{steps.map((s, i) => <li key={s.id} class={s.from > t ? 'plan' : s.id === cur?.id ? 'now' : ''}><button type="button" class="line" onClick={() => setStep(s)}><span class="grow"><b>{showDose(s.amount, p.unit)}</b><small>{saySchedule(s.schedule)}{s.schedule.every !== 'asNeeded' ? `, ${sayTimes(s.schedule)}` : ''}</small></span><small>{s.from > t ? 'Planned ' : ''}{fmtDay(s.from, t)}{steps[i + 1] ? `, ${span(runDays(p, s.from, steps[i + 1].from))}` : ''}</small></button></li>)}</ol>
-          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.</p>}
+          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.{a.missed > 0 && live && <> <button type="button" class="link" onClick={() => setGaps(true)}>Fill in the gaps</button></>}</p>}
         </section>
         {(curve || c) && <section class="block"><div class="bh"><h2>Estimated level</h2></div>
           {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. It is an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}
@@ -471,6 +474,7 @@ export function ProtocolPage() {
       <div class="stack">{live ? <button type="button" class="btn ghost wide" onClick={() => ask({ title: `Stop ${p.name}?`, body: 'It leaves your plan from tomorrow. Everything logged stays, and you can restart it later.', yes: 'Stop it', run: async () => { await put('protocols', { ...p, endDate: t } as Protocol); toast(`${p.name} stopped`, () => put('protocols', p)); } })}>Stop taking it</button> : <button type="button" class="btn ghost wide" onClick={() => setBack(true)}>Restart from today</button>}
         <button type="button" class="btn ghost wide" onClick={() => ask({ title: `Delete ${p.name}?`, body: `${mine.length} logged ${mine.length === 1 ? 'dose' : 'doses'} and ${vials.length} ${vials.length === 1 ? 'vial' : 'vials'} go with it. To keep the history, stop it instead.`, yes: 'Delete', danger: true, run: async () => { const w: Write[] = [{ c: 'protocols' as const, r: p }, ...mine.map((r) => ({ c: 'doses' as const, r })), ...vials.map((r) => ({ c: 'vials' as const, r }))]; await save(w.map((x) => ({ ...x, r: { ...x.r, deleted: true } }) as Write)); go('peptides'); toast(`${p.name} deleted`, () => save(w)); } })}>Delete</button></div>
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
+      {gaps && <GapsSheet of={[p]} from={addDays(t, -90)} onClose={() => setGaps(false)} />}
       {remind && <CalendarSheet onClose={() => setRemind(false)} />}
       {step && <StepSheet p={p} step={step === 'new' ? undefined : step} onClose={() => setStep(null)} />}
       {vial && <VialSheet p={p} vial={vial === 'new' ? undefined : vial} onClose={() => setVial(null)} onMix={(v) => setMix(v)} />}
