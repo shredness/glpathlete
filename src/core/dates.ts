@@ -57,5 +57,5 @@ export function relDay(day: Day, ref: Day): string {
 /** 24-hour "08:00" to the device's own clock style. */
 export function fmtTime(t: string): string {
   const [h, m] = t.slice(-5).split(':').map(Number);
-  return new Date(2020, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(2020, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0');
 }

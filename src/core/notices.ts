@@ -170,7 +170,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     if (five >= 5 && o.strength.ratio >= 0.97) {
       out.push({
         id: `kept-${five}`, tone: 'good', title: `${Math.round(lost * 100)}% lighter, with your strength intact`,
-        body: `Across ${o.strength.counted} lifts you are at ${num(o.strength.ratio * 100, 0)}% of where you started. Per kilo of bodyweight, that is ${num((o.perKg! - 1) * 100, 0)}% stronger.`,
+        body: `Across ${o.strength.counted} lifts you are at ${num(o.strength.ratio * 100, 0)}% of where you started. For your size, that is ${num((o.perKg! - 1) * 100, 0)}% stronger.`,
         because: 'The middle result of all your lifts, against your first weeks.', go: { label: 'See progress', to: 'progress' },
       });
     }

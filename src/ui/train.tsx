@@ -74,12 +74,12 @@ export function LogPage() {
 }
 
 export const VERDICT = { up: 'Up', holding: 'Holding', below: 'Under your start', unclear: 'Not enough yet' } as const;
-export const verdictText = (l: LiftReport) => (lighterBody(l) ? 'Same reps, lighter body' : l.since && l.verdict === 'below' ? 'Under its start' : VERDICT[l.verdict]);
+export const verdictText = (l: LiftReport) => (lighterBody(l) ? `${l.now!.reps + (l.now!.rir ?? 0) > l.base!.reps + (l.base!.rir ?? 0) ? 'More' : 'Same'} reps, lighter body` : l.since && l.verdict === 'below' ? 'Under its start' : VERDICT[l.verdict]);
 export const tone = (l: LiftReport) => (lighterBody(l) ? 'holding' : l.verdict);
 export function explain(l: LiftReport): string {
   const u = settings.value.weightUnit, bw = l.exercise.kind !== 'weight';
   // the load a bodyweight lift moved includes the body, so say what the body weighed
-  const s = (b: LiftReport['base']) => (b ? bw ? `${l.exercise.kind === 'assisted' ? `${showKg(b.kg, u)} ${u} of help, ` : b.kg ? `+${showKg(b.kg, u)} ${u}, ` : ''}${b.reps} reps${b.rir ? ` with ${num(b.rir, 0)} left` : ''}${b.bw ? ` at ${withKg(b.bw, u, 0)}` : ''}` : `${setText({ kg: b.kg, reps: b.reps, done: true }, l.exercise)} ${u}${b.rir ? ` with ${num(b.rir, 0)} left` : ''}` : '');
+  const s = (b: LiftReport['base']) => (b ? bw ? `${l.exercise.kind === 'assisted' ? `${showKg(b.kg, u)} ${u} of help, ` : b.kg ? `+${showKg(b.kg, u)} ${u}, ` : ''}${b.reps} reps${b.rir ? ` with ${num(b.rir, 0)} left` : ''}${b.bw ? ` at ${withKg(b.bw, u, 0)}` : ''}` : `${showKg(b.kg, u)} ${u} × ${b.reps}${b.rir ? ` with ${num(b.rir, 0)} left` : ''}` : '');
   if (l.why) return l.why;
   return `${s(l.base)} then, ${s(l.now)} now${l.since ? `. First logged ${fmtDay(l.since, day.value)}` : ''}`;
 }
