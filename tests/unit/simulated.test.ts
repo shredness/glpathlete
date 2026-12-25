@@ -40,7 +40,9 @@ describe('lifters whose true strength is known', () => {
       const d = lifter(s, swapped); d.body = [0, 5, 10, 95, 100, 109].map((n) => ({ id: at(n), updatedAt: 1, kg: n < 50 ? 100 : 88 }));
       const o = overview(d, at(110))!;
       expect(o.strength.since).not.toBeNull(); expect(o.perKg).toBeNull();
-      expect(notices(d, at(110)).some((x) => x.tone === 'good')).toBe(false);
+      // last week's personal bests are sets that happened, and say nothing about strength as a whole
+      const ns = notices(d, at(110)), week = ns.find((x) => x.id.startsWith('week-'));
+      expect(ns.some((x) => x.tone === 'good' && x !== week)).toBe(false); expect(`${week?.title} ${week?.body}`).not.toMatch(/strength|held|kept/i);
     }
   });
   it('does not call a switch from fives to tens a loss', () => { expect(share(60, (s) => (overview(lifter(s, { from: -20, to: 84, strength: (d) => (d > 40 ? 0.965 : 1), reps: (d) => (d > 40 ? 10 : 5) }), at(84))!.strength.ratio ?? 1) < 0.95)).toBe(0); });

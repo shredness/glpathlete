@@ -68,7 +68,7 @@ really happened, a drop is never hidden behind an average, and none of it is beh
 ### 5. Reminders that fire
 - "try to edit the reminder times and it never saves it… I get several reminders per day on the same shot" (SHOTLOG, Nov 2025). "I wish the reminder notifications let you set a window" (StackTrackr, Aug 2026).
 
-**Built as:** a calendar file, so the phone's own calendar does the reminding. Each dose time is one repeating entry, doses at the same time share one, and it can warn a week before stock runs out. Entries say only "Scheduled item" unless you choose otherwise.
+**Built as:** a calendar file, so the phone's own calendar does the reminding. Doses are a few repeating entries, peptides on the same days and times share one, and it can warn a week before stock runs out. Entries say only "Scheduled item" unless you choose otherwise.
 
 ### 6. Train around the shot
 - One Strongly reviewer found the fatigue was "really two days later", not the day after, and now plans workouts around it (Jul 2026, paraphrased).
@@ -102,6 +102,11 @@ People will not log the same session twice, so the training half has to hold up 
 - Plates for the bar and swapping one exercise for another are my inference: the big lifting logs have them, and leaving would cost people something they use.
 
 **Built as:** last time's weights and reps filled in set by set, warm-up and drop sets, supersets that hold the rest timer until the round is done, a sound and buzz, notes that come back next time, plates for each side, swaps, timed holds, working sets this week for each part of the body beside your own usual week, the last workout again in one tap, and a past workout under its own day. An import keeps all of it.
+
+- "Automated Progressive Overload for Workouts" has 784 votes on [Bevel's board](https://feedback.bevel.health/feature-requests/p/automated-progressive-overload-for-workouts), where it is planned and not yet built (read 25 Dec 2026). One comment wants to review a change before it is made (Aug 2026), another warns that adding without end brings fatigue and injury (Nov 2026).
+- "Provide weekly and monthly summaries showing which exercises and muscle groups are improving the most" ([Bevel](https://feedback.bevel.health/feature-requests/p/progressive-overload-graph), Nov 2026, 6 votes: thin, and cheap to serve from what is already here).
+
+**Also built:** a rule for adding weight that the lifter writes for each lift, offered and never applied by itself, quiet after time off; and a look back at each finished week, with no score and no streak.
 
 ### 11. What happens when I stop, or take a break
 - Someone off and on it "for surgery, dr stuff" had "gained a little back" ([glp1forum](https://glp1forum.com/threads/tirzepatide-possibilities.18715/), Jun 2026).

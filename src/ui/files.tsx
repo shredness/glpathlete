@@ -169,7 +169,7 @@ export function CalendarSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Reminders in your calendar" onClose={onClose} foot={<button type="button" class="btn" onClick={make}>Make calendar file</button>}>
       <p>Open the file and your phone's own calendar does the reminding, even with this app closed. Your phone will ask which calendar to put it in.</p>
-      <p class="note">Give it a calendar of its own if you can. Each dose time is one repeating entry. If your plan changes, delete the old entries before you add a new file, or the old times keep alerting too.</p>
+      <p class="note">Give it a calendar of its own if you can. The doses repeat by themselves, a few entries in all. If your plan changes, delete the old entries before you add a new file, or the old times keep alerting too.</p>
       <Seg label="Cover" value={days} onChange={setDays} options={[{ v: '30', l: '30 days' }, { v: '90', l: '90 days' }, { v: '180', l: '180 days' }]} />
       <Field label="Alert">{(id) => <select id={id} value={win} onChange={(e) => setWin(e.currentTarget.value)}><option value="0">At the time</option><option value="30">30 minutes before, and at the time</option><option value="60">An hour before, and at the time</option><option value="120">Two hours before, and at the time</option></select>}</Field>
       <Switch label="Remind me about stock" hint="At 9:00, a week before something runs out or passes its date, as things stand today." on={stock} onChange={setStock} />

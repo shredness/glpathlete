@@ -3,7 +3,7 @@ import { relDay, addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, hereAt, hour
 import { compound } from '../core/compounds';
 import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkRestart, checkSize, lateness, sayDose, type Check } from '../core/mix';
 import { alongside, holder, needsMix, plan, portion, vialName } from '../core/portion';
-import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, askFrom, unanswered, type Due, type Slot } from '../core/schedule';
+import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, forgotten, unanswered, type Due, type Slot } from '../core/schedule';
 import { reactions, restedSite, SITES, siteName, siteUse } from '../core/sites';
 import type { Dose, DoseUnit, Protocol, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
@@ -245,7 +245,7 @@ export function LogAll({ due, onClose }: { due: Due[]; onClose: () => void }) {
 /** Planned doses nobody answered, to be settled in one go: taken as planned, or skipped. */
 export function GapsSheet({ of, from, asked, onClose }: { of: Protocol[]; from: string; /** opened from the count on Today: the same doses */ asked?: boolean; onClose: () => void }) {
   const d = data.value, t = day.value;
-  const [list] = useState(() => of.flatMap((p) => unanswered(p, d.doses, asked ? askFrom(p, d.doses, from, t) : from, t, now().slice(11)).map((s) => ({ p, s }))).sort((a, b) => b.s.key.localeCompare(a.s.key)));
+  const [list] = useState(() => (asked ? forgotten(of, d.doses, from, t, now().slice(11)) : of.flatMap((p) => unanswered(p, d.doses, from, t, now().slice(11)).map((s) => ({ p, s })))).sort((a, b) => b.s.key.localeCompare(a.s.key)));
   const [on, setOn] = useState<string[]>([]);
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);

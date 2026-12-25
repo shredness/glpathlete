@@ -153,8 +153,8 @@ describe('the months before the first dose', () => {
 
 describe('calendar entries that repeat', () => {
   it('finds the shortest way to say a set of days', () => {
-    expect(runs(['2026-10-02', '2026-10-09', '2026-10-16'])).toEqual([{ from: '2026-10-02', count: 3, rule: 'FREQ=WEEKLY;WKST=MO;BYDAY=FR' }]);
-    expect(runs(Array.from({ length: 10 }, (_, i) => addDays('2026-10-02', i)))).toEqual([{ from: '2026-10-02', count: 10, rule: 'FREQ=DAILY;INTERVAL=1' }]);
+    expect(runs(['2026-10-02', '2026-10-09', '2026-10-16'])).toEqual([{ from: '2026-10-02', to: '2026-10-16', count: 3, rule: 'FREQ=WEEKLY;WKST=MO;BYDAY=FR' }]);
+    expect(runs(Array.from({ length: 10 }, (_, i) => addDays('2026-10-02', i)))).toEqual([{ from: '2026-10-02', to: '2026-10-11', count: 10, rule: 'FREQ=DAILY;INTERVAL=1' }]);
     expect(runs(['2026-10-02', '2026-10-05'])).toHaveLength(2);
     // five on, two off with a day already taken: every day still comes out exactly once
     const ds = Array.from({ length: 28 }, (_, i) => addDays('2026-10-05', i)).filter((_, i) => i % 7 < 4 && i !== 9);
@@ -170,7 +170,7 @@ describe('calendar entries that repeat', () => {
   it('gives a week of warning before stock runs out', () => {
     const p = { id: 'p', updatedAt: 1, name: 'Alpha', compoundId: null, route: 'injection', unit: 'mg', color: 0, endDate: null, steps: [{ id: 's', from: '2026-10-01', amount: 1, schedule: { every: 'days', n: 1, days: [], times: ['08:00'] } }] } as Protocol;
     const d = { ...empty(), protocols: [p], vials: [{ id: 'v', updatedAt: 1, protocolId: 'p', amount: 20, unit: 'mg' as const, waterMl: 2, mixedOn: '2026-10-05', useWithinDays: 60, lost: 0, addedOn: '2026-10-05' }] };
-    expect(stockDays(d, [p], '2026-10-05', 90, true)).toEqual([{ day: '2026-10-18', text: 'Alpha: nothing left for 25 Oct' }]);
+    expect(stockDays(d, [p], '2026-10-05', 90, true)).toMatchObject([{ day: '2026-10-18', text: 'Alpha: nothing left for 25 Oct' }]);
     expect(stockDays({ ...d, vials: [{ ...d.vials[0], useWithinDays: 14 }] }, [p], '2026-10-05', 90, true)[1]?.text ?? '').toMatch(/good until 19 Oct/);
     expect(stockDays(d, [p], '2026-10-05', 90, false).every((x) => x.text === 'Check your supplies')).toBe(true);
   });

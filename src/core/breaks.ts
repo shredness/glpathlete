@@ -30,8 +30,10 @@ export function dosesWithin(ps: Protocol[], from: Day, to: Day): { protocol: Pro
   return out;
 }
 
-/** Full breaks long enough to matter that fall in, or shortly before, the weeks being compared. */
-export const nearby = (bs: Break[], from: Day, to: Day): Break[] => bs.filter((b) => touches(b) && days(b, to) >= SHORT && b.from <= to && (!b.to || b.to >= addDays(from, -SETTLE)));
+/** A week back is enough for the lifts to be compared again: the best of two weeks is read, and the first sessions seldom are it. */
+export const CLEAR = 7;
+/** Full breaks long enough to matter that fall in, or in the week before, the weeks being compared. */
+export const nearby = (bs: Break[], from: Day, to: Day): Break[] => bs.filter((b) => touches(b) && days(b, to) >= SHORT && b.from <= to && (!b.to || b.to >= addDays(from, -CLEAR)));
 
 /**
  * A break with no last day while the log shows training again: the day it seems to have begun again. A session or two in a

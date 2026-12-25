@@ -17,7 +17,7 @@ import { Away } from './away';
 import { Week } from './week';
 import { backFrom, days, offOn, sayWhy } from '../core/breaks';
 import { arg, go } from './route';
-import { draft, exById, ExercisePicker, justDone, roughDay, nextRoutine, pastWorkout, repeatWorkout, setDraft, setText, startWorkout } from './workout';
+import { draft, exById, ExercisePicker, justDone, roughDay, nextRoutine, pastWorkout, RuleField, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
 export function Train() {
   const d = data.value;
@@ -180,6 +180,7 @@ export function LiftPage() {
           <details><summary>How to read this</summary><p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started, and inside the band round it counts as holding.{doseBands(d, day.value)?.length ? ' Along the top: the dose you were on.' : ''}{line.some((s) => s.easy) ? ' Open dots are easy sessions and time off.' : ''}</p></details></section>
         {r && <section class="block"><h2>{verdictText(r)}</h2><p>{explain(r).replace(/\.$/, '')}.</p>{r.perKg && r.verdict !== 'unclear' ? <p>For your size, that is {num(r.perKg * 100, 0)}% of your start.</p> : null}<p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Within {HOLD * 100}% counts as holding.</p></section>}
         {turn && <Turned x={turn} name={ex.name} />}
+        <section class="block"><RuleField ex={ex} key={ex.id} /></section>
         <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText(s.best, ex, true)}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.off ? <span class="tag">Time off</span> : s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
       </>)}
     </main>

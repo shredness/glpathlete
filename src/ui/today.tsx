@@ -7,7 +7,7 @@ import { barrel, checkGap } from '../core/mix';
 import { plan } from '../core/portion';
 import { compound } from '../core/compounds';
 import { notices, type Notice } from '../core/notices';
-import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, gapDays, stepOn, askFrom, unanswered, type Due } from '../core/schedule';
+import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, gapDays, stepOn, forgotten, type Due } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data } from '../core/types';
 import { backFrom, days, offOn, SETTLE } from '../core/breaks';
@@ -154,7 +154,7 @@ export function Today() {
   // a weekly dose asks for itself in the list; these are the daily ones, gone by morning
   const often = d.protocols.filter((p) => isRunning(p, t) && stepOn(p, t) && gapDays(stepOn(p, t)!.schedule) < 5);
   const since0 = addDays(t, -14), left = s.dismissed.gaps && s.dismissed.gaps >= since0 ? addDays(s.dismissed.gaps, 1) : since0;
-  const missing = useMemo(() => often.flatMap((p) => unanswered(p, d.doses, askFrom(p, d.doses, left, t), t, clock.value).filter((x) => x.day < t && !due.some((y) => y.protocol.id === p.id && y.slot.key === x.key)).map((x) => x.day)).sort(), [d, t, due, left]), gaps = missing.length, oldest = missing[0];
+  const missing = useMemo(() => forgotten(often, d.doses, left, t, clock.value).map((x) => x.s.day).sort(), [d, t, clock.value, left]), gaps = missing.length, oldest = missing[0];
   const lastKg = weighIns(d.body).filter((x) => x.day <= t).at(-1), smooth = view.value?.nowKg ?? null;
   const line = useMemo(() => drawable(view.value, view.value ? gapSeries(d, view.value) : null), [d, view.value]);
   const ns = useMemo(() => notices(d, t, view.value), [d, t]);

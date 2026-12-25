@@ -20,45 +20,52 @@ export function fold(line: string): string {
   out.push(cur);
   return out.join('\r\n ');
 }
-export interface CalendarOptions { from: Day; days: number; names: boolean; alarmMinutes: number[]; stamp: string; /** days to look at the shelf, worked out by stockDays */ stock?: { day: Day; text: string }[] }
+export interface CalendarOptions { from: Day; days: number; names: boolean; alarmMinutes: number[]; stamp: string; /** days to look at the shelf, worked out by stockDays */ stock?: Stock[] }
 
 /** A run of days a calendar can repeat by itself. */
-export interface Run { from: Day; count: number; rule: string | null }
+export interface Run { from: Day; to: Day; count: number; rule: string | null }
 /** Days cut into as few repeating runs as they allow: every n days, or the same weekdays each week. */
 export function runs(days: Day[]): Run[] {
   const all = [...new Set(days)].sort();
-  if (all.length < 3) return all.map((from) => ({ from, count: 1, rule: null }));
-  const on = [...new Set(all.map(weekday))].sort(), last = all.at(-1)!;
-  // the same weekdays every week, with none left out from the first to the last
-  const whole = Array.from({ length: daysBetween(all[0], last) + 1 }, (_, i) => addDays(all[0], i)).filter((d) => on.includes(weekday(d)));
-  if (on.length < 7 && whole.length === all.length) return [{ from: all[0], count: all.length, rule: `FREQ=WEEKLY;WKST=MO;BYDAY=${on.map((d) => WEEKDAYS[d].slice(0, 2).toUpperCase()).join(',')}` }];
+  if (all.length < 3) return all.map((from) => ({ from, to: from, count: 1, rule: null }));
+  const on = [...new Set(all.map(weekday))].sort();
+  // the same weekdays every week, cut where weeks are left out
+  const weekly: Run[] = [];
+  if (on.length < 7) for (let i = 0; i < all.length;) {
+    let j = i + 1;
+    while (j < all.length && !Array.from({ length: daysBetween(all[j - 1], all[j]) - 1 }, (_, k) => addDays(all[j - 1], k + 1)).some((d) => on.includes(weekday(d)))) j++;
+    weekly.push({ from: all[i], to: all[j - 1], count: j - i, rule: j - i > 1 ? `FREQ=WEEKLY;WKST=MO;BYDAY=${on.map((d) => WEEKDAYS[d].slice(0, 2).toUpperCase()).join(',')}` : null });
+    i = j;
+  }
   const out: Run[] = [];
   for (let i = 0; i < all.length;) {
     const gap = i + 1 < all.length ? daysBetween(all[i], all[i + 1]) : 0;
     let j = i + 1;
     while (gap && j < all.length && daysBetween(all[j - 1], all[j]) === gap) j++;
-    if (j - i >= 3) { out.push({ from: all[i], count: j - i, rule: `FREQ=DAILY;INTERVAL=${gap}` }); i = j; }
-    else { out.push({ from: all[i], count: 1, rule: null }); i++; }
+    if (j - i >= 3) { out.push({ from: all[i], to: all[j - 1], count: j - i, rule: `FREQ=DAILY;INTERVAL=${gap}` }); i = j; }
+    else { out.push({ from: all[i], to: all[i], count: 1, rule: null }); i++; }
+  }
+  return weekly.length && weekly.length <= out.length ? weekly : out;
+}
+
+export interface Stock { id: string; day: Day; text: string }
+/** A week before something runs out or passes its date, or tomorrow when that is nearer. */
+export function stockDays(d: Data, ps: Protocol[], from: Day, days: number, names: boolean): Stock[] {
+  const out: Stock[] = [], to = addDays(from, days);
+  const add = (id: string, at: Day, text: string) => { if (at <= from || at > to) return; const early = addDays(at, -7); out.push({ id, day: early > from ? early : addDays(from, 1), text: names ? text : 'Check your supplies' }); };
+  for (const p of ps) {
+    const s = supply(p, d.vials, d.doses, from), v = currentVial(p, d.vials, d.doses, from), until = v && goodUntil(v);
+    if (s?.runsOut) add(`${p.id}-out`, s.runsOut, `${p.name}: nothing left for ${fmtDay(s.runsOut)}`);
+    if (until && (!s?.runsOut || until < s.runsOut)) add(`${p.id}-until`, until, `${p.name}: the ${holder(p.route, v)} is good until ${fmtDay(until)}`);
   }
   return out;
 }
 
-/** A week before something runs out or passes its date, or tomorrow when that is nearer. */
-export function stockDays(d: Data, ps: Protocol[], from: Day, days: number, names: boolean): { day: Day; text: string }[] {
-  const out: { day: Day; text: string }[] = [], to = addDays(from, days);
-  const add = (at: Day, text: string) => { if (at <= from || at > to) return; const early = addDays(at, -7); out.push({ day: early > from ? early : addDays(from, 1), text: names ? text : 'Check your supplies' }); };
-  for (const p of ps) {
-    const s = supply(p, d.vials, d.doses, from), v = currentVial(p, d.vials, d.doses, from), until = v && goodUntil(v);
-    if (s?.runsOut) add(s.runsOut, `${p.name}: nothing left for ${fmtDay(s.runsOut)}`);
-    if (until && (!s?.runsOut || until < s.runsOut)) add(until, `${p.name}: the ${holder(p.route, v)} is good until ${fmtDay(until)}`);
-  }
-  return out.filter((x, i) => out.findIndex((y) => y.day === x.day && y.text === x.text) === i);
-}
-
 /**
  * Planned doses as calendar entries that repeat, so a plan is a handful of entries and one deletion takes out a whole
- * series. Doses at the same time are one entry. Times float: 8:00 stays 8:00 when you travel. Ids are fixed, so the same
- * plan exported again updates the old entries instead of doubling them.
+ * series. Peptides with the same days and times share one. Times float: 8:00 stays 8:00 when you travel. An id says which
+ * dose and which stretch of days, and never the day the file was made, so the same plan exported again updates the old
+ * entries instead of doubling them. The stretch still running at the end of the file is "on", since its last day moves.
  */
 export function calendar(protocols: Protocol[], doses: Dose[], o: CalendarOptions): { text: string; events: number; reminders: number } {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//glpathlete//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
@@ -72,26 +79,27 @@ export function calendar(protocols: Protocol[], doses: Dose[], o: CalendarOption
     for (const m of alarms) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(title)}`, `TRIGGER:-PT${m}M`, 'END:VALARM');
     L.push('END:VEVENT');
   };
-  // everything due at one moment, then every day that has the same things at that time
-  const at = new Map<string, { id: string; name: string }[]>(), to = addDays(o.from, o.days);
+  // one series for each dose and time; peptides planned for the same days and times go together
+  const to = addDays(o.from, o.days), series = new Map<string, { time: string; ids: string[]; names: string[]; days: Set<Day> }>();
   for (const p of protocols) {
     if (p.deleted) continue;
-    const done = answered(p, doses, o.from, to);
+    const done = answered(p, doses, o.from, to), own = new Map<string, { time: string; id: string; name: string; plan: Day[]; left: Day[] }>();
     for (const s of slots(p, o.from, to)) {
-      if (done.has(s.key)) continue;
-      const k = `${s.day}T${s.time}`;
-      at.set(k, [...(at.get(k) ?? []), { id: `${p.id}-${s.step.id}`, name: `${p.name}, ${showDose(s.step.amount, p.unit)}` }]);
+      const id = `${p.id}-${s.step.id}-${s.time.replace(':', '')}`;
+      const e = own.get(id) ?? own.set(id, { time: s.time, id, name: `${p.name}, ${showDose(s.step.amount, p.unit)}`, plan: [], left: [] }).get(id)!;
+      e.plan.push(s.day);
+      if (!done.has(s.key)) e.left.push(s.day);
+    }
+    for (const e of own.values()) {
+      const k = `${e.time} ${e.plan.join()}`, x = series.get(k) ?? series.set(k, { time: e.time, ids: [], names: [], days: new Set() }).get(k)!;
+      x.ids.push(e.id); x.names.push(e.name); e.left.forEach((d) => x.days.add(d));
     }
   }
-  const same = new Map<string, { time: string; title: string; days: Day[] }>();
-  for (const [k, xs] of at) {
-    const time = k.slice(11), id = `${xs.map((x) => x.id).sort().join('+')}-${time.replace(':', '')}`;
-    const title = o.names ? xs.map((x) => x.name).join('; ') : xs.length === 1 ? 'Scheduled item' : `${xs.length} scheduled items`;
-    const e = same.get(id) ?? same.set(id, { time, title, days: [] }).get(id)!;
-    e.days.push(k.slice(0, 10));
+  for (const e of series.values()) {
+    const title = o.names ? e.names.join('; ') : e.ids.length === 1 ? 'Scheduled item' : `${e.ids.length} scheduled items`, id = [...e.ids].sort().join('+');
+    runs([...e.days]).forEach((r, i, all) => { reminders += r.count; entry(`${id}-${i === all.length - 1 ? 'on' : r.to}`, r.from, e.time, title, o.alarmMinutes, r.rule ? `${r.rule};COUNT=${r.count}` : undefined); });
   }
-  for (const [id, e] of same) for (const r of runs(e.days)) { reminders += r.count; entry(`${id}-${r.from}`, r.from, e.time, e.title, o.alarmMinutes, r.rule ? `${r.rule};COUNT=${r.count}` : undefined); }
-  (o.stock ?? []).forEach((s, i) => { reminders++; entry(`stock-${s.day}-${i}`, s.day, '09:00', s.text, [0]); });
+  (o.stock ?? []).forEach((s) => { reminders++; entry(`stock-${s.id}`, s.day, '09:00', s.text, [0]); });
   L.push('END:VCALENDAR');
   return { text: L.map(fold).join('\r\n') + '\r\n', events, reminders };
 }

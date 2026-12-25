@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, addHours, fmtDay, hoursBetween, fmtTime, now, relDay } from '../core/dates';
 import { backFrom, days, offOn, sayWhy, SETTLE } from '../core/breaks';
 import { endBreak } from './away';
+import { nextAim } from '../core/aim';
 import { AREAS, otherNames } from '../core/exercises';
 import { barKg, barOf, BARS, loadBar } from '../core/plates';
 import { effectName, trend, weighIns } from '../core/body';
@@ -211,6 +212,27 @@ function done(e: Entry, ex: Exercise, last: ReturnType<typeof lastTime>): string
   return '';
 }
 
+/** What the lifter's own rule makes of last time. Until the top is reached it says how far off it was. */
+function AimLine({ e, ex, last, onUse }: { e: Entry; ex: Exercise; last: ReturnType<typeof lastTime>; onUse: (kg: number, reps: number) => void }) {
+  const u = settings.value.weightUnit, a = last && nextAim(ex, last.entry.sets, last, data.value.breaks, day.value, u);
+  if (!a || !ex.rule) return null;
+  const w = setText({ kg: a.kg, reps: a.reps }, ex, true), open = e.sets.filter((s) => !s.warm && !s.drop && !s.done);
+  if (!a.up) return <p class="hint">Your rule: {a.hit} of {a.of} {a.of === 1 ? 'set' : 'sets'} reached {ex.rule.hi} reps last time. All of them, and the weight goes up.</p>;
+  const set = open.length > 0 && open.every((s) => Math.abs(s.kg - a.kg) < 0.01);
+  return <p class="aim"><span>Your rule: every set reached {ex.rule.hi} reps, so {w} now.</span>{open.length > 0 && !set && <button type="button" class="link" onClick={() => onUse(a.kg, a.reps)}>Use {w}<span class="sr"> for {ex.name}</span></button>}</p>;
+}
+/** Off until someone writes one. The app has no opinion on the numbers. */
+export function RuleField({ ex }: { ex: Exercise }) {
+  const u = settings.value.weightUnit, r = ex.rule, [f, setF] = useState<{ lo: number | null; hi: number | null; step: number | null } | null>(r ? { lo: r.lo, hi: r.hi, step: Number(fromKg(r.stepKg, u).toFixed(2)) } : null);
+  const good = (x: typeof f) => !!x && !!x.lo && !!x.hi && x.lo <= x.hi && x.hi <= 100 && !!x.step && x.step > 0 && x.step <= 100;
+  const save = (x: NonNullable<typeof f>) => { setF(x); if (good(x)) void put('exercises', { ...ex, rule: { lo: x.lo!, hi: x.hi!, stepKg: toKg(x.step!, u) } }); };
+  if (!f) return <button type="button" class="btn ghost wide" onClick={() => setF({ lo: null, hi: null, step: null })}>Set your rule for adding weight</button>;
+  return <div class="rule"><h3>Your rule for adding weight</h3><p class="hint">When every working set reaches the top reps, the next session offers {ex.kind === 'assisted' ? 'less help' : 'more weight'}, from the bottom reps. You choose the numbers, and whether to use it.</p>
+    <div class="three"><Field label="From reps">{(id) => <Num id={id} int value={f.lo} onChange={(v) => save({ ...f, lo: v })} />}</Field><Field label="To reps">{(id) => <Num id={id} int value={f.hi} onChange={(v) => save({ ...f, hi: v })} />}</Field><Field label={ex.kind === 'assisted' ? 'Take off' : 'Then add'}>{(id) => <Num id={id} value={f.step} onChange={(v) => save({ ...f, step: v })} unit={u} />}</Field></div>
+    {f.lo && f.hi && f.lo > f.hi ? <p class="check care">The first number is the lower one.</p> : null}
+    <button type="button" class="link" onClick={() => { const x = { ...ex }; delete x.rule; setF(null); void put('exercises', x); }}>{r ? 'Remove the rule' : 'Never mind'}</button></div>;
+}
+
 export function WorkoutPage() {
   const w = draft.value;
   const [adding, setAdding] = useState(false);
@@ -302,6 +324,7 @@ export function WorkoutPage() {
             </div>
             {(() => { const x = done(e, ex, last); return <p class="matched" role="status">{x && <><Icon n="check" size={16} />{x}</>}</p>; })()}
             {load && <p class="hint plates">{num(load.total, 2)} {u}: {load.side.length ? `${load.side.map((p) => num(p, 2)).join(' + ')} each side` : 'the empty bar'}{load.exact ? '' : `, the closest under ${num(fromKg(nextSet!.kg, u), 2)}`}</p>}
+            {!saved && <AimLine e={e} ex={ex} last={last} onUse={(kg, reps) => updEntry(i, { ...e, sets: e.sets.map((s) => (s.done || s.warm || s.drop ? s : { ...s, kg, reps })) })} />}
             {!last && PAIRS.has(ex.id) && <p class="hint">With two dumbbells, write what one of them weighs, the same way every time.</p>}
             {i === 0 && !usesRir && !timed && <p class="hint">Spare: how many more reps you had in you, also called RIR. Optional. With it, an easy set is not mistaken for a weak one.</p>}
             {(() => { const had = last?.entry.sets.filter((s) => isWork(s) && !s.drop) ?? [], now2 = e.sets.filter((s) => !s.warm && !s.drop).length, more = had.length - now2; return !saved && more > 0 && w.entries.filter((x) => x.exerciseId === e.exerciseId).length === 1 && <button type="button" class="link" onClick={() => updEntry(i, { ...e, sets: [...e.sets, ...had.slice(now2).map((s) => ({ kg: s.kg, reps: s.reps, done: false }))] })}>Add the {more === 1 ? 'other set' : `${more} other sets`} from last time<span class="sr">, {ex.name}</span></button>; })()}
@@ -326,7 +349,7 @@ export function WorkoutPage() {
           {!ss.warm && <button type="button" class="btn ghost wide" onClick={() => { const old = w.entries, [i, j] = setAt; updEntry(i, { ...old[i], sets: [...old[i].sets.slice(0, j + 1), { kg: toKg(Math.round((fromKg(ss.kg, u) * 0.8) / 5) * 5, u), reps: ss.reps || 8, drop: true, done: false }, ...old[i].sets.slice(j + 1)] }); setSetAt(null); }}>Add a drop set after it</button>}
         </Sheet>)}
       {m && mx && menu !== null && (
-        <Sheet title={mx.name} onClose={() => setMenu(null)}>
+        <Sheet live title={mx.name} onClose={() => setMenu(null)}>
           <div class="stack">
             <button type="button" class="btn ghost wide" onClick={() => { setSwap(menu); setMenu(null); }}>Do another exercise instead</button>
             <button type="button" class="btn ghost wide" onClick={() => { const at = m.sets.filter((s) => s.warm).length; updEntry(menu, { ...m, sets: [...m.sets.slice(0, at), { kg: 0, reps: m.sets[at]?.reps || 5, warm: true, done: false }, ...m.sets.slice(at)] }); setMenu(null); }}>Add a warm-up set</button>
@@ -337,10 +360,11 @@ export function WorkoutPage() {
           </div>
           <div class="two"><Field label="Rest after a set">{(id) => <select id={id} value={mx.restSec === undefined ? '' : String(mx.restSec)} onChange={(ev) => { const v = ev.currentTarget.value; const x = { ...mx }; if (v === '') delete x.restSec; else x.restSec = Number(v); void put('exercises', x); }}><option value="">As usual</option>{RESTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}</Field>
             {mx.kind === 'weight' && <Field label="Bar">{(id) => { const b = barOf(mx, u); return <select id={id} value={b === null ? '0' : String(b)} onChange={(ev) => void put('exercises', { ...mx, barKg: barKg(Number(ev.currentTarget.value), u) })}><option value="0">No bar</option>{[...new Set([...BARS[u], ...(b === null ? [] : [b])])].sort((x, y) => x - y).map((v) => <option key={v} value={v}>{v} {u}</option>)}</select>; }}</Field>}</div>
+          {mx.kind !== 'time' && <RuleField ex={mx} />}
           <div class="stack"><button type="button" class="btn danger wide" onClick={() => { const old = w.entries, was = old[menu - 1]?.link, es = old.filter((_, k) => k !== menu).map((e) => ({ ...e })); if (menu > 0 && !m.link) delete es[menu - 1]?.link; upd({ entries: es }); setMenu(null); toast('Exercise removed', undoing((now2) => { const at = Math.min(menu, now2.length), back = [...now2.slice(0, at), m, ...now2.slice(at)]; return was && back[at - 1]?.exerciseId === old[menu - 1].exerciseId ? back.map((x, k) => (k === at - 1 ? { ...x, link: true } : x)) : back; })); }}>Remove exercise</button></div>
         </Sheet>)}
       {details && (
-        <Sheet title="Workout details" onClose={() => setDetails(false)} foot={<button type="button" class="btn" onClick={() => setDetails(false)}>Done</button>}>
+        <Sheet live title="Workout details" onClose={() => setDetails(false)} foot={<button type="button" class="btn" onClick={() => setDetails(false)}>Done</button>}>
           <Field label="Name">{(id) => <input id={id} value={w.name} onInput={(e) => upd({ name: e.currentTarget.value })} />}</Field>
           <Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) upd(moveStart(w, v, !!saved)); }} />}</Field>
           <Switch label="Easy session" hint="A planned light day, or one after a rough shot. Left out of your strength line." on={!!w.easy} onChange={(v) => upd({ easy: v || undefined })} />

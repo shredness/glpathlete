@@ -3,6 +3,7 @@ import { effectName, rate, trend, weighIns } from './body';
 import { compound } from './compounds';
 import { byDose, doseCheck, fell, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
+import { headline, recap, weeksOf } from './recap';
 import { sayWhy, unsettled } from './breaks';
 import { BIG } from './exercises';
 import { lighterBody, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
@@ -36,6 +37,7 @@ export const NEXT = ['Holding back on purpose? Mark those workouts easy, or log 
 /** A set as a person would say it, with everything in it that can change: the belt, the help, and what was left. */
 const say = (b: Best, u: Settings['weightUnit']) => (b.kind === 'weight' ? `${withKg(b.kg, u)} × ${b.reps}` : `${b.kind === 'assisted' ? '' : b.kg ? `+${withKg(b.kg, u)}, ` : ''}${b.reps} reps${b.kind === 'assisted' ? ` with ${withKg(b.kg, u)} of help` : ''}`) + (b.rir ? `${b.kind === 'assisted' ? ' and' : ' with'} ${num(b.rir, 0)} to spare` : '');
 
+const names = (xs: string[]) => { const l = xs.slice(0, 3).map((x, i) => (i ? x.toLowerCase() : x)); return xs.length > 3 ? `${l.join(', ')} and ${xs.length - 3} more` : l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]; };
 export function notices(d: Data, today: Day, given?: Overview | null): Notice[] {
   const out: Notice[] = [];
   const o = given === undefined ? overview(d, today) : given;
@@ -260,7 +262,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const kg = Math.abs(was.kg!) < 0.3 ? 'Weight steady' : `${withKg(Math.abs(was.kg!), d.settings.weightUnit)} ${was.kg! < 0 ? 'lighter' : 'heavier'}`;
     out.push({
       id: `chapter-${p0.id}-${was.from}`, tone: n > 1 && !down.length && !was.left.length ? 'good' : 'todo', title: `${w} weeks on ${showDose(was.step.amount, p0.unit)}: ${kg.replace(/^W/, 'w')}`,
-      body: `${n > 1 ? `${n} lifts compared, ${down.length ? `${down.length === 1 ? 'one' : down.length} fell 8% or more: ${down.slice(0, 3).map((x) => x.exercise.name.toLowerCase()).join(', ')}` : 'and none fell 8% or more'}. ` : ''}${was.left.length ? `${was.left[0].exercise.name} went under its starting range ${was.left[0].into} days in. ` : ''}How your lifts take ${showDose(now.step.amount, p0.unit)} shows after two weeks, on ${fmtDay(addDays(now.from, 13))}, if you do them twice each.`,
+      body: `${n > 1 ? `${n} lifts compared, ${down.length ? `${down.length === 1 ? 'one' : down.length} fell 8% or more: ${down.slice(0, 3).map((x) => x.exercise.name.toLowerCase()).join(', ')}` : 'and none fell 8% or more'}. ` : ''}${was.near.length ? 'Time off near those weeks leaves no fair comparison of your lifts. ' : ''}${was.left.length ? `${was.left[0].exercise.name} went under its starting range ${was.left[0].into} days in. ` : ''}How your lifts take ${showDose(now.step.amount, p0.unit)} shows after two weeks, on ${fmtDay(addDays(now.from, 13))}, if you do them twice each.`,
       because: 'Your last two weeks on that dose against the two weeks before it, and your smoothed weight from its first day to its last.', go: { label: 'See each dose', to: 'progress' },
     });
   }
@@ -270,7 +272,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     out.push({
       id: `dose-${p0.id}-${chk.amount}-off-${b.id}`, tone: 'todo', title: `No fair comparison yet on ${showDose(chk.amount, p0.unit)}`,
       body: `You were ${sayWhy(b)} from ${fmtDay(b.from, today)}${b.to ? ` to ${fmtDay(b.to, today)}` : ''}, close to when this dose began. A drop in these weeks could come from either, so the app does not put it down to the dose.`,
-      because: 'Time off within the weeks that would be compared, or in the two weeks before them.', go: { label: 'See each dose', to: 'progress' },
+      because: 'Time off within the weeks that would be compared, or in the week before them.', go: { label: 'See each dose', to: 'progress' },
     });
   } else if (chk && p0 && !(shut2 && !chk.full)) {
     const amt = showDose(chk.amount, p0.unit), held = chk.lifts.filter((x) => verdictOf(x.ratio) !== 'below').length;
@@ -320,6 +322,16 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         because: 'Two sets from your log, with your smoothed bodyweight and a weigh-in within a week of each.', go: { label: 'See what you have kept', to: 'progress/kept' },
       });
     }
+  }
+  // 9. The week behind, in the first days of the next one
+  const wk = weeksOf(d, today);
+  if (wk && daysBetween(wk.last, today) <= 9) {
+    const r = recap(d, o, wk.last);
+    if (r.workouts) out.push({
+      id: `week-${wk.last}`, tone: r.bests.length ? 'good' : 'todo', title: `Last week: ${headline(r)}`,
+      body: [r.bests.length ? `${names(r.bests.map((x) => x.exercise.name))}: more than ever before.` : '', r.kg !== null && Math.abs(r.kg) >= 0.1 ? `${withKg(Math.abs(r.kg), d.settings.weightUnit)} ${r.kg < 0 ? 'lighter' : 'heavier'} over the week.` : '', r.doses && r.doses.taken === r.doses.planned ? 'Every planned dose logged.' : ''].filter(Boolean).join(' ') || `${r.sets} working sets.`,
+      because: `Your log from ${fmtDay(r.from, today)} to ${fmtDay(r.to, today)}.`, go: { label: 'See the week', to: 'progress/week' },
+    });
   }
   const rank = { urgent: 0, look: 1, todo: 2, good: 3 };
   return out.filter((n) => n.tone === 'urgent' || !d.settings.dismissed[n.id]).sort((a, b) => rank[a.tone] - rank[b.tone]);

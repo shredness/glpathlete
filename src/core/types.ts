@@ -147,6 +147,8 @@ export interface Exercise extends Rec {
   barKg?: number;
   /** its own rest, when the usual one does not suit it */
   restSec?: number;
+  /** the lifter's own rule for adding weight: every working set at `hi` reps, then `stepKg` more from `lo` */
+  rule?: { lo: number; hi: number; stepKg: number };
 }
 export interface Routine extends Rec {
   name: string;

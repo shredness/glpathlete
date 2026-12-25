@@ -1,4 +1,4 @@
-import { nearby, SETTLE } from './breaks';
+import { CLEAR, nearby } from './breaks';
 import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
@@ -224,14 +224,17 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
     for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff[k] = (eff[k] ?? 0) + 1;
     const alone = ![...o.map.values()].some((all) => all.filter((s) => !s.easy && s.day >= addDays(m.from, -14) && s.day < m.from).length >= 2);
     const current = i === all.length - 1 && !p.endDate, first = current && i > 0 && days > 14 && days <= 28, upTo = first ? addDays(m.from, 13) : m.to;
-    const lifts = alone && i === 0 && days >= 28 ? around(d, o.map, addDays(m.from, 14), m.to) : around(d, o.map, m.from, upTo);
+    const compared = alone && i === 0 && days >= 28 ? around(d, o.map, addDays(m.from, 14), m.to) : around(d, o.map, m.from, upTo);
     const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!), beats = body.filter((x) => x.pulse).map((x) => x.pulse!);
+    const near = nearby(d.breaks, addDays(m.from, -14), m.to).filter((b) => b.from <= m.from || (b.to ?? m.to) >= addDays(upTo, -13 - CLEAR));
+    // with time off in or just before the weeks compared, no figure and no name: it could be either
+    const lifts = near.length ? [] : compared;
     return {
       step: m.step, from: m.from, to: m.to, days, current, first, ...(m.off ? { off: true } : {}),
       kg, kgTo, alone, pctPerWeek: kg !== null ? ((kg / fit[0].kg) * 100 * 7) / span : null,
       strength: days >= 14 && lifts.length >= 2 ? median(lifts.map((x) => x.ratio)) : null, lifts,
-      left: turns.filter((x) => x.day >= m.from && x.day <= m.to).map((x) => ({ ...x, into: daysBetween(m.from, x.day) })),
-      near: nearby(d.breaks, addDays(m.from, -14), m.to).filter((b) => b.from <= m.from || (b.to ?? m.to) >= addDays(upTo, -13 - SETTLE)),
+      left: near.length ? [] : turns.filter((x) => x.day >= m.from && x.day <= m.to).map((x) => ({ ...x, into: daysBetween(m.from, x.day) })),
+      near,
       done: [...o.map.values()].filter((ss) => ss.some((s) => !s.easy && s.day >= m.from && s.day > addDays(upTo, -14) && s.day <= upTo)).length,
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),
@@ -243,7 +246,7 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
 
 export interface LiftChange { exercise: Exercise; ratio: number; /** how it was already moving in the month before the step; null when there is too little to say */ before: number | null }
 /** Two sessions against two carry about 4% of noise, so at 5% a lift that did nothing was named one time in three. */
-const NAMED = 0.92;
+export const NAMED = 0.92;
 /** Lifts far enough down over a step to be named. Single lifts swing more than the middle of them all, so the bar is higher. */
 export const fell = (xs: LiftChange[]) => xs.filter((x) => x.ratio <= NAMED).sort((a, b) => a.ratio - b.ratio);
 

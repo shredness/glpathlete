@@ -48,8 +48,8 @@ It measures strength in logged lifts. It does not measure muscle, and never says
 A trip, an illness, an injury or a rest, from its first day to its last, or still going on. Sets logged in it are kept and treated as easy
 sessions. An injury can name lifts, and then only those are set aside. After a break of five days or more, warnings about a drop
 (two sessions down, three running, under the start) wait 14 days from its last day. Progress and each lift's page still show the
-numbers as they are: only the alarm waits. Where a break is near a dose change, the lifts on both sides are not a fair
-comparison, and the row says so with no lift named. A set-aside lift opens its next session with its own latest numbers and
+numbers as they are: only the alarm waits. Where a break falls in the weeks compared for a dose, or in the week before
+them, that row gets no strength figure and names no lift, on Progress and in the report. A set-aside lift opens its next session with its own latest numbers and
 gets no verdict. If a break has no last day and the log shows training on two of the last ten days, Today asks whether it
 ended on the first session after the longest gap. Time off does not touch the dose plan. The sheet lists the planned doses in those days.
 The usual week in "Sets this week" is worked out for each body part, without the weeks one of its lifts was set aside.
@@ -58,6 +58,17 @@ Strength falls with time off, and more the longer it lasts ([meta-analysis of 10
 ### Before the first dose
 Where there is a log from before the start, the chart on Today also shows up to 12 weeks of it, on the same scale (100% is the
 start), so a line that was already rising or falling is not mistaken for something that came with the dose.
+
+### A look back at a week
+Monday to Sunday. Each lift's best of that week against its sessions of the four weeks before, at least two of them: within 3% is
+held, up to 8% under is "a little under", and more is lower. A personal best is a set over everything before it, after three earlier
+sessions. The weight change needs a weigh-in within four days of both ends. There is no score and no streak.
+
+### Your rule for adding weight
+Off until someone writes one for a lift: from, to, and the step. When every working set at the heaviest weight of the last session
+reached the top reps, the next session offers that weight plus the step at the bottom reps, one tap to use. Until then it says how
+many sets got there. It says nothing after an easy session, more than 21 days later, in time off or in the two weeks after it, and
+it never offers less weight. The app suggests no numbers of its own.
 
 ## Days after the shot
 Each lift is compared with the same lift on **other** days after a shot, within 17 days either way. A fixed split

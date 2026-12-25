@@ -31,13 +31,13 @@ if (vv) {
   const fit = () => { const r = document.documentElement.style, under = vv.scale > 1.01 ? 0 : Math.max(0, innerHeight - vv.height - vv.offsetTop); if (under > 80) { r.setProperty('--kb', `${under}px`); r.setProperty('--seen', `${vv.height}px`); } else { r.removeProperty('--kb'); r.removeProperty('--seen'); } };
   vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
 }
-export function Sheet({ title, onClose, children, foot, wide, pin }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean; /** the answer, kept in sight over the button while the numbers above it change */ pin?: ComponentChildren }) {
+export function Sheet({ title, onClose, children, foot, wide, pin, live }: { /** what is changed here is stored as it is changed, so there is nothing to lose by leaving */ live?: boolean; title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean; /** the answer, kept in sight over the button while the numbers above it change */ pin?: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const touched = useRef(false);
   const [leaving, setLeaving] = useState(false);
   /** a stray tap outside or Escape must not throw away what was typed */
-  const leave = () => { if (touched.current) setLeaving(true); else onClose(); };
+  const leave = () => { if (touched.current && !live) setLeaving(true); else onClose(); };
   const back = useRef(leave);
   back.current = leave;
   useEffect(() => openSheet(() => back.current()), []);
@@ -62,7 +62,7 @@ export function Sheet({ title, onClose, children, foot, wide, pin }: { title: st
   const held = useRef<Element | null>(null);
   useEffect(() => { const el = ref.current!; if (el.open && !el.contains(document.activeElement) && (!held.current || !held.current.isConnected)) el.querySelector('h2')?.focus(); });
   // after a few refusals a browser closes the dialog on Escape by itself: put it back up if something was typed
-  const closed = () => { if (gone.current) return; if (touched.current) { ref.current!.showModal(); setLeaving(true); } else onClose(); };
+  const closed = () => { if (gone.current) return; if (touched.current && !live) { ref.current!.showModal(); setLeaving(true); } else onClose(); };
   return (
     <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); leave(); }} onClose={closed} onClickCapture={hold} onMouseDown={(e) => { if (e.target === ref.current) leave(); }} onInput={mark} onClick={mark} onFocusIn={(e) => { held.current = e.target as Element; }}>
       <div class="sheet-in">

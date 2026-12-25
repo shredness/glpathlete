@@ -191,6 +191,11 @@ export function askFrom(p: Protocol, doses: Dose[], from: Day, today: Day): Day 
   const at = first && first < y ? first : y;
   return at > from ? at : from;
 }
+/** The daily doses of the past days that Today asks about, except those its own list still shows. */
+export const forgotten = (ps: Protocol[], doses: Dose[], from: Day, today: Day, clock: string): { p: Protocol; s: Slot }[] => {
+  const shown = new Set(dueOn(ps, doses, today, clock).map((x) => x.protocol.id + x.slot.key));
+  return ps.flatMap((p) => unanswered(p, doses, askFrom(p, doses, from, today), today, clock).filter((s) => s.day < today && !shown.has(p.id + s.key)).map((s) => ({ p, s })));
+};
 export interface Adherence { planned: number; taken: number; skipped: number; missed: number; missedRun: number; /** of those taken, how many were filled in at setup */ filled: number; }
 /** Today's dose counts once it is answered, so an evening dose is not "missed" at noon. */
 /** The note on doses written in one go when a plan was added, so nothing passes them off as logged day by day. */

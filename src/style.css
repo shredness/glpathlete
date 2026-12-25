@@ -436,3 +436,11 @@ main h1:focus { outline: none; }
 @media (max-width: 340px) { .tiles b { font-size: 1rem; } .tiles > span { padding-inline: 10px 6px; } }
 /* on a short phone the first button should be on the first screen */
 @media (max-width: 639px) and (max-height: 700px) { .wpic { max-height: 120px; margin-top: 0; } .welcome .wtop h1 { font-size: 1.75rem; margin-top: 4px; } }
+
+/* a finished week, and the lifter's own rule */
+.steps { display: flex; gap: 2px; margin-right: -8px; } .steps .icon:disabled { opacity: .3; }
+dl.back { margin: 10px 0 4px; background: var(--surface); border-radius: var(--r); }
+dl.back > div { display: grid; grid-template-columns: minmax(6.5em, 1fr) minmax(0, 2.4fr); gap: 12px; padding: 10px 14px; } dl.back > div + div { border-top: 1px solid var(--line); }
+dl.back dt { color: var(--soft); font-size: .9375rem; }
+.aim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin: 8px 0 0; font-weight: 600; } .aim .link { min-height: 44px; }
+.rule { margin: 16px 0; } .rule h3 { font-size: 1.0625rem; } .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; align-items: start; } .three .field { margin-top: 0; }

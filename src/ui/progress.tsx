@@ -12,6 +12,7 @@ import { Icon } from './bits';
 import { LineChart } from './charts';
 import { arg, go } from './route';
 import { explain, tone, verdictText } from './train';
+import { WeekBack } from './week';
 import { drawable, Hero } from './today';
 import { setText } from './workout';
 
@@ -60,13 +61,14 @@ export function Progress() {
     <main>
       <div class="pagetitle"><h1>Progress</h1><button type="button" class="link" onClick={() => go('report')}>Report for your clinician</button></div>
       <Hero tall />
+      <WeekBack />
       {(begun || rows.length > 0) && <section class="block"><div class="bh"><h2>While on each dose</h2>{choices.length > 1 && <select aria-label="Compare by" class="small" value={p?.id} onChange={(e) => setSettings({ mainProtocolId: e.currentTarget.value })}>{choices.map((c) => <option key={c.id} value={c.id}>{c.name}{isRunning(c, t) ? '' : ' (stopped)'}</option>)}</select>}</div>
         {!rows.length ? <p class="empty">Add a peptide with its doses, and each one gets a row: what your weight, your lifts and your side effects did while you were on it.</p> : (<>
           {p?.endDate === t && <p class="note">Your last day on {p.name} is today. From here, your lifts and weight get a row of their own, held against your last two weeks on it.</p>}
           <ol class="doses">{[...rows].reverse().map((x) => { const names = fell(x.lifts); return <li key={`${x.step.id}${x.off ? '-off' : ''}`} class={x.current || x.off ? 'now' : ''}>
             <h3>{x.off ? (x === rows.at(-1) ? `Since stopping ${p!.name}` : `Off ${p!.name}`) : showDose(x.step.amount, p!.unit)} <small>{x.current ? 'now, ' : ''}{x.days < 14 ? `${x.days} ${x.days === 1 ? 'day' : 'days'}` : `${num(x.days / 7, 0)} weeks`} from {fmtDay(x.from, t)}</small></h3>
             <dl>
-              <div><dt>Strength</dt><dd class={x.strength === null ? '' : verdictOf(x.strength) === 'below' ? 'below' : 'held'}>{x.strength === null ? (x.alone && !x.lifts.length && x.days >= 14 ? '–' : x.days < 14 ? 'Too early' : 'Too few') : verdictOf(x.strength) === 'holding' ? 'Held' : pct(x.strength)}<small>{x.strength !== null ? (x.alone && !x.off ? 'against its first two weeks' : `${x.done > x.lifts.length ? `${x.lifts.length} of ${x.done}` : x.lifts.length} lifts${x.first ? ', first two weeks' : ' compared'}`) : x.days < 14 && (x.current || x.off) ? `ready ${fmtDay(addDays(x.from, 13), t)}` : x.alone ? (x.current && x.days < 28 && rows[0] === x ? `ready ${fmtDay(addDays(x.from, 27), t)}` : o!.map.size && [...o!.map.values()].some((ss) => ss[0].day < x.from) ? 'no lift done twice in the two weeks before it' : 'no lifting that counts before it') : x.lifts.length ? 'one lift done often enough' : 'no lift twice on both sides'}</small></dd></div>
+              <div><dt>Strength</dt><dd class={x.strength === null ? '' : verdictOf(x.strength) === 'below' ? 'below' : 'held'}>{x.near.length ? '–' : x.strength === null ? (x.alone && !x.lifts.length && x.days >= 14 ? '–' : x.days < 14 ? 'Too early' : 'Too few') : verdictOf(x.strength) === 'holding' ? 'Held' : pct(x.strength)}<small>{x.near.length ? 'no fair comparison' : x.strength !== null ? (x.alone && !x.off ? 'against its first two weeks' : `${x.done > x.lifts.length ? `${x.lifts.length} of ${x.done}` : x.lifts.length} lifts${x.first ? ', first two weeks' : ' compared'}`) : x.days < 14 && (x.current || x.off) ? `ready ${fmtDay(addDays(x.from, 13), t)}` : x.alone ? (x.current && x.days < 28 && rows[0] === x ? `ready ${fmtDay(addDays(x.from, 27), t)}` : o!.map.size && [...o!.map.values()].some((ss) => ss[0].day < x.from) ? 'no lift done twice in the two weeks before it' : 'no lifting that counts before it') : x.lifts.length ? 'one lift done often enough' : 'no lift twice on both sides'}</small></dd></div>
               <div><dt>Weight</dt><dd>{x.kg === null ? '–' : `${x.kg > 0 ? '+' : '−'}${withKg(Math.abs(x.kg), u)}`}{x.kg === null && x.days >= 7 && <small>needs two weigh-ins a week apart</small>}{x.pctPerWeek !== null && <small>{num(Math.abs(x.pctPerWeek), 1)}% a week{x.kgTo ? `, to ${fmtDay(x.kgTo, t)}` : ''}</small>}</dd></div>
               <div><dt>Protein</dt><dd>{x.protein === null ? '–' : `${num(x.protein, 0)} g`}<small>{x.protein === null ? 'not logged' : 'a day'}</small></dd></div>
               {x.pulse !== null && <div><dt>Resting pulse</dt><dd>{num(x.pulse, 0)}<small>on average</small></dd></div>}
