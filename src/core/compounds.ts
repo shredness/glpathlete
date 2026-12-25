@@ -17,7 +17,7 @@ export interface Compound {
   sport: Sport;
   sportNote: string;
   /** what the US label says about a late dose */
-  late?: { text: string; label: string; url: string };
+  late?: { text: string; label: string; url: string; /** hours after the planned time it may still be taken */ within?: number; /** or hours that must be left before the next one */ before?: number };
   route?: Route;
   /** mg; only for catching unit slips, never shown */
   farAbove?: number;
@@ -39,9 +39,9 @@ const WEGOVY = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/215256
 const ZEPBOUND = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806Orig1s050lbl.pdf';
 const S0 = 'Not named, but the list prohibits any drug with no approval for human use anywhere (S0). Treat it as prohibited until you have checked.';
 const NONE = 'No human half-life has been published that we could find, so no curve is drawn.';
-const THYROID = 'Boxed warning: thyroid C-cell tumours seen in animals. Not for anyone with a personal or family history of medullary thyroid cancer, or with MEN 2.';
+const THYROID = 'Not for you if you or a close relative has had medullary thyroid cancer, or you have MEN 2, a rare inherited condition. This is the boxed warning, from thyroid tumours seen in animals.';
 export const PILL = 'Birth control pills may work less well. The label says to use another method, or add a barrier, for 4 weeks after starting and after each dose increase.';
-const NO_PAIR = 'Not recommended together with another GLP-1 medicine.';
+const NO_PAIR = 'Not recommended together with another GLP‑1 medicine.';
 
 export const COMPOUNDS: Compound[] = [
   {
@@ -50,7 +50,7 @@ export const COMPOUNDS: Compound[] = [
     farAbove: 60, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 168, tmax: 48, halfLifeNote: 'About a week, from the Wegovy label. Peak one to three days after a shot.', source: { label: 'Wegovy label', url: WEGOVY },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
-    late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', label: 'Wegovy label', url: WEGOVY },
+    late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Wegovy label', url: WEGOVY },
   },
   {
     id: 'tirzepatide', name: 'Tirzepatide', aka: ['Zepbound', 'Mounjaro', 'tirz'], what: 'GIP and GLP-1 agonist, usually weekly.',
@@ -58,7 +58,7 @@ export const COMPOUNDS: Compound[] = [
     farAbove: 30, minGapH: 72, incretin: true, warns: [THYROID, PILL, NO_PAIR],
     halfLife: 130, tmax: 24, halfLifeNote: 'About 5 to 6 days, from the Zepbound label. Peak about a day after a shot.', source: { label: 'Zepbound label', url: ZEPBOUND },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
-    late: { text: 'Take a missed dose within 4 days (96 hours). After that, skip it and take the next one on its usual day. Keep at least 3 days (72 hours) between doses.', label: 'Zepbound label', url: ZEPBOUND },
+    late: { text: 'Take a missed dose within 4 days (96 hours). After that, skip it and take the next one on its usual day. Keep at least 3 days (72 hours) between doses.', within: 96, label: 'Zepbound label', url: ZEPBOUND },
   },
   {
     id: 'retatrutide', name: 'Retatrutide', aka: ['reta', 'LY3437943'], what: 'GIP, GLP-1 and glucagon agonist in phase 3 trials, usually weekly.',

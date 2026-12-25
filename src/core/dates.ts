@@ -31,6 +31,10 @@ export const hoursBetween = (a: Stamp, b: Stamp): number => {
   const t = (s: Stamp) => dayNum(s) * 24 + Number(s.slice(11, 13) || 0) + Number(s.slice(14, 16) || 0) / 60;
   return t(b) - t(a);
 };
+export const addHours = (s: Stamp, h: number): Stamp => {
+  const m = Math.round((dayNum(s) * 24 + Number(s.slice(11, 13) || 0) + h) * 60) + Number(s.slice(14, 16) || 0);
+  return `${fromNum(Math.floor(m / 1440))}T${p2(Math.floor((((m % 1440) + 1440) % 1440) / 60))}:${p2(((m % 60) + 60) % 60)}`;
+};
 export const isDay = (s: unknown): s is Day => {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   return fromNum(dayNum(s)) === s;

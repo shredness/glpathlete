@@ -95,16 +95,17 @@ describe('schedules', () => {
   it('stops at the end date', () => { expect(slots(P([['2026-01-01', 1, wk(1)]], { endDate: '2026-01-03' }), '2026-01-01', '2026-02-01')).toHaveLength(3); });
   it('matches a dose taken a day late, by hand', () => {
     const p = P([['2026-01-04', 5, wk(7)]]);
-    expect([...answered(p, [D('2026-01-12T09:00')], '2026-01-01', '2026-01-31').keys()]).toEqual(['2026-01-11#0']);
+    expect([...answered(p, [D('2026-01-12T09:00')], '2026-01-01', '2026-01-31').keys()]).toEqual(['2026-01-11#08:00']);
   });
   it('does not match one daily dose to another day', () => {
     const p = P([['2026-01-01', 5, wk(1)]]);
-    expect([...answered(p, [D('2026-01-05T09:00')], '2026-01-01', '2026-01-10').keys()]).toEqual(['2026-01-05#0']);
+    expect([...answered(p, [D('2026-01-05T09:00')], '2026-01-01', '2026-01-10').keys()]).toEqual(['2026-01-05#08:00']);
   });
-  it('keeps a weekly dose waiting, then lets it go', () => {
+  it('keeps a weekly dose waiting, then asks what happened, then lets it go', () => {
     const p = P([['2026-01-04', 5, wk(7)]]);
     expect(dueOn([p], [], '2026-01-07').map((d) => d.lateDays)).toEqual([3]);
-    expect(dueOn([p], [], '2026-01-09')).toEqual([]);
+    expect(dueOn([p], [], '2026-01-09')).toMatchObject([{ lateDays: 5, missed: true }]);
+    expect(dueOn([p], [], '2026-01-11').map((d) => d.lateDays)).toEqual([0]);
   });
   it('shows each due dose once', () => {
     const p = P([['2026-01-01', 1, wk(1, ['20:00', '08:00'])]]);
@@ -116,7 +117,7 @@ describe('schedules', () => {
     const a = adherence(p, [D('2026-01-04T09:00'), D('2026-01-11T09:00', { status: 'skipped' })], '2026-01-01', '2026-02-01');
     expect(a).toEqual({ planned: 4, taken: 1, skipped: 1, missed: 2, missedRun: 2 });
   });
-  it('finds the next open dose', () => { expect(nextSlot(P([['2026-01-04', 5, wk(7)]]), '2026-01-05', new Set(['2026-01-11#0']))!.day).toBe('2026-01-18'); });
+  it('finds the next open dose', () => { expect(nextSlot(P([['2026-01-04', 5, wk(7)]]), '2026-01-05', new Set(['2026-01-11#08:00']))!.day).toBe('2026-01-18'); });
 });
 
 describe('vials', () => {

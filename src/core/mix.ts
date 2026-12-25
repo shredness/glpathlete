@@ -1,6 +1,6 @@
 import type { Compound } from './compounds';
-import { hoursBetween } from './dates';
-import { gapDays } from './schedule';
+import { addHours, fmtDay, fmtTime, fmtWeekday, hoursBetween } from './dates';
+import { gapHours } from './schedule';
 import type { BarrelId, Dose, DoseUnit, Protocol, Schedule, Stamp } from './types';
 import { convert, num, showDose, toMg } from './units';
 
@@ -32,7 +32,7 @@ export function waterFor(vialAmount: number, vialUnit: DoseUnit, dose: number, d
   return ((units / b.perMl) * vialAmount) / d;
 }
 
-export interface Check { level: 'stop' | 'care'; text: string }
+export interface Check { level: 'stop' | 'care'; text: string; /** what a person confirms: the numbers, unless it says time */ about?: 'time' }
 
 /** Problems with one draw. "stop" means the numbers cannot be right as entered. */
 export function checkDraw(d: Draw, b: Barrel): Check[] {
@@ -48,7 +48,7 @@ export function checkDraw(d: Draw, b: Barrel): Check[] {
     out.push({ level: 'care', text: `${num(d.units, 1)} units is a very small draw. Being one unit out would change the dose by ${num(100 / d.units, 0)}%. More water makes it easier to measure.` });
   } else if (Math.abs(d.units / b.minor - Math.round(d.units / b.minor)) > 0.1) {
     const lo = Math.floor(d.units / b.minor) * b.minor;
-    out.push({ level: 'care', text: `${num(d.units, 1)} units falls between two lines, ${lo} and ${lo + b.minor}.` });
+    out.push({ level: 'care', text: `${num(d.units, 1)} units is ${b.minor === 2 && Math.abs(d.units - lo - 1) < 0.1 ? `halfway between the ${lo} and ${lo + 2} lines` : `between the ${lo} and ${lo + b.minor} lines`}.` });
   }
   return out;
 }
@@ -66,17 +66,29 @@ export function checkSize(dose: number | null, unit: DoseUnit, c: Compound | nul
   return null;
 }
 
-/** Doses closer together than the plan, across midnight too. */
-export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c: Compound | null): Check | null {
-  let h = Infinity;
-  for (const d of others) if (!d.deleted && d.protocolId === p.id && d.status === 'taken') h = Math.min(h, Math.abs(hoursBetween(d.at, at)));
-  if (!Number.isFinite(h)) return null;
-  const said = h < 48 ? `${num(h, 0)} ${num(h, 0) === '1' ? 'hour' : 'hours'}` : `${num(h / 24, 0)} days`;
-  if (c?.minGapH && p.route === 'injection' && h < c.minGapH) return { level: 'stop', text: `This is ${said} from another dose. The label says to keep at least ${c.minGapH} hours between doses.` };
+const sayHours = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} minutes` : h < 120 ? `${Math.floor(h)} ${Math.floor(h) === 1 ? 'hour' : 'hours'}` : `${Math.floor(h / 24)} days`);
+/** Doses closer together than the plan, across midnight too. `clear` is when the label's gap is over. */
+export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c: Compound | null): (Check & { clear?: Stamp }) | null {
+  let h = Infinity, near: Dose | null = null;
+  for (const d of others) if (!d.deleted && d.protocolId === p.id && d.status === 'taken') { const x = Math.abs(hoursBetween(d.at, at)); if (x < h) { h = x; near = d; } }
+  if (!near) return null;
+  const said = near.at <= at ? `Your last dose was ${sayHours(h)} before this one.` : `You have a dose logged ${sayHours(h)} after this one.`;
+  if (c?.minGapH && p.route === 'injection' && h < c.minGapH) {
+    const clear = near.at <= at ? addHours(near.at, c.minGapH) : undefined;
+    return { level: 'stop', about: 'time', clear, text: `${said} The label says to leave at least ${c.minGapH} hours.${clear ? ` That is ${fmtWeekday(clear.slice(0, 10))} ${fmtDay(clear)}, ${fmtTime(clear)}.` : ''}` };
+  }
   if (s.every === 'asNeeded') return null;
-  const plan = (gapDays(s) * 24) / Math.max(1, s.times.length);
+  const plan = gapHours(s);
   if (h >= plan * 0.4) return null;
-  return { level: plan >= 72 ? 'stop' : 'care', text: `This is ${said} from another dose, closer than your plan has them.` };
+  return { level: plan >= 72 ? 'stop' : 'care', about: 'time', text: `${said} Your plan has them ${sayHours(plan)} apart.` };
+}
+
+export interface Late { hours: number; /** last moment the label allows it, when it says */ closes: Stamp | null; past: boolean }
+/** How a late dose stands against the label's own rule, in hours. */
+export function lateness(slot: Stamp, next: Stamp | null, at: Stamp, c: Compound | null): Late {
+  const r = c?.late;
+  const closes = r?.within ? addHours(slot, r.within) : r?.before && next ? addHours(next, -r.before) : null;
+  return { hours: hoursBetween(slot, at), closes, past: !!closes && at > closes };
 }
 
 /** Compare a dose about to be logged with the last one taken. */

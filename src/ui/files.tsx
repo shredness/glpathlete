@@ -5,6 +5,7 @@ import { empty } from '../core/defaults';
 import { fmtDay } from '../core/dates';
 import { calendar } from '../core/ics';
 import { importCsv, type ImportResult } from '../core/importers';
+import { vialName } from '../core/portion';
 import { isRunning } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data, Workout } from '../core/types';
@@ -127,8 +128,8 @@ export function exportCsv(kind: 'workouts' | 'doses' | 'body') {
     rows = [['date', 'time', 'workout', 'easy', 'exercise', 'set', 'warm_up', 'weight_kg', 'reps', 'reps_left']];
     for (const w of d.workouts.filter((x) => !x.deleted).sort((a, b) => a.start.localeCompare(b.start))) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([w.start.slice(0, 10), w.start.slice(11), w.name, w.easy ? 'yes' : '', exById(e.exerciseId).name, i + 1, s.warm ? 'yes' : '', Number(s.kg.toFixed(3)), s.reps, s.rir]));
   } else if (kind === 'doses') {
-    rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note']];
-    for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note]);
+    rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note', 'vial', 'batch', 'second_vial_amount']];
+    for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note, ...((v) => [v && vialName(v, '1999', d.protocols.find((p) => p.id === x.protocolId)?.route), v?.batch])(d.vials.find((v) => v.id === x.vialId)), x.split?.amount]);
   } else {
     rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note']];
     for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).map(([k, v]) => `${k} ${v}`).join('; '), b.note]);

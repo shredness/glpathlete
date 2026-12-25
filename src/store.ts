@@ -1,6 +1,6 @@
 import { batch, computed, signal } from '@preact/signals';
 import { merge, mergeSettings } from './core/backup';
-import { today } from './core/dates';
+import { now, today } from './core/dates';
 import { empty, settings0 } from './core/defaults';
 import { overview } from './core/insight';
 import { sampleData } from './core/sample';
@@ -16,6 +16,9 @@ export const ready = signal(false);
 export const storage = signal<'ok' | 'memory' | 'full'>('ok');
 /** moves at midnight and when the app comes back to the front */
 export const day = signal(today());
+/** ten minutes at a time: what is still waiting depends on the hour */
+const tens = () => `${now().slice(11, 15)}0`;
+export const clock = signal(tens());
 
 const DB = 'glpathlete';
 const STORES = [...COLLECTIONS, 'settings', 'draft'] as const;
@@ -66,7 +69,7 @@ export async function boot() {
   }
   ready.value = true;
   channel?.addEventListener('message', async (e) => { if (e.data?.draft !== undefined) onDraft(e.data.draft); else if (had) { if (!db) db = await open(); data.value = await readAll(); } });
-  const tick = () => { if (day.value !== today()) day.value = today(); };
+  const tick = () => { clock.value = tens(); if (day.value !== today()) day.value = today(); };
   setInterval(tick, 30_000);
   document.addEventListener('visibilitychange', tick);
 }

@@ -326,3 +326,10 @@ dialog::backdrop { background: rgb(4 24 30 / .62); }
 .shotweek + p { margin-top: 10px; }
 .check.inset { margin: 0 var(--gut) 10px; }
 .sheet .toasts { left: 0; bottom: calc(86px + env(safe-area-inset-bottom)); }
+
+.duerow small.err { color: var(--red); font-weight: 600; } .duerow small.mark { color: var(--ink); font-weight: 600; }
+.amt { text-align: right; } .amt small { font-weight: 400; font-stretch: 100%; }
+.site.hot span { border-color: var(--line); background: var(--sunk); } .site.warm span { border-color: var(--soft); background: var(--surface); } .site.sug span { border-style: dashed; border-width: 3px; }
+h3.sub { margin: 22px 0 8px; } .lot { display: inline; font-weight: 400; }
+.tick.line { margin: 0; } .tick.off { opacity: .7; cursor: default; }
+.rows .tick input { accent-color: var(--green); }

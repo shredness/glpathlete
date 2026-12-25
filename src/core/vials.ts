@@ -1,5 +1,5 @@
 import { addDays, daysBetween, today as now } from './dates';
-import { slots } from './schedule';
+import { slots, stepNear } from './schedule';
 import type { Day, Dose, Protocol, Vial } from './types';
 import { convert } from './units';
 
@@ -33,11 +33,25 @@ export function vialOrder(a: Vial, b: Vial): number {
   return (a.mixedOn ?? a.expiresOn ?? '9999').localeCompare(b.mixedOn ?? b.expiresOn ?? '9999') || a.addedOn.localeCompare(b.addedOn);
 }
 export const vialsFor = (p: Protocol, vials: Vial[]) => vials.filter((v) => !v.deleted && v.protocolId === p.id).sort(vialOrder);
-/** The vial a dose should come out of: the oldest open one with anything in it, and past its date only if nothing else is open. */
-export function currentVial(p: Protocol, vials: Vial[], doses: Dose[], day: Day = now()): Vial | null {
-  const open = vialsFor(p, vials).filter((v) => vialState(v) === 'open' && left(v, doses) > 1e-9);
-  return open.find((v) => (goodUntil(v) ?? day) >= day) ?? open[0] ?? null;
+export interface Pick { vial: Vial | null; /** the one to finish the dose from, when no single vial covers it */ second: Vial | null; /** how much the first gives, in the protocol's unit; under the dose when it falls short */ first: number; enough: boolean; /** more than one vial is open, so the one meant has to be named */ several: boolean }
+/**
+ * Which vial a dose comes out of. One that covers the whole dose beats an older one that does not, because a draw
+ * worked out for one vial is a different dose from another. A vial past its date is used only if nothing else is open.
+ */
+export function pickVial(p: Protocol, vials: Vial[], doses: Dose[], amount: number | null, day: Day = now()): Pick {
+  const all = vialsFor(p, vials).filter((v) => vialState(v) === 'open' && left(v, doses) > v.amount * 1e-6);
+  const fresh = all.filter((v) => (goodUntil(v) ?? day) >= day);
+  const open = fresh.length ? fresh : all;
+  const has = (v: Vial) => convert(left(v, doses), v.unit, p.unit) ?? 0;
+  const need = amount ?? 0;
+  const whole = open.find((v) => has(v) >= need * 0.9999);
+  if (whole || !open.length) return { vial: whole ?? null, second: null, first: need, enough: !!whole, several: open.length > 1 };
+  const first = has(open[0]);
+  const second = open.slice(1).find((v) => has(v) >= (need - first) * 0.9999) ?? null;
+  return { vial: open[0], second, first, enough: !!second, several: open.length > 1 };
 }
+/** The vial to show: the one the current dose would come from. */
+export const currentVial = (p: Protocol, vials: Vial[], doses: Dose[], day: Day = now()): Vial | null => pickVial(p, vials, doses, p.steps.length ? stepNear(p, day).amount : null, day).vial;
 
 export interface Supply { doses: number; lastCovered: Day | null; runsOut: Day | null; daysLeft: number | null; /** some of what is on the shelf passes its date before it can be used */ wasted: boolean }
 

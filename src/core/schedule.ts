@@ -1,4 +1,4 @@
-import { addDays, dayNum, daysBetween, weekday, WEEKDAYS, fmtTime } from './dates';
+import { addDays, dayNum, daysBetween, hoursBetween, weekday, WEEKDAYS, fmtTime } from './dates';
 import type { Day, Dose, Protocol, Schedule, Stamp, Step } from './types';
 
 export interface Slot { key: string; day: Day; time: string; step: Step; protocolId: string }
@@ -20,7 +20,7 @@ export const isRunning = (p: Protocol, day: Day) => !p.deleted && (!p.endDate ||
 /** Days on and off are counted from where this cycle began, so a dose change in the middle does not restart it. */
 function cycleStart(steps: Step[], i: number): Day {
   const c = steps[i].schedule.cycle;
-  while (c && i > 0 && steps[i - 1].schedule.cycle?.on === c.on && steps[i - 1].schedule.cycle?.off === c.off) i--;
+  while (c && i > 0 && !steps[i].newCycle && steps[i - 1].schedule.cycle?.on === c.on && steps[i - 1].schedule.cycle?.off === c.off) i--;
   return steps[i].from;
 }
 function onDay(s: Step, day: Day, cycleFrom: Day): boolean {
@@ -45,7 +45,7 @@ export function slots(p: Protocol, from: Day, to: Day): Slot[] {
     const s = steps[i];
     if (!p.pauses?.some((x) => day >= x.from && day <= x.to) && onDay(s, day, cycleStart(steps, i))) {
       const times = s.schedule.times.length ? [...s.schedule.times].sort() : ['08:00'];
-      times.forEach((time, k) => out.push({ key: `${day}#${k}`, day, time, step: s, protocolId: p.id }));
+      times.forEach((time) => out.push({ key: `${day}#${time}`, day, time, step: s, protocolId: p.id }));
     }
     day = addDays(day, 1);
   }
@@ -69,8 +69,19 @@ export function gapDays(s: Schedule): number {
   if (s.every === 'weekdays') return s.days.length ? 7 / s.days.length : 7;
   return 1;
 }
-/** How many days late a dose can be and still be shown as waiting. */
-export const graceDays = (s: Schedule): number => Math.max(0, Math.min(4, Math.ceil(gapDays(s) / 2) - (gapDays(s) <= 2 ? 1 : 0)));
+/** Hours between two planned doses, on average. */
+export const gapHours = (s: Schedule): number => (gapDays(s) * 24) / Math.max(1, s.times.length);
+/** How many hours late a dose can be and still be shown as waiting: halfway to the next, and never over four days. */
+export const graceHours = (s: Schedule): number => (gapDays(s) >= 5 ? 96 : gapHours(s) / 2);
+const slotAt = (s: Slot): Stamp => `${s.day}T${s.time}`;
+
+/** Whether a dose taken at one time could be meant for a planned one, as hours of distance. Null when it could not. */
+function reach(s: Slot, at: Stamp): number | null {
+  const h = hoursBetween(slotAt(s), at); // positive is late
+  const sch = s.step.schedule;
+  if (h >= 0 ? h <= Math.max(graceHours(sch), s.day === at.slice(0, 10) ? 24 : 0) : -h < gapHours(sch) / 2 || s.day === at.slice(0, 10)) return h >= 0 ? h : -h * 1.5;
+  return null;
+}
 
 /**
  * Which planned doses have been answered. A dose names its slot when logged from the plan. One logged by
@@ -87,57 +98,59 @@ export function answered(p: Protocol, doses: Dose[], from: Day, to: Day): Map<st
     else loose.push(d);
   }
   for (const d of loose) {
-    const day = d.at.slice(0, 10);
     let best: Slot | null = null;
     let bestD = Infinity;
     for (const s of list) {
       if (out.has(s.key)) continue;
-      const dist = Math.abs(daysBetween(s.day, day));
-      const reach = s.step.schedule.every === 'days' || s.step.schedule.every === 'weekdays' ? Math.floor((gapDays(s.step.schedule) - 0.01) / 2) : 0;
-      if (dist <= reach && dist < bestD) { best = s; bestD = dist; }
+      const h = reach(s, d.at);
+      if (h === null || h >= bestD) continue;
+      // it answered a time that has since been moved: a morning dose is not this evening's
+      if (d.slot && d.slot.slice(0, 10) === s.day && Math.abs(hoursBetween(d.slot.replace('#', 'T'), slotAt(s))) > 6) continue;
+      best = s; bestD = h;
     }
     if (best) out.set(best.key, d);
   }
   return out;
 }
 
-/**
- * The planned dose that one taken at this time answers: the same day's, else a recent one still waiting,
- * else one coming up soon that this must be an early dose of.
- */
+/** The planned dose that one taken at this time answers: the nearest one still open, and a late one before an early one. */
 export function matchSlot(p: Protocol, doses: Dose[], at: Stamp): string | undefined {
   const day = at.slice(0, 10);
   const done = answered(p, doses, addDays(day, -14), addDays(day, 14));
-  const open = slots(p, addDays(day, -14), addDays(day, 14)).filter((s) => !done.has(s.key));
-  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  const same = open.filter((s) => s.day === day).sort((a, b) => Math.abs(mins(a.time) - mins(at.slice(11))) - Math.abs(mins(b.time) - mins(at.slice(11))))[0];
-  if (same) return same.key;
-  const late = open.filter((s) => s.day < day && daysBetween(s.day, day) <= graceDays(s.step.schedule)).at(-1);
-  if (late) return late.key;
-  return open.find((s) => s.day > day && daysBetween(day, s.day) < gapDays(s.step.schedule) / 2)?.key;
+  let best: string | undefined;
+  let bestD = Infinity;
+  for (const s of slots(p, addDays(day, -14), addDays(day, 14))) {
+    if (done.has(s.key)) continue;
+    const h = reach(s, at);
+    if (h !== null && h < bestD) { best = s.key; bestD = h; }
+  }
+  return best;
 }
 
-export interface Due { protocol: Protocol; slot: Slot; lateDays: number; dose?: Dose }
+export interface Due { protocol: Protocol; slot: Slot; lateDays: number; dose?: Dose; /** a weekly dose too late to be waiting, still unexplained */ missed?: boolean }
 
-/** Today's doses, answered or not, then any recent ones still waiting. */
-export function dueOn(protocols: Protocol[], doses: Dose[], day: Day): Due[] {
+/** Today's doses, answered or not, then any earlier ones still waiting. */
+export function dueOn(protocols: Protocol[], doses: Dose[], day: Day, clock = '12:00'): Due[] {
   const out: Due[] = [];
+  const at = `${day}T${clock}`;
   for (const p of protocols) {
     if (p.deleted) continue;
-    const from = addDays(day, -5);
+    const from = addDays(day, -8);
     const done = answered(p, doses, from, day);
     const list = slots(p, from, day);
-    for (const slot of list) {
+    list.forEach((slot, i) => {
       const late = daysBetween(slot.day, day);
       const dose = done.get(slot.key);
-      if (late > 0 && p.endDate && p.endDate < day) continue; // stopped: nothing is waiting any more
-      if (late === 0) out.push({ protocol: p, slot, lateDays: 0, dose });
-      else if (!dose && late <= graceDays(slot.step.schedule)) {
-        // a newer dose of the same thing closes the question
-        const newer = doses.some((d) => !d.deleted && d.protocolId === p.id && d.at.slice(0, 10) > slot.day && d.status === 'taken');
-        if (!newer) out.push({ protocol: p, slot, lateDays: late });
-      }
-    }
+      if (late === 0) return void out.push({ protocol: p, slot, lateDays: 0, dose });
+      if (dose || (p.endDate && p.endDate < day)) return; // stopped: nothing is waiting any more
+      const weekly = gapDays(slot.step.schedule) >= 5;
+      const waiting = hoursBetween(slotAt(slot), at) <= graceHours(slot.step.schedule);
+      if (!waiting && !weekly) return;
+      // a newer dose of the same thing closes the question, and so does the next planned one or a new step
+      if (doses.some((d) => !d.deleted && d.protocolId === p.id && d.at > slotAt(slot) && d.status === 'taken')) return;
+      if (list.slice(i + 1).some((n) => n.step.id !== slot.step.id || weekly)) return;
+      out.push({ protocol: p, slot, lateDays: late, ...(waiting ? {} : { missed: true }) });
+    });
   }
   return out.sort((a, b) => b.lateDays - a.lateDays || a.slot.time.localeCompare(b.slot.time) || a.protocol.name.localeCompare(b.protocol.name));
 }
@@ -151,13 +164,33 @@ export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day): Ad
   for (const s of list) {
     const d = done.get(s.key);
     if (!d) {
-      if (daysBetween(s.day, today) <= graceDays(s.step.schedule)) { a.planned--; continue; }
+      if (hoursBetween(slotAt(s), `${today}T12:00`) <= graceHours(s.step.schedule)) { a.planned--; continue; }
       a.missed++; a.missedRun++;
     } else {
       if (d.status === 'taken') { a.taken++; a.missedRun = 0; } else a.skipped++;
     }
   }
   return a;
+}
+
+/** Days a stretch of the plan really ran, with any pause taken out. */
+export function runDays(p: Protocol, from: Day, to: Day): number {
+  let n = daysBetween(from, to);
+  for (const x of p.pauses ?? []) {
+    const a = x.from > from ? x.from : from, b = addDays(x.to, 1) < to ? addDays(x.to, 1) : to;
+    if (a < b) n -= daysBetween(a, b);
+  }
+  return Math.max(0, n);
+}
+
+/**
+ * For plans every five days or more, how far a new start date sits from the rhythm before it, and the
+ * nearest later day that keeps it. Null when it already fits or there is no rhythm to keep.
+ */
+export function offRhythm(prev: Step | undefined, from: Day, next: Schedule): { was: Day; fits: Day } | null {
+  if (!prev || prev.schedule.every !== 'days' || next.every !== 'days' || prev.schedule.n < 5 || prev.schedule.n !== next.n) return null;
+  const n = prev.schedule.n, r = daysBetween(prev.from, from) % n;
+  return r === 0 ? null : { was: addDays(from, -r), fits: addDays(from, n - r) };
 }
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);

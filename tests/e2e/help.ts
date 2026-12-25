@@ -26,3 +26,18 @@ export async function sane(page: Page) {
 export const start = async (page: Page) => { await page.goto('/'); await page.getByRole('button', { name: 'Start my log' }).click(); };
 export const sample = async (page: Page) => { await page.goto('/'); await page.getByRole('button', { name: 'Look around with sample data' }).click(); await expect(page.getByRole('heading', { level: 1 })).toContainText('Strength'); };
 export const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+
+/** Opens the app at a given moment with this data in it, through the same door a real backup uses. */
+export async function seed(page: Page, at: string, data: Record<string, unknown[]>, settings: Record<string, unknown> = {}) {
+  await page.clock.install({ time: new Date(at) });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'I have a backup file' }).click();
+  const full = { settings: { id: 'settings', updatedAt: 1, weightUnit: 'lb', onboarded: true, ...settings }, protocols: [], doses: [], vials: [], workouts: [], exercises: [], routines: [], body: [], ...data };
+  await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'glpathlete', format: 1, exportedAt: at, data: full })) });
+  await expect(page.getByRole('navigation')).toBeVisible();
+}
+const every = (n: number, times = ['08:00']) => ({ every: 'days', n, days: [], times });
+export const protocol = (steps: [string, number][], x: Record<string, unknown> = {}) => ({ id: 'p', updatedAt: 1, name: 'Tirzepatide', compoundId: 'tirzepatide', route: 'injection', unit: 'mg', color: 1, endDate: null, steps: steps.map(([from, amount]) => ({ id: from, from, amount, schedule: every(7) })), ...x });
+export const vial = (id: string, x: Record<string, unknown> = {}) => ({ id, updatedAt: 1, protocolId: 'p', amount: 10, unit: 'mg', waterMl: 2, mixedOn: '2026-12-14', useWithinDays: 28, lost: 0, addedOn: '2026-12-14', ...x });
+export const dose = (at: string, amount: number, x: Record<string, unknown> = {}) => ({ id: at, updatedAt: 1, protocolId: 'p', at, slot: at.replace('T', '#'), amount, unit: 'mg', status: 'taken', ...x });
+export const daily = every;

@@ -35,7 +35,7 @@ export function calendar(protocols: Protocol[], doses: Dose[], o: CalendarOption
     for (const s of slots(p, o.from, to)) {
       if (done.has(s.key)) continue;
       events++;
-      L.push('BEGIN:VEVENT', `UID:${p.id}-${s.key.replace('#', '-')}@glpathlete`, `DTSTAMP:${o.stamp.replace(/[-:]/g, '').slice(0, 15)}Z`, `SEQUENCE:${seq}`,
+      L.push('BEGIN:VEVENT', `UID:${p.id}-${s.key.replace(/[#:]/g, '-')}@glpathlete`, `DTSTAMP:${o.stamp.replace(/[-:]/g, '').slice(0, 15)}Z`, `SEQUENCE:${seq}`,
         `DTSTART:${dt(s.day, s.time)}`, 'DURATION:PT10M',
         `SUMMARY:${esc(o.names ? `${p.name}, ${showDose(s.step.amount, p.unit)}` : 'Scheduled item')}`, 'TRANSP:TRANSPARENT');
       for (const m of o.alarmMinutes) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(o.names ? p.name : 'Scheduled item')}`, `TRIGGER:-PT${m}M`, 'END:VALARM');

@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'preact/hooks';
-import { addDays, fmtTime, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
+import { addDays, fmtTime, now, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
 import { effectName } from '../core/body';
 import { gapSeries, mainProtocol } from '../core/insight';
-import { barrel, barrelKind, draw } from '../core/mix';
+import { barrel, checkGap } from '../core/mix';
+import { plan } from '../core/portion';
+import { compound } from '../core/compounds';
 import { notices, type Notice } from '../core/notices';
-import { answered, dueOn, isRunning, nextSlot, sortedSteps, type Due } from '../core/schedule';
+import { answered, dueOn, isRunning, lastTaken, nextSlot, sortedSteps, type Due } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data } from '../core/types';
-import { num, showDose, withKg } from '../core/units';
-import { currentVial, goodUntil } from '../core/vials';
-import { data, day, setSettings, settings, view } from '../store';
+import { convert, num, showDose, withKg } from '../core/units';
+import { clock, data, day, setSettings, settings, view } from '../store';
 import { Cap, Icon, Link } from './bits';
 import { GapChart } from './charts';
 import { CheckIn } from './checkin';
-import { DoseSheet, type DoseTarget } from './dose';
+import { DoseSheet, LogAll, type DoseTarget } from './dose';
 import { ProtocolEditor } from './protocol';
 import { go } from './route';
 import { draft, startWorkout } from './workout';
@@ -66,15 +67,18 @@ export function NoticeCard({ n }: { n: Notice }) {
 
 function DueRow({ x, onOpen }: { x: Due; onOpen: (t: DoseTarget) => void }) {
   const p = x.protocol, d = data.value;
-  const v = currentVial(p, d.vials, d.doses);
-  const dr = v?.waterMl && p.route === 'injection' ? draw(v.amount, v.unit, v.waterMl, x.slot.step.amount, p.unit, barrel(settings.value.barrel)) : null;
-  const done = x.dose, old = v && (goodUntil(v) ?? day.value) < day.value;
+  const done = x.dose, amount = x.slot.step.amount, t = day.value;
+  const pl = done ? null : plan(p, d.vials, d.doses, amount, t, barrel(settings.value.barrel));
+  const last = done ? null : lastTaken(p, d.doses), was = last ? convert(last.amount, last.unit, p.unit) : null;
+  const changed = was !== null && Math.abs(was - amount) > amount * 0.001 ? `First at ${showDose(amount, p.unit)}. Last was ${showDose(last!.amount, last!.unit)}` : '';
+  const gap = done || x.missed ? null : checkGap(p, now(), d.doses, x.slot.step.schedule, compound(p.compoundId));
+  const soon = gap?.clear && gap.clear > `${x.slot.day}T${x.slot.time}` ? `Too soon until ${gap.clear.slice(0, 10) === t ? '' : `${relDay(gap.clear.slice(0, 10), t)}, `}${fmtTime(gap.clear)}` : '';
   return (
     <li class={done ? 'done' : ''}>
       <button type="button" class="duerow" onClick={() => onOpen({ protocol: p, slot: x.slot, dose: done })}>
         <Cap c={p.color} size={16} />
-        <span class="grow"><b>{p.name}</b><small>{done ? (done.status === 'skipped' ? `Skipped${done.reason ? `: ${done.reason.toLowerCase()}` : ''}` : [fmtTime(done.at), done.site && siteName(done.site)].filter(Boolean).join(', ')) : x.lateDays ? `Planned for ${relDay(x.slot.day, day.value)}` : dr ? `Draw ${num(dr.units, 1)} units (${barrelKind(barrel(settings.value.barrel))}), ${fmtTime(x.slot.time)}${old ? '. Vial past its date' : ''}` : fmtTime(x.slot.time)}</small></span>
-        <span class="amt">{showDose(done?.amount ?? x.slot.step.amount, p.unit)}</span>
+        <span class="grow"><b>{p.name}</b><small>{done ? (done.status === 'skipped' ? `Skipped${done.reason ? `: ${done.reason.toLowerCase()}` : ''}` : [fmtTime(done.at), done.site && siteName(done.site)].filter(Boolean).join(', ')) : x.missed ? `${WEEKDAYS[weekday(x.slot.day)]}'s dose was not logged. Did you take it?` : pl!.text || fmtTime(x.slot.time)}</small>{!done && !x.missed && (soon || pl!.warn || changed) && <small class={soon || pl!.warn ? 'err' : 'mark'}>{[soon, pl!.warn ? '' : changed].filter(Boolean).join('. ')}</small>}</span>
+        <span class="amt">{showDose(done?.amount ?? amount, p.unit)}{!done && (x.lateDays > 0 || pl!.text) && <small>{x.lateDays ? relDay(x.slot.day, t) : fmtTime(x.slot.time)}</small>}</span>
         <span class={`tickbox${done ? (done.status === 'taken' ? ' yes' : ' no') : ''}`} aria-hidden="true">{done && <Icon n={done.status === 'taken' ? 'check' : 'x'} size={16} />}</span>
         <span class="sr">{done ? 'Edit' : 'Log this dose'}</span>
       </button>
@@ -87,9 +91,12 @@ export function Today() {
   const [dose, setDose] = useState<DoseTarget | null>(null);
   const [check, setCheck] = useState(false);
   const [adding, setAdding] = useState(false);
-  const due = useMemo(() => dueOn(d.protocols, d.doses, t), [d, t]);
+  const [more, setMore] = useState(false);
+  const due = useMemo(() => dueOn(d.protocols, d.doses, t, clock.value), [d, t, clock.value]);
+  const open = due.filter((x) => !x.dose && !x.missed);
+  const [all, setAll] = useState(false);
   const ns = useMemo(() => notices(d, t, view.value), [d, t]);
-  const urgent = ns.filter((n) => n.tone === 'urgent'), rest = ns.filter((n) => n.tone !== 'urgent').slice(0, 3);
+  const urgent = ns.filter((n) => n.tone === 'urgent'), others = ns.filter((n) => n.tone !== 'urgent'), rest = more ? others : others.slice(0, 3);
   const body = d.body.find((b) => b.id === t && !b.deleted);
   const running = d.protocols.filter((p) => isRunning(p, t));
   const upcoming = running.map((p) => ({ p, n: nextSlot(p, addDays(t, 1), new Set(answered(p, d.doses, t, addDays(t, 60)).keys())) })).filter((x) => x.n).sort((a, b) => a.n!.day.localeCompare(b.n!.day))[0];
@@ -107,6 +114,7 @@ export function Today() {
       <div class="cols">
         <section class="block"><div class="bh"><h2>Doses</h2>{running.length > 0 && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
           {due.length > 0 && <ul class="rows">{due.map((x) => <DueRow key={x.protocol.id + x.slot.key} x={x} onOpen={setDose} />)}</ul>}
+          {open.length > 1 && <button type="button" class="btn ghost wide" onClick={() => setAll(true)}>Log several as planned</button>}
           {!due.length && running.length > 0 && <p class="empty">Nothing due today.</p>}
           {upcoming?.n && <p class="hint">Next: {upcoming.p.name}, {showDose(upcoming.n.step.amount, upcoming.p.unit)}, {relDay(upcoming.n.day, t)}.</p>}
           {!running.length && <div class="empty"><p>Add what you take and when. Doses then show up here on their day, with how much to draw.</p><button type="button" class="btn" onClick={() => setAdding(true)}>Add a peptide</button></div>}
@@ -122,11 +130,12 @@ export function Today() {
             <span><small>Protein</small><b>{body?.proteinG !== undefined ? `${body.proteinG} g` : 'Add'}</b>{s.proteinGoal && body?.proteinG !== undefined ? <i class="bar"><i style={{ width: `${Math.min(100, (body.proteinG / s.proteinGoal) * 100)}%` }} /></i> : null}</span>
             <span><small>Feeling</small><b>{body?.energy ? ['Drained', 'Low', 'Okay', 'Good', 'Strong'][body.energy - 1] : effects.length ? 'Logged' : 'Add'}</b></span>
           </button>
-          {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.</p>}
+          {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
         </section>
-        {rest.length > 0 && <section class="block span"><div class="bh"><h2>Worth knowing</h2></div>{rest.map((n) => <NoticeCard key={n.id} n={n} />)}</section>}
+        {rest.length > 0 && <section class="block span"><div class="bh"><h2>Worth knowing</h2></div>{rest.map((n) => <NoticeCard key={n.id} n={n} />)}{others.length > 3 && !more && <button type="button" class="btn ghost wide" onClick={() => setMore(true)}>Show {others.length - 3} more</button>}</section>}
       </div>
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
+      {all && <LogAll due={open} onClose={() => setAll(false)} />}
       {check && <CheckIn onClose={() => setCheck(false)} />}
       {adding && <ProtocolEditor onClose={() => setAdding(false)} />}
     </main>

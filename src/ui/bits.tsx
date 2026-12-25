@@ -30,6 +30,7 @@ export function Sheet({ title, onClose, children, foot, wide }: { title: string;
     const el = ref.current!;
     const back = document.activeElement as HTMLElement | null;
     if (!el.open) el.showModal();
+    clearToasts();
     return () => { if (el.open) el.close(); back?.focus?.(); };
   }, []);
   return (
@@ -100,6 +101,8 @@ export function toast(text: string, undo?: () => unknown, bad = false) {
   toasts.value = [{ id, text, undo, bad }];
   setTimeout(() => { toasts.value = toasts.value.filter((t) => t.id !== id); }, undo ? 8000 : bad ? 9000 : 3500);
 }
+/** A plain confirmation has done its job once you move on. One with an Undo stays until its time is up. */
+export const clearToasts = () => { toasts.value = toasts.value.filter((t) => t.undo || t.bad); };
 export const Toasts = () => (
   <div class="toasts" role="status" aria-live="polite">
     {toasts.value.map((t) => (

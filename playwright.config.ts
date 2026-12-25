@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
+// so that a time written in a test means the same to the test and to the page
+process.env.TZ = 'America/New_York';
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,

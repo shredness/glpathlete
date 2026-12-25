@@ -5,7 +5,8 @@ import { overview, type Overview } from './insight';
 import { adherence, isRunning, stepOn, gapDays } from './schedule';
 import { lighterBody, slipping } from './strength';
 import type { Data, Day } from './types';
-import { num } from './units';
+import { holder } from './portion';
+import { convert, num, showDose } from './units';
 import { currentVial, goodUntil, left, supply, vialsFor, vialState } from './vials';
 
 export interface Notice {
@@ -100,6 +101,19 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   }
 
   // 4. Doses
+  const runs: Notice[] = [], olds: Notice[] = [];
+  for (const x of d.doses) {
+    if (x.deleted || x.status !== 'taken' || x.at.slice(0, 10) < addDays(today, -1) || x.at.slice(0, 10) > today) continue;
+    const p = d.protocols.find((y) => y.id === x.protocolId && !y.deleted), step = p && stepOn(p, x.at.slice(0, 10));
+    const took = step && convert(x.amount, x.unit, p.unit);
+    if (!p || !step || !took || took < step.amount * 1.9) continue;
+    const c = compound(p.compoundId);
+    out.push({
+      id: `over-${x.id}`, tone: c?.incretin ? 'urgent' : 'look', title: `You logged ${showDose(x.amount, x.unit)} of ${p.name}. Your plan says ${showDose(step.amount, p.unit)}`,
+      body: 'If it was typed wrong, open the dose and correct it. If you really took this much, call your prescriber, or in the US the Poison Help Line on 1-800-222-1222. Get emergency care if you feel very unwell.',
+      because: `The dose is ${num(took / step.amount, 1)} times the one planned.`, source: { label: 'Zepbound label, section 10', url: compound('tirzepatide')!.source!.url }, go: { label: 'Open the dose log', to: `protocol/${p.id}` },
+    });
+  }
   for (const p of live) {
     const a = adherence(p, d.doses, addDays(today, -45), today);
     const step = stepOn(p, today)!;
@@ -114,8 +128,8 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const v = currentVial(p, d.vials, d.doses, today);
     const until = v && goodUntil(v);
     if (v && until && until < today) {
-      out.push({
-        id: `old-${v.id}`, tone: 'look', title: `Your ${p.name} vial is past its date`,
+      olds.push({
+        id: `old-${v.id}`, tone: 'look', title: `Your ${p.name} ${holder(p.route)} is past its date`,
         body: `It was good until ${fmtDay(until, today)}. Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.`,
         because: v.mixedOn ? `Mixed ${fmtDay(v.mixedOn, today)}, with ${v.useWithinDays} days to use it.` : 'The expiry date you entered.',
         source: { label: 'CDC on multi-dose vials', url: 'https://www.cdc.gov/injection-safety/hcp/clinical-safety' }, go: { label: 'Open vials', to: `protocol/${p.id}` },
@@ -123,7 +137,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     }
     const s = supply(p, d.vials, d.doses, today);
     if (s && s.daysLeft !== null && s.runsOut && s.daysLeft <= 14) {
-      out.push({
+      runs.push({
         id: `out-${p.id}-${s.runsOut}`, tone: 'todo', title: s.doses === 0 ? `Not enough ${p.name} for your next dose` : `${p.name} runs out after ${s.doses} more ${s.doses === 1 ? 'dose' : 'doses'}`,
         body: `The first dose you cannot cover is ${relDay(s.runsOut, today)}${relDay(s.runsOut, today) === fmtDay(s.runsOut, today) ? '' : `, ${fmtDay(s.runsOut)}`}.`,
         because: 'What is left in your vials, against your planned doses.', go: { label: 'Open vials', to: `protocol/${p.id}` },
@@ -131,6 +145,13 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     } else if (!v && vialsFor(p, d.vials).some((x) => vialState(x) === 'sealed') && vialsFor(p, d.vials).some((x) => vialState(x) === 'open' && left(x, d.doses) <= 1e-9)) {
       out.push({ id: `mix-${p.id}-${today.slice(0, 7)}`, tone: 'todo', title: `Your open ${p.name} vial is empty`, body: 'You have a sealed one ready to mix.', because: 'Doses logged against the open vial.', go: { label: 'Open vials', to: `protocol/${p.id}` } });
     }
+  }
+
+  // several of the same kind say it once
+  for (const [xs, what] of [[olds, 'are past their date'], [runs, 'run out within two weeks']] as const) {
+    if (xs.length < 2) { out.push(...xs); continue; }
+    const name = (n: Notice) => d.protocols.find((p) => `protocol/${p.id}` === n.go!.to)!.name;
+    out.push({ ...xs[0], id: xs.map((x) => x.id).join('+'), title: `${xs.length} of your peptides ${what}`, body: xs === runs ? xs.map((x) => `${name(x)}: ${x.title.startsWith('Not enough') ? 'not enough for the next dose' : x.body.replace('The first dose you cannot cover is ', 'nothing for ').replace(/\.$/, '')}`).join('. ') + '.' : `${xs.map(name).join(', ')}. Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.`, go: { label: 'Open peptides', to: 'peptides' } });
   }
 
   const inc = live.filter((p) => compound(p.compoundId)?.incretin);

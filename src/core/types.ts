@@ -30,6 +30,8 @@ export interface Step {
   from: Day;
   amount: number;
   schedule: Schedule;
+  /** days on and off are counted afresh from here */
+  newCycle?: boolean;
 }
 
 export interface Protocol extends Rec {
@@ -49,7 +51,7 @@ export interface Protocol extends Rec {
 export interface Dose extends Rec {
   protocolId: string;
   at: Stamp;
-  /** the planned slot this answers: "2026-12-25#0" */
+  /** the planned slot this answers: "2026-12-25#08:00" */
   slot?: string;
   status: 'taken' | 'skipped';
   amount: number;
@@ -74,6 +76,12 @@ export interface Vial extends Rec {
   useWithinDays: number | null;
   expiresOn?: Day | null;
   finishedOn?: Day | null;
+  /** what was still in it when it was thrown away */
+  thrownAway?: number;
+  /** capsules and tablets: how much one holds, in `unit` */
+  each?: number;
+  /** nasal sprays: mL in one spray */
+  sprayMl?: number;
   /** correction for waste, in the vial's unit; positive means less left */
   lost: number;
   batch?: string;
