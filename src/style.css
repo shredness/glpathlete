@@ -423,3 +423,9 @@ main h1:focus { outline: none; }
 .moment { display: flex; gap: 14px; background: var(--petrol); color: #fff; border-radius: var(--r); padding: 18px 16px; margin-bottom: 18px; } .moment .ic { color: var(--plate); flex: none; margin-top: 3px; } .moment h2 { font-size: 1.75rem; line-height: 1.1; font-stretch: 112%; font-weight: 800; color: #fff; margin: 0; } .moment p { margin-top: 6px; }
 .todo button > .ic { margin-left: auto; align-self: center; flex: none; }
 @media (min-width: 640px) { .lifting { max-width: 652px; margin-inline: auto; } }
+/* a tape or a scan is not scored */
+.tn.plain .is b { color: inherit; }
+@media (min-width: 900px) { .tn.plain { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
+@media (max-width: 340px) { .tiles b { font-size: 1rem; } .tiles > span { padding-inline: 10px 6px; } }
+/* on a short phone the first button should be on the first screen */
+@media (max-width: 639px) and (max-height: 700px) { .wpic { max-height: 120px; margin-top: 0; } .welcome .wtop h1 { font-size: 1.75rem; margin-top: 4px; } }

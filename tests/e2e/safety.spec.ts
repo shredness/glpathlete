@@ -7,7 +7,7 @@ test('units are worked out for a vial that can give the whole dose, and it is na
     vials: [vial('old'), vial('new', { amount: 20, waterMl: 1, mixedOn: '2027-01-04' })],
   });
   const row = page.locator('.duerow');
-  await expect(row).toContainText('Draw 25 units (U-100) from the 20 mg vial, mixed today');
+  await expect(row).toContainText('Draw 25 units (U\u2011100) from the 20 mg vial, mixed today');
   await expect(row).toContainText('First at 5 mg. Last was 2.5 mg');
   await row.click();
   await expect(page.locator('.drawn')).toHaveText(/^25 units/);

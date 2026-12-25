@@ -29,7 +29,7 @@ function Measured_() {
   if (!xs.length) return null;
   const name = { waistCm: 'Waist', fatPct: 'Body fat', leanKg: 'Lean mass' }, say = (k: 'waistCm' | 'fatPct' | 'leanKg', v: number) => (k === 'waistCm' ? (inch ? `${num(v / CM_PER_IN, 1)} in` : `${num(v, 1)} cm`) : k === 'fatPct' ? `${num(v, 1)}%` : withKg(v, u, 1));
   return <section class="block"><div class="bh"><h2>Body measurements</h2></div>
-    <ul class="tn">{xs.map((x) => <li key={x.key}><h3>{name[x.key]}{x.by && <small>, {SCANS.find((s) => s.v === x.by)!.l}</small>}</h3><p><small>{fmtDay(x.first.day, t)}</small><b>{say(x.key, x.first.v)}</b></p>{x.last && <p class="is"><small>{fmtDay(x.last.day, t)}</small><b>{say(x.key, x.last.v)}</b></p>}</li>)}</ul>
+    <ul class="tn plain">{xs.map((x) => <li key={x.key}><h3>{name[x.key]}{x.by && <small>, {SCANS.find((s) => s.v === x.by)!.l}</small>}</h3><p><small>{fmtDay(x.first.day, t)}</small><b>{say(x.key, x.first.v)}</b></p>{x.last && <p class="is"><small>{fmtDay(x.last.day, t)}</small><b>{say(x.key, x.last.v)}</b></p>}</li>)}</ul>
     {xs.some((x) => x.key !== 'waistCm') && <p class="hint">First and latest made the same way. {xs.some((x) => x.key === 'leanKg') ? 'Lean mass counts water and organs too, so it is not a measure of muscle, and it does not touch your strength line.' : 'Another scale or scanner gives another number.'}</p>}</section>;
 }
 export function Progress() {

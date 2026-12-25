@@ -41,7 +41,7 @@ test('a ready-made vial asks what the label means, says both ways back, and chec
   await page.getByRole('button', { name: 'Add and open one' }).click();
   await expect(page.locator('.vial')).toContainText('20 mg left, 8 doses');
   await page.goto('/#today');
-  await expect(page.locator('.duerow')).toContainText('Draw 25 units (U-100)');
+  await expect(page.locator('.duerow')).toContainText('Draw 25 units (U\u2011100)');
 });
 
 test('a stop hides the draw until it is confirmed', async ({ page }) => {

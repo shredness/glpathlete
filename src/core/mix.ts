@@ -5,7 +5,7 @@ import type { BarrelId, Dose, DoseUnit, Protocol, Route, Schedule, Stamp } from 
 import { convert, num, showDose, toMg } from './units';
 
 export interface Barrel { id: BarrelId; label: string; perMl: number; capacityMl: number; units: number; minor: number }
-export const barrelKind = (b: Barrel) => `U-${b.perMl}`;
+export const barrelKind = (b: Barrel) => `U\u2011${b.perMl}`;
 /** `units` is the highest mark; `minor` is what one line is worth. */
 export const BARRELS: Barrel[] = [
   { id: 'u100-30', label: '0.3 mL, U-100', perMl: 100, capacityMl: 0.3, units: 30, minor: 1 },
