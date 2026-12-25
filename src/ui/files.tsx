@@ -3,14 +3,16 @@ import { BackupError, makeBackup, readBackup } from '../core/backup';
 import { toCsv } from '../core/csv';
 import { empty } from '../core/defaults';
 import { fmtDay } from '../core/dates';
+import { importDoses, isDoseLog, spanOf, type DoseImport } from '../core/doselog';
+import { parseCsv } from '../core/csv';
 import { calendar } from '../core/ics';
 import { importCsv, type ImportResult } from '../core/importers';
 import { vialName } from '../core/portion';
-import { isRunning } from '../core/schedule';
+import { isRunning, midSchedule, sortedSteps } from '../core/schedule';
 import { siteName } from '../core/sites';
 
 import type { Data, Workout } from '../core/types';
-import { num } from '../core/units';
+import { num, showDose } from '../core/units';
 import { data, day, eraseAll, restore, save, setSettings, settings } from '../store';
 import { download, Field, Seg, Sheet, Switch, toast } from './bits';
 import { exById, setDraft } from './workout';
@@ -26,9 +28,15 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(0);
   const [reading, setReading] = useState(false);
+  const [shots, setShots] = useState<DoseImport | null>(null);
+  const [order, setOrder] = useState<'dmy' | 'mdy' | ''>('');
+  const readShots = (t: string, o?: 'dmy' | 'mdy') => { const own = !settings.value.sample; setErr(''); setRes(null); setShots(importDoses(t, own ? data.value.protocols : [], own ? data.value.doses : [], day.value, Date.now(), o)); };
+  const which = !!shots?.skipped.some((x) => x.why.startsWith('The date could be')) || !!order;
   const run = (t: string, u: 'lb' | 'kg') => {
+    setShots(null);
+    if (isDoseLog(parseCsv(t.slice(0, 4000)))) return readShots(t);
     const r = importCsv(t, u, settings.value.sample ? empty().exercises : data.value.exercises, Date.now());
-    if (r.kind === 'unknown') { setErr('This file has no columns this app knows. It reads Hevy and Strong exports, and any list with a date and a weight column.'); setRes(null); } else { setErr(''); setRes(r); }
+    if (r.kind === 'unknown') { setErr('This file has no columns this app knows. It reads Hevy and Strong exports, a list of doses with a date, a name and an amount, and any list with a date and a weight column.'); setRes(null); } else { setErr(''); setRes(r); }
   };
   // the same workout can come back from another file, or from this app's own CSV
   const sameAs = (w: Workout) => `${w.start}|${w.name}`;
@@ -43,10 +51,20 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
     for (const w of res.workouts) { const has = weightOn(w.start.slice(0, 10), tr) !== null; for (const e of w.entries) { const x = ex.get(e.exerciseId); if (x && (x.kind === 'bodyweight' || x.kind === 'assisted')) { const m = miss.get(x.name) ?? [0, 0]; m[has ? 1 : 0]++; miss.set(x.name, m); } } }
     return [...miss].filter(([, [no, yes]]) => no > yes).sort((a, b) => b[1][0] - a[1][0]).map(([k]) => k);
   }, [res]);
+  // the sample makes way first, or a real history would be thrown out with it later
+  const clear = async () => { if (settings.value.sample) { const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); setDraft(null); } };
+  async function goShots() {
+    const x = shots!, was = data.value.protocols.filter((p) => x.protocols.some((q) => q.id === p.id));
+    setBusy(x.doses.length);
+    await clear();
+    if (await save([...x.protocols.map((r) => ({ c: 'protocols' as const, r })), ...x.doses.map((r) => ({ c: 'doses' as const, r }))])) {
+      onClose(); onDone?.();
+      toast(`${x.doses.length} ${x.doses.length === 1 ? 'dose' : 'doses'} imported`, () => save([...x.doses.map((r) => ({ c: 'doses' as const, r: { ...r, deleted: true } })), ...x.protocols.map((r) => ({ c: 'protocols' as const, r: was.find((p) => p.id === r.id) ?? { ...r, deleted: true } }))]));
+    } else setBusy(0);
+  }
   async function go() {
     setBusy(n);
-    // the sample makes way first, or a real history would be thrown out with it later
-    if (settings.value.sample) { const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); setDraft(null); }
+    await clear();
     const merged = freshBody.map((b) => ({ ...(data.value.body.find((x) => x.id === b.id && !x.deleted) ?? {}), ...b }));
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
     if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...merged.map((r) => ({ c: 'body' as const, r }))])) {
@@ -56,13 +74,19 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
     } else setBusy(0);
   }
   return (
-    <Sheet title="Import" onClose={onClose} foot={res ? <button type="button" class="btn" disabled={!n || !!busy || (res.needsUnit && !unit)} onClick={go}>{busy ? `Importing ${busy}` : n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
+    <Sheet title="Import" onClose={onClose} foot={shots ? <button type="button" class="btn" disabled={!shots.doses.length || !!busy} onClick={goShots}>{busy ? `Importing ${busy}` : shots.doses.length ? `Import ${shots.doses.length} ${shots.doses.length === 1 ? 'dose' : 'doses'}` : 'Nothing new to import'}</button> : res ? <button type="button" class="btn" disabled={!n || !!busy || (res.needsUnit && !unit)} onClick={go}>{busy ? `Importing ${busy}` : n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
       <p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here. A plain list of dates and weights works too.</p>
-      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } setErr(''); setRes(null); setReading(true); const t = await f.text(); setText(t); await painted(); run(t, unit || settings.value.weightUnit); setReading(false); }} /></label>
+      <p>For doses, any app's CSV or your own sheet will do, with a date, a name and an amount in mg, mcg or IU.</p>
+      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } setErr(''); setRes(null); setShots(null); setOrder(''); setReading(true); const t = await f.text(); setText(t); await painted(); run(t, unit || settings.value.weightUnit); setReading(false); }} /></label>
       <p role="status" class="hint">{reading ? 'Reading the file' : ''}</p>
       {err && <p class="check stop" role="alert">{err}</p>}
       {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(text, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
-      {res && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
+      {which && <><p>Some dates could be read two ways, like 03/04.</p><Seg label="Dates in the file" value={order as 'dmy'} onChange={(v) => { setOrder(v); readShots(text, v as 'dmy' | 'mdy'); }} options={[{ v: 'mdy', l: 'Month first' }, { v: 'dmy', l: 'Day first' }]} /></>}
+      {shots && shots.doses.length > 0 && <div class="note"><p>{shots.doses.length} doses, {spanOf(shots.doses).map((x) => fmtDay(x, '1999')).join(' to ')}.</p>
+        {shots.protocols.map((p) => { const last = sortedSteps(p).at(-1)!, had = data.value.protocols.some((q) => q.id === p.id && !q.deleted) && !settings.value.sample; return <p key={p.id}><b>{p.name}</b>{had ? ': its plan now begins with the oldest dose in the file.' : `: ${sortedSteps(p).map((s) => showDose(s.amount, p.unit)).filter((s, i, all) => s !== all[i - 1]).join(', then ')}, ${last.schedule.every === 'asNeeded' ? 'with no steady rhythm, so nothing is planned' : midSchedule(last.schedule)}${p.endDate ? `. Marked as stopped on ${fmtDay(p.endDate, '1999')}` : ''}.`}</p>; })}
+        <p>{shots.protocols.length ? 'The plan is read from what you took. Look it over on the peptide’s page after this. ' : ''}No vial is charged for old doses.</p></div>}
+      {shots && shots.skipped.length > 0 && <details open={!shots.doses.length}><summary>{shots.skipped.length} {shots.skipped.length === 1 ? 'row' : 'rows'} left out</summary><ul>{shots.skipped.slice(0, 30).map((x) => <li key={x.row}>Row {x.row}: {x.why}</li>)}</ul></details>}
+      {(res || shots) && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
       {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop" role="alert">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
       {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
         {unweighed.length > 0 && <p><b>{unweighed.slice(0, 5).join(', ')}{unweighed.length > 5 ? ` and ${unweighed.length - 5} more` : ''}</b> move your bodyweight, so they count toward strength only near a weigh-in, and most of these workouts have none within three weeks. Import a list of dates and weights as well, and they join in.</p>}

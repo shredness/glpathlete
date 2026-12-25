@@ -181,7 +181,7 @@ test('sheets trap the keyboard, close on Escape and give focus back', async ({ p
 test('importing over the sample keeps the import and drops the sample', async ({ page }) => {
   await sample(page);
   await tab(page, 'You');
-  await page.getByRole('button', { name: /^Import from Hevy/ }).click();
+  await page.getByRole('button', { name: /^Import workouts/ }).click();
   const csv = 'title,start_time,exercise_title,set_type,weight,reps\nMine,"12 Nov 2026, 07:00",Bench Press (Barbell),normal,185,5';
   await page.locator('input[type=file]').setInputFiles({ name: 'w.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await expect(page.getByRole('button', { name: 'Import 1 workout' })).toBeDisabled();

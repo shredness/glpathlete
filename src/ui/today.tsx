@@ -41,7 +41,7 @@ function Look({ o }: { o: Overview }) {
   const l = o.strength.down[0];
   if (!l || o.strength.split || verdictOf(o.strength.ratio!) === 'below') return null;
   const n = o.strength.down.length;
-  return <button type="button" class="look" onClick={() => go(n === 1 ? `lift/${l.exercise.id}` : 'progress/lifts')}><span>{n === 1 ? `One to look at: ${l.exercise.name.toLowerCase()}, ${num((1 - l.ratio!) * 100, 0)}% under your start` : `${n} to look at: ${o.strength.down.slice(0, 2).map((x) => x.exercise.name.toLowerCase()).join(' and ')}${n > 2 ? ' and more' : ''}`}</span><Icon n="next" size={18} /></button>;
+  return <button type="button" class="hero-look" onClick={() => go(n === 1 ? `lift/${l.exercise.id}` : 'progress/lifts')}><span>{n === 1 ? `One to look at: ${l.exercise.name.toLowerCase()}, ${num((1 - l.ratio!) * 100, 0)}% under your start` : `${n} to look at: ${o.strength.down.slice(0, 2).map((x) => x.exercise.name.toLowerCase()).join(' and ')}${n > 2 ? ' and more' : ''}`}</span><Icon n="next" size={18} /></button>;
 }
 export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('peptides') }: { tall?: boolean; onWeigh?: () => void; onAdd?: () => void }) {
   const d = data.value, o = view.value, u = settings.value.weightUnit;

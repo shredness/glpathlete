@@ -21,7 +21,7 @@ export interface ImportResult {
   needsUnit: boolean;
 }
 
-const key = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+export const key = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 // month names as the English, German, Dutch, French, Spanish, Italian and Portuguese apps write them
 const MON: [RegExp, string][] = [[/^(jan|ene|gen)/, '01'], [/^(feb|fev)/, '02'], [/^(mar|mrt|maa)/, '03'], [/^(apr|avr|abr)/, '04'], [/^(may|mai|mei|mag)/, '05'], [/^(jun|juin|giu)/, '06'], [/^(jul|juil|lug)/, '07'], [/^(aug|aou|ago)/, '08'], [/^(sep|set)/, '09'], [/^(oct|okt|ott|out)/, '10'], [/^nov/, '11'], [/^(dec|dez|dic)/, '12']];
 const month = (w: string) => { const t = w.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''); return MON.find(([re]) => re.test(t))?.[1] ?? null; };
@@ -59,7 +59,7 @@ export function readWeight(s: string): { v: number; unit: 'kg' | 'lb' | null } |
   return v === null ? null : { v: m[1] === '-' || m[1] === '−' ? -v : v, unit: m[3] ? (/^k/i.test(m[3]) ? 'kg' : 'lb') : null };
 }
 /** Stable id, so importing the same file twice changes nothing. */
-const hash = (s: string) => {
+export const hash = (s: string) => {
   let a = 0x811c9dc5; let b = 5381;
   for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 0x01000193); b = (Math.imul(b, 33) + s.charCodeAt(i)) | 0; }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
