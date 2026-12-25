@@ -467,7 +467,7 @@ export function ProtocolPage() {
   const [remind, setRemind] = useState(false);
   const [gaps, setGaps] = useState(false);
   const mixOrOpen = async (v: Vial) => { if (needsMix(p!.route, v)) setMix(v); else { await openIt(p!, v); toast('Opened', () => put('vials', v)); } };
-  const [more, setMore] = useState(12);
+  const [more, setMore] = useState(5);
   const c = compound(p?.compoundId ?? null);
   const mine = useMemo(() => (p ? d.doses.filter((x) => !x.deleted && x.protocolId === p.id).sort((a, b) => b.at.localeCompare(a.at)) : []), [d.doses, p?.id]);
   const curve = useMemo(() => {

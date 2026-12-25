@@ -100,7 +100,7 @@ People will not log the same session twice, so the training half has to hold up 
 ### 11. What happens when I stop, or take a break
 - Someone off and on it "for surgery, dr stuff" had "gained a little back" ([glp1forum](https://glp1forum.com/threads/tirzepatide-possibilities.18715/), Jun 2026).
 
-**Built as:** a stopped peptide gets one more row, the time since, held against the last two weeks on it.
+**Built as:** stopping asks for the last day, then the peptide gets one more row, the time since, held against the last two weeks on it. Weeks without training keep the last results on screen, with their date.
 
 ### 12. My own side effects, and the ones the list forgot
 - "I really like how I am able to add my own side effects" (Shotsy). A place to note injection sites and "side effects or results" (PepTracker, Aug 2025).

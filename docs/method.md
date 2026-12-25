@@ -29,6 +29,7 @@ The app shows the same rules under You, How it works things out. The code is the
 | Nothing beaten | If every set of the last 28 days is at or under the best of the start, the lift is never "up", whatever the formula says | Evening out the number of sessions must not turn a fall into a gain |
 | Tried and missed | Kept in the log with no reps, never counted | |
 | When it changed | For a lift under its start: the last hard session in its holding range, the first of the unbroken run under it (two or more), and the four weeks either side: weight, protein, sessions of that lift, days with stronger side effects. A dose step in the two weeks before is named. Timing, not proof | People ask what was going on |
+| Weeks off | With no session in 28 days, Progress shows the results as they stood on the last day trained, with that date | A break does not erase what was true before it |
 | Bodyweight lifts | Load is bodyweight × a share + what was added, less any help | Otherwise losing weight looks like getting stronger at pull-ups |
 
 It measures strength in logged lifts. It does not measure muscle, and never says it does.
@@ -47,6 +48,8 @@ under one in a hundred at 8%. While a dose is under four weeks old the same comp
 after two weeks and not read again, since looking every day finds something sooner or later. A planned dose begins on
 the day it was first taken: a rise that was skipped has not happened. If lifting began with the first dose, that dose is
 compared with its own first two weeks. After stopping there is one more row, held against the last two weeks on it.
+A lift that went under its starting range for good (the rule under "When it changed") is named on the dose it happened on, with
+the day. The week after a dose change, Today sums up the dose just left, if it lasted three weeks or more.
 Resting pulse is the plain average of five or more readings on that dose. It says what happened, and never that the dose did it.
 
 ## Doses
@@ -67,13 +70,17 @@ Resting pulse is the plain average of five or more readings on that dose. It say
 - Supply counts a mixed vial only up to its discard date, 28 days unless you set another.
 - Late-dose text is quoted from a label, or there is none. Unknown stays unknown.
 
-- A planned step of 2.5 times the last dose or more gets a caution. 72 hours between weekly shots, missed by less than two, is a caution and not a stop.
+- A planned step of 2.5 times the last dose or more gets a caution. 72 hours between weekly shots, missed by less than two, is a caution and not a stop. Semaglutide has 48 hours, from the Ozempic label.
+- After a gap in daily liraglutide of more than three days, the label's line about restarting is quoted. Tesamorelin is kept seven days once mixed.
+- Stopping asks for the last day, and starts from the last logged dose. Nothing after it is planned or counted as missed.
 - A spot that reacted is ticked on the dose, and counted by place and by vial. No cause is given.
 
 ## Bringing in old doses
 Any list with a date, a name and an amount. The unit must be there as mg, mcg or IU: a bare number or "10 units" is
 refused. An amount taken twice or more in a row is a step, a single odd one is just a dose. The rhythm is the middle gap
-between doses, if at least six in ten gaps agree; otherwise it is "as needed" and nothing is planned. A list that ends
+between doses, if at least six in ten gaps agree; twice a day and set weekdays are recognised; otherwise it is "as needed" and nothing is planned.
+Times with a zone are read as your local time. If that peptide is already in the plan, the doses join it and the plan stays as you set it, with a
+pause between an old stretch and today's. Similar names stay apart: CJC with and without DAC, HGH and its fragment, and mixes. A list that ends
 more than two gaps, and more than two weeks, before today is marked as stopped. A dose already here, within an hour, or on the day when the
 file has no time, is left out. No vial is charged.
 

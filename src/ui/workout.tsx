@@ -346,7 +346,7 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   const best = recs.filter((x) => x.kind !== 'pound for pound').length;
   // everything a long way down at once is a light day more often than a bad one
   const light = !easy && !old && lines.filter((l) => l.rd?.ratio).length > 0 && lines.every((l) => !l.rd?.ratio || l.rd.ratio <= 0.85);
-  const beat = best ? (best === 1 ? 'A personal best' : `${best} personal bests`) : old ? 'Save changes' : first ? 'That is your starting point' : tally || 'Workout done';
+  const beat = best ? (best === 1 ? 'A personal best' : `${best} personal bests`) : old ? 'Save changes' : first ? 'That is your starting point' : tally ? (many('held') === read.length ? 'Level with last time' : tally) : 'Workout done';
   return (
     <Sheet title={!lines.length ? 'Nothing ticked yet' : !clean.entries.some((e) => e.sets.some(isWork)) ? 'Only warm-ups ticked' : beat} onClose={onClose} foot={<button type="button" class="btn" disabled={!lines.length} onClick={() => keep(clean, w, old, onClose)}>Save workout</button>}>
       <ul class="rows">{lines.map(({ ex, me, rd, rec, hold }) => (

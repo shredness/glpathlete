@@ -418,3 +418,5 @@ main h1:focus { outline: none; }
 .facts details dl { margin-top: 6px; }
 /* a phone on its side: the dose and what to draw next to each other */
 @media (min-width: 560px) and (max-height: 480px) { .dosebox:has(.drawbox) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; } .dosebox .drawbox { margin-top: 0; } }
+.dosebox { margin-top: 14px; } .restbar { row-gap: 0; } .restbar > span { white-space: nowrap; } .doses p .link { display: inline; min-height: 0; padding: 0; }
+.sheet .field + .hint { margin-top: 12px; }
