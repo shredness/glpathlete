@@ -85,6 +85,7 @@ test('the rested spot can be logged in one tap, and the keyboard can take it bac
   await seed(page, '2026-12-25T10:00:00', { protocols: [protocol([['2026-12-11', 2.5]])], doses: [dose('2026-12-11T08:00', 2.5, { site: 'thigh-l' }), dose('2026-12-18T08:00', 2.5, { site: 'thigh-l' })] });
   await page.getByRole('button', { name: /Log this dose/ }).click();
   await page.getByRole('button', { name: 'Log dose' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.duerow small').first()).not.toContainText('left thigh');
   await page.keyboard.press('Control+z');
   await expect(page.getByRole('button', { name: /Log this dose/ })).toBeVisible();

@@ -7,6 +7,12 @@ export const test = base.extend<{ page: Page }>({
     page.on('pageerror', (e) => bad.push(`page error: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') bad.push(`console: ${m.text()}`); });
     page.on('request', (r) => { if (!/^(http:\/\/localhost:4173|blob:|data:)/.test(r.url())) bad.push(`outside request: ${r.url()}`); });
+    // A sheet stays up until its save has landed. Moving on before that is a test's hurry, not a person's: they cannot reach past it.
+    const settled = () => page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 2000 }).catch(() => undefined);
+    const goto = page.goto.bind(page), reload = page.reload.bind(page);
+    page.goto = async (...a) => { if (page.url() !== 'about:blank') await settled(); return goto(...a); };
+    page.reload = async (...a) => { await settled(); return reload(...a); };
+    if (process.env.SLOW) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
     await use(page);
     expect(bad).toEqual([]);
   },
