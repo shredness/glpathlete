@@ -1,7 +1,8 @@
 import { addDays, dayNum, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
+import { compound } from './compounds';
 import { sortedSteps } from './schedule';
-import { against, indexSeries, median, sessionMap, strengthIndex, type SessionMap } from './strength';
+import { against, bestOf, indexSeries, median, sessionMap, smaller, strengthIndex, type SessionMap } from './strength';
 import type { Data, Day, Protocol, Step } from './types';
 
 export interface Overview {
@@ -21,7 +22,10 @@ export interface Overview {
 /** The day everything is compared with: the one you set, else your first dose, else your first record. */
 export function startDay(d: Data): Day | null {
   if (d.settings.startDay) return d.settings.startDay;
-  const doses = d.doses.filter((x) => !x.deleted && x.status === 'taken').map((x) => x.at.slice(0, 10)).sort();
+  // the weekly weight-loss drug is what this is measured against, not whichever peptide came first
+  const main = new Set(d.protocols.filter((p) => !p.deleted && p.steps.length && (compound(p.compoundId)?.incretin || weekly(p))).map((p) => p.id));
+  const taken = d.doses.filter((x) => !x.deleted && x.status === 'taken');
+  const doses = (taken.some((x) => main.has(x.protocolId)) ? taken.filter((x) => main.has(x.protocolId)) : taken).map((x) => x.at.slice(0, 10)).sort();
   if (doses.length) return doses[0];
   const other = [...d.workouts.filter((w) => !w.deleted).map((w) => w.start.slice(0, 10)), ...d.body.filter((b) => !b.deleted && b.kg).map((b) => b.id)].sort();
   return other[0] ?? null;
@@ -40,7 +44,8 @@ export function overview(d: Data, asOf: Day): Overview | null {
   const weightRatio = startKg && nowKg ? nowKg / startKg : null;
   return {
     start, asOf, weeks: Math.floor(daysBetween(start, asOf) / 7), startKg, nowKg, weightRatio, strength, map,
-    perKg: strength.ratio && weightRatio ? strength.ratio / weightRatio : null,
+    // both halves have to cover the same stretch of time
+    perKg: strength.ratio && weightRatio && !strength.since ? strength.ratio / weightRatio : null,
   };
 }
 
@@ -54,9 +59,12 @@ export function gapSeries(d: Data, o: Overview): { weight: { day: Day; v: number
   const pts = weighIns(d.body);
   const tr = trend(pts);
   const base = o.startKg;
-  const strength = indexSeries(d.exercises.filter((e) => !e.deleted), o.map, o.start, days).map((p) => ({ day: p.day, v: p.ratio }));
+  // once the first lifts are gone, later ones cannot carry their line on: the scale would start again
+  const all = indexSeries(d.exercises.filter((e) => !e.deleted), o.map, o.start, days);
+  const strength = all.filter((p) => (o.strength.since ? p.since !== null : p.since === null)).map((p) => ({ day: p.day, v: p.ratio }));
   // everyone starts at 100%
-  if (strength.length && strength[0].day !== o.start) strength.unshift({ day: o.start, v: 1 });
+  const from = o.strength.since ?? o.start;
+  if (strength.length && strength[0].day > from) strength.unshift({ day: from, v: 1 });
   const inRange = (x: Day) => x >= o.start && x <= o.asOf;
   return {
     strength,
@@ -81,7 +89,7 @@ const weekly = (p: Protocol) => {
 export interface StepRow {
   step: Step; from: Day; to: Day; days: number; current: boolean;
   kg: number | null; pctPerWeek: number | null;
-  /** strength at the end of the step / at its start */
+  /** last two weeks of the step / the two weeks before it, over lifts done twice in both */
   strength: number | null;
   sessions: number;
   effects: { id: string; days: number }[];
@@ -100,15 +108,12 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
     if (prev && prev.step.amount === s.amount) prev.to = to;
     else merged.push({ step: s, from: s.from, to });
   });
-  const ex = d.exercises.filter((e) => !e.deleted);
   const tr = trend(weighIns(d.body));
   return merged.filter((m) => m.to >= m.from).map((m, i, all) => {
     const days = daysBetween(m.from, m.to) + 1;
     const a = trendOn(tr, m.from);
     const b = trendOn(tr, m.to);
     const kg = a !== null && b !== null && days >= 7 ? b - a : null;
-    const sEnd = strengthIndex(ex, o.map, o.start, m.to).ratio;
-    const sStart = m.from <= addDays(o.start, 13) ? 1 : strengthIndex(ex, o.map, o.start, m.from).ratio;
     const body = d.body.filter((x) => !x.deleted && x.id >= m.from && x.id <= m.to);
     const eff: Record<string, number> = {};
     for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff[k] = (eff[k] ?? 0) + 1;
@@ -116,12 +121,27 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
     return {
       step: m.step, from: m.from, to: m.to, days, current: i === all.length - 1 && !p.endDate,
       kg, pctPerWeek: kg !== null && a ? ((kg / a) * 100 * 7) / days : null,
-      strength: days >= 14 && sEnd && sStart ? sEnd / sStart : null,
+      strength: days >= 14 ? around(o.map, m.from, m.to) : null,
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),
       protein: prot.length >= 5 ? prot.reduce((x, y) => x + y, 0) / prot.length : null,
     };
   });
+}
+
+/** The two weeks before a step against its own last two weeks, so a change lands on the dose it happened on. */
+function around(map: SessionMap, from: Day, to: Day): number | null {
+  const rs: number[] = [];
+  for (const all of map.values()) {
+    const hard = all.filter((s) => !s.easy);
+    const a = hard.filter((s) => s.day >= addDays(from, -14) && s.day < from), b = hard.filter((s) => s.day > addDays(to, -14) && s.day <= to);
+    if (a.length < 2 || b.length < 2) continue;
+    const k = Math.min(a.length, b.length);
+    const r = (f: 'best' | 'plain') => bestOf(b.map((s) => s[f].est), k) / bestOf(a.map((s) => s[f].est), k);
+    const some = [...a, ...b].filter((s) => s.best.rir !== undefined).length;
+    rs.push(some > 0 && some < a.length + b.length ? smaller(r('best'), r('plain')) : r('best'));
+  }
+  return rs.length >= 2 ? median(rs) : null;
 }
 
 export interface ShotDay { day: number; sessions: number; score: number | null; feltDays: number; felt: number | null }
@@ -130,8 +150,10 @@ export interface ShotWeek {
   ready: boolean;
   /** every lift always lands on the same day after a shot, so there is nothing to compare */
   fixed: boolean;
-  best: ShotDay | null; worst: ShotDay | null; spread: number }
-export const SHOT_MIN = 3;
+  best: ShotDay | null; worst: ShotDay | null; spread: number;
+  /** the gap is bigger than the days' own scatter would make by chance */
+  clear: boolean }
+export const SHOT_MIN = 6;
 /**
  * How sessions go by days since the shot. Each lift is scored against the same lift on OTHER days after a
  * shot, within two and a half weeks either side. So getting stronger over months favours no day, and a
@@ -178,6 +200,9 @@ export function shotWeek(d: Data, p: Protocol, map: SessionMap, asOf: Day): Shot
   const known = days.filter((x) => x.score !== null).sort((a, b) => b.score! - a.score!);
   const ready = known.length >= 2;
   const spread = ready ? known[0].score! - known.at(-1)!.score! : 0;
-  return { days, ready, fixed: !ready && blocked >= 6, best: ready ? known[0] : null, worst: ready ? known.at(-1)! : null, spread };
+  const se = (i: number) => { const xs = scores[i], m = avg(xs)!; return xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1) / xs.length; };
+  // picking the two ends out of several days inflates the gap, hence well over the usual two
+  const clear = ready && spread >= 0.02 && spread > 4 * Math.sqrt(se(known[0].day) + se(known.at(-1)!.day));
+  return { days, ready, clear, fixed: !ready && blocked >= 6, best: ready ? known[0] : null, worst: ready ? known.at(-1)! : null, spread };
 }
 

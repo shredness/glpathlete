@@ -7,7 +7,7 @@ import { num, showDose, withKg } from '../core/units';
 import { data, day, settings, view } from '../store';
 import { Icon, Seg, Switch } from './bits';
 import { go } from './route';
-import { explain, VERDICT } from './train';
+import { explain, verdictText } from './train';
 
 /** One page to print or save as a PDF. Facts only, with the raw counts behind them. */
 export function Report() {
@@ -38,7 +38,7 @@ export function Report() {
         <h3>Weight</h3><p>{a && b ? `${withKg(a, u)} to ${withKg(b, u)} (${b < a ? '−' : '+'}${num(Math.abs(b / a - 1) * 100, 1)}%), smoothed, from ${body.filter((x) => x.kg).length} weigh-ins.` : 'No weigh-ins in this period.'}{r ? ` Latest four weeks: ${r.pctPerWeek < 0 ? '−' : '+'}${num(Math.abs(r.pctPerWeek), 1)}% a week.` : ''}</p>
         <h3>Side effects</h3>{eff.size ? <table><thead><tr><th scope="col">Effect</th><th scope="col">Mild</th><th scope="col">Moderate</th><th scope="col">Severe</th></tr></thead><tbody>{[...eff].sort((x, y) => y[1][2] * 9 + y[1][1] * 3 + y[1][0] - (x[1][2] * 9 + x[1][1] * 3 + x[1][0])).map(([k, v]) => <tr key={k}><td>{effectName(k)}</td>{v.map((n, i) => <td key={i}>{n || '–'}</td>)}</tr>)}</tbody></table> : <p>None recorded.</p>}<p>Days, out of {answered} with a check-in, over {daysBetween(from, t) + 1} days.</p>
         {prot.length > 0 && <><h3>Protein</h3><p>Average {num(prot.reduce((x, y) => x + y, 0) / prot.length, 0)} g a day over {prot.length} logged days.</p></>}
-        {lifts && o && o.strength.counted > 0 && <><h3>Strength since {fmtDay(o.start, '1999')}</h3><p>Middle result of {o.strength.counted} lifts: {num(o.strength.ratio! * 100, 0)}% of start, from estimated one-rep maxes.</p><table><thead><tr><th scope="col">Lift</th><th scope="col">Result</th><th scope="col">Best sets</th></tr></thead><tbody>{o.strength.lifts.filter((l) => l.verdict !== 'unclear').slice(0, 10).map((l) => <tr key={l.exercise.id}><td>{l.exercise.name}</td><td>{num(l.ratio! * 100, 0)}%, {VERDICT[l.verdict].toLowerCase()}</td><td>{explain(l)}</td></tr>)}</tbody></table></>}
+        {lifts && o && o.strength.counted > 0 && <><h3>Strength since {fmtDay(o.strength.since ?? o.start, '1999')}</h3><p>Middle result of {o.strength.counted} lifts: {num(o.strength.ratio! * 100, 0)}% of start, from estimated one-rep maxes.{o.strength.since ? ' These lifts were first logged after the start, so earlier change is not known.' : ''}</p><table><thead><tr><th scope="col">Lift</th><th scope="col">Result</th><th scope="col">Best sets</th></tr></thead><tbody>{o.strength.lifts.filter((l) => l.verdict !== 'unclear').slice(0, 10).map((l) => <tr key={l.exercise.id}><td>{l.exercise.name}</td><td>{num(l.ratio! * 100, 0)}%, {verdictText(l).toLowerCase()}</td><td>{explain(l)}</td></tr>)}</tbody></table></>}
         {notes.length > 0 && <><h3>Notes</h3><ul>{notes.map((n) => <li key={n.id}>{fmtDay(n.id, t)}: {n.note}</li>)}</ul></>}
       </article>
     </main>

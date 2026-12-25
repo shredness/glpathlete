@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { daysBetween, fmtDay, fmtTime, fmtWeekday } from '../core/dates';
 import { STARTERS } from '../core/exercises';
-import { baseline, evenly, HOLD, isWork, RECENT_DAYS, reportLift, sessionsOf, type LiftReport } from '../core/strength';
+import { baseline, evenly, HOLD, isWork, lighterBody, RECENT_DAYS, reportLift, sessionsOf, type LiftReport } from '../core/strength';
 import type { Routine, Workout } from '../core/types';
 import { num, showKg, withKg } from '../core/units';
 import { data, day, put, remove, save, settings, uid, view } from '../store';
@@ -74,12 +74,14 @@ export function LogPage() {
 }
 
 export const VERDICT = { up: 'Up', holding: 'Holding', below: 'Under your start', unclear: 'Not enough yet' } as const;
+export const verdictText = (l: LiftReport) => (lighterBody(l) ? 'Same reps, lighter body' : l.since && l.verdict === 'below' ? 'Under its start' : VERDICT[l.verdict]);
+export const tone = (l: LiftReport) => (lighterBody(l) ? 'holding' : l.verdict);
 export function explain(l: LiftReport): string {
   const u = settings.value.weightUnit, bw = l.exercise.kind !== 'weight';
   // the load a bodyweight lift moved includes the body, so say what the body weighed
   const s = (b: LiftReport['base']) => (b ? bw ? `${l.exercise.kind === 'assisted' ? `${showKg(b.kg, u)} ${u} of help, ` : b.kg ? `+${showKg(b.kg, u)} ${u}, ` : ''}${b.reps} reps${b.rir ? ` with ${num(b.rir, 0)} left` : ''}${b.bw ? ` at ${withKg(b.bw, u, 0)}` : ''}` : `${setText({ kg: b.kg, reps: b.reps, done: true }, l.exercise)} ${u}${b.rir ? ` with ${num(b.rir, 0)} left` : ''}` : '');
   if (l.why) return l.why;
-  return `${s(l.base)} then, ${s(l.now)} now`;
+  return `${s(l.base)} then, ${s(l.now)} now${l.since ? `. First logged ${fmtDay(l.since, day.value)}` : ''}`;
 }
 export function LiftPage() {
   const d = data.value, u = settings.value.weightUnit, o = view.value, ex = exById(arg.value);
@@ -89,11 +91,11 @@ export function LiftPage() {
   const base = o ? new Set(baseline(all, o.start).map((s) => s.workoutId)) : new Set();
   return (
     <main>
-      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><div class="grow"><h1>{ex.name}</h1>{r && <p>{VERDICT[r.verdict]}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
-      {!all.length ? <p class="empty">No working sets of 15 reps or fewer yet.</p> : (<>
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
+      {!all.length ? <p class="empty">{ex.kind !== 'weight' && d.workouts.some((w) => !w.deleted && w.entries.some((e) => e.exerciseId === ex.id)) ? 'This lift moves your bodyweight, so it needs a weigh-in within three weeks of the workout.' : 'No working sets yet.'}</p> : (<>
         <section class="block"><LineChart label={`Estimated one-rep max for ${ex.name}`} height={190} fmt={(v) => `${num(v, 0)} ${u}`} pts={line.filter((s) => !s.easy).map((s) => ({ day: s.day, v: Number(showKg(s.best.est, u, 2).replace(/,/g, '')) }))} dots={line.map((s) => ({ day: s.day, v: Number(showKg(s.best.est, u, 2).replace(/,/g, '')), faint: s.easy }))} mark={r?.base ? { v: Number(showKg(r.base.est, u, 2).replace(/,/g, '')), label: 'Start' } : undefined} />
           <p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started.</p></section>
-        {r && <section class="block"><h2>{VERDICT[r.verdict]}</h2><p>{explain(r)}.</p>{r.perKg && r.verdict !== 'unclear' ? <p>For your size, that is {num(r.perKg * 100, 0)}% of your start.</p> : null}<p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Within {HOLD * 100}% counts as holding.</p></section>}
+        {r && <section class="block"><h2>{verdictText(r)}</h2><p>{explain(r)}.</p>{r.perKg && r.verdict !== 'unclear' ? <p>For your size, that is {num(r.perKg * 100, 0)}% of your start.</p> : null}<p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Within {HOLD * 100}% counts as holding.</p></section>}
         <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText({ kg: s.best.kg, reps: s.best.reps, done: true }, ex)}{ex.kind === 'weight' ? ` ${u}` : ''}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
       </>)}
     </main>

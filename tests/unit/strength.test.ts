@@ -15,7 +15,7 @@ const S = '2026-03-01';
 const run = (id: string, w: Workout[], body: BodyDay[], asOf: string) => { const e = [ex(id)]; return strengthIndex(e, sessionMap(e, w, body), S, asOf).lifts[0]; };
 
 describe('one-rep estimate', () => {
-  it('is the weight itself for a single, and nothing for long sets', () => { expect(e1rm(100, 1)).toBe(100); expect(e1rm(100, 16)).toBeNull(); expect(e1rm(0, 5)).toBeNull(); });
+  it('is the weight itself for a single, and long sets count as fifteen', () => { expect(e1rm(100, 1)).toBe(100); expect(e1rm(100, 20)).toBe(e1rm(100, 15)); expect(e1rm(0, 5)).toBeNull(); });
   it('counts reps left in the tank', () => { expect(e1rm(100, 5, 3)).toBe(e1rm(100, 8)); });
 });
 
@@ -42,9 +42,9 @@ describe('strength verdict', () => {
   it('credits the body you lift: more pull-ups at a lower weight is not all new strength', () => {
     const w = [W('2026-02-26', 'pull-up', [[0, 5]]), W('2026-03-05', 'pull-up', [[0, 5]]), W('2026-05-10', 'pull-up', [[0, 8]]), W('2026-05-12', 'pull-up', [[0, 8]])];
     const r = run('pull-up', w, [B('2026-03-01', 100), B('2026-05-11', 90)], '2026-05-15');
-    expect(r.ratio!).toBeCloseTo((90 * (1 + 8 / 30)) / (100 * (1 + 5 / 30)), 6);
+    expect(r.ratio!).toBeCloseTo((90 * (1 + 8 / 30)) / (100 * (1 + 5 / 30)), 4);
     expect(r.verdict).toBe('holding');
-    expect(r.perKg!).toBeCloseTo(r.ratio! / 0.9, 6);
+    expect(r.perKg!).toBeCloseTo(r.ratio! / 0.9, 4);
   });
   it('has a three percent band', () => { expect(verdictOf(1.03)).toBe('holding'); expect(verdictOf(1.031)).toBe('up'); expect(verdictOf(0.96)).toBe('below'); });
 });

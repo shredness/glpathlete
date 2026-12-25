@@ -3,7 +3,7 @@ import { effectName, rate, weighIns } from './body';
 import { compound } from './compounds';
 import { overview, type Overview } from './insight';
 import { adherence, isRunning, stepOn, gapDays } from './schedule';
-import { slipping } from './strength';
+import { lighterBody, slipping } from './strength';
 import type { Data, Day } from './types';
 import { num } from './units';
 import { currentVial, goodUntil, left, supply, vialsFor, vialState } from './vials';
@@ -53,7 +53,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const hard = o.strength.lifts.filter((l) => l.recentSessions >= 2);
     const slip = o.strength.lifts.map((l) => ({ l, s: slipping(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s);
     const r = rate(weighIns(d.body), today);
-    const fast = r && r.pctPerWeek <= -FAST_LOSS;
+    const fast = r && r.points >= 6 && r.pctPerWeek <= -FAST_LOSS;
     if (slip.length >= 2 && slip.length >= hard.length / 3) {
       const names = slip.slice(0, 3).map((x) => x.l.exercise.name.toLowerCase());
       const prot = d.body.filter((b) => !b.deleted && b.id > addDays(today, -14) && b.proteinG !== undefined).map((b) => b.proteinG!);
@@ -65,13 +65,13 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         body: `${names.join(', ').replace(/^./, (c) => c.toUpperCase())} are 5% or more under where they were in the month before.` +
           (fast ? ` You are also losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week, which is quick.` : '') +
           (low ? ` Protein has averaged ${num(avg!, 0)} g against your target of ${d.settings.proteinGoal} g.` : '') +
-          ' Two sessions can be sleep, food or a hard week. If it carries on, it is worth raising with your coach or whoever prescribes for you.',
+          ' If they were planned light, mark those workouts easy and this goes away. Two sessions can also be sleep, food or a hard week. If it carries on, it is worth raising with your coach or whoever prescribes for you.',
         because: 'Your best sets in the last two hard sessions of each lift, against the four weeks before.', source: LEAN, go: { label: 'See your lifts', to: 'progress' },
       });
     } else if (o.weeks >= 6) {
-      const low = o.strength.lifts.filter((l) => l.verdict === 'below' && l.ratio! < 0.95 && l.recentSessions >= 2).sort((a, b) => a.ratio! - b.ratio!)[0];
+      const low = o.strength.lifts.filter((l) => l.verdict === 'below' && !lighterBody(l) && l.ratio! < 0.95 && l.recentSessions >= 2).sort((a, b) => a.ratio! - b.ratio!)[0];
       if (low) out.push({
-        id: `under-${low.exercise.id}-${today.slice(0, 7)}`, tone: 'look', title: `${low.exercise.name} is ${num((1 - low.ratio!) * 100, 0)}% under where you started`,
+        id: `under-${low.exercise.id}-${today.slice(0, 7)}`, tone: 'look', title: `${low.exercise.name} is ${num((1 - low.ratio!) * 100, 0)}% under ${low.since ? `where it began on ${fmtDay(low.since, today)}` : 'where you started'}`,
         body: `${o.strength.ratio && o.strength.ratio >= 0.97 ? 'Your other lifts make up for it in the headline, so it is easy to miss. ' : ''}None of your ${low.recentSessions} hard sessions in the last four weeks got back there. If it matters to you, look at how often and how heavy you still train it.`,
         because: 'Your best set of the last 28 days, against your first weeks.', go: { label: `Open ${low.exercise.name.toLowerCase()}`, to: `lift/${low.exercise.id}` },
       });
@@ -164,7 +164,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   }
 
   // 6. Things worth being glad about, kept to one
-  if (o && o.weeks >= 4 && o.weightRatio && o.strength.ratio && o.strength.counted >= 2) {
+  if (o && o.weeks >= 4 && o.weightRatio && o.strength.ratio && !o.strength.since && o.strength.counted >= 2) {
     const lost = 1 - o.weightRatio;
     const five = Math.floor((lost * 100) / 5) * 5;
     if (five >= 5 && o.strength.ratio >= 0.97) {

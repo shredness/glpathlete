@@ -46,8 +46,8 @@ const ALIASES: Record<string, string> = {
   'overhead press barbell': 'press', 'strict military press barbell': 'press', 'shoulder press dumbbell': 'db-press', 'overhead press dumbbell': 'db-press', 'bent over row barbell': 'row', 'barbell row': 'row',
   'dumbbell row': 'db-row', 'bent over row dumbbell': 'db-row', 'seated cable row v grip cable': 'cable-row', 'seated row cable': 'cable-row', 'lat pulldown cable': 'pulldown', 'leg press machine': 'leg-press', 'leg press': 'leg-press',
   'pull up': 'pull-up', 'pull up weighted': 'pull-up', 'chin up': 'chin-up', 'chin up weighted': 'chin-up', 'pull up assisted': 'assisted-pull-up', 'dip': 'dip', 'chest dip': 'dip', 'triceps dip': 'dip', 'chest dip weighted': 'dip', 'triceps dip weighted': 'dip',
-  'triceps dip assisted': 'assisted-dip', 'chest dip assisted': 'assisted-dip', 'push up': 'push-up', 'bicep curl dumbbell': 'curl', 'bicep curl barbell': 'curl', 'hammer curl dumbbell': 'hammer-curl', 'triceps pushdown': 'pushdown',
-  'triceps pushdown cable straight bar': 'pushdown', 'lateral raise dumbbell': 'lateral-raise', 'leg extension machine': 'leg-extension', 'lying leg curl machine': 'leg-curl', 'seated leg curl machine': 'leg-curl',
+  'triceps dip assisted': 'assisted-dip', 'chest dip assisted': 'assisted-dip', 'push up': 'push-up', 'bicep curl dumbbell': 'curl', 'hammer curl dumbbell': 'hammer-curl', 'triceps pushdown': 'pushdown',
+  'triceps pushdown cable straight bar': 'pushdown', 'lateral raise dumbbell': 'lateral-raise', 'leg extension machine': 'leg-extension', 'lying leg curl machine': 'leg-curl',
   'hip thrust barbell': 'hip-thrust', 'bulgarian split squat': 'split-squat', 'trap bar deadlift': 'trap-bar', 'hack squat machine': 'hack-squat', 'chest press machine': 'chest-press', 'face pull': 'face-pull', 'face pull cable': 'face-pull',
 };
 export function matchExercise(name: string, have: Exercise[]): Exercise | null {

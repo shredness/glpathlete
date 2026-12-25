@@ -33,7 +33,9 @@ export function Hero({ tall }: { tall?: boolean }) {
   const has = o && g && g.strength.length > 1 && s !== null;
   const kg = o?.startKg && o.nowKg ? o.nowKg - o.startKg : null;
   const wTxt = kg === null ? null : Math.abs(kg) < 0.3 ? 'Weight steady' : `${withKg(Math.abs(kg), u, 0)} ${kg < 0 ? 'lighter' : 'heavier'}`;
-  const sTxt = s === null ? null : s > 1.03 ? `${num((s - 1) * 100, 0)}% stronger` : s < 0.97 ? `Strength is down ${num((1 - s) * 100, 0)}%` : 'Strength is holding';
+  const sTxt = s === null ? null : s > 1.03 ? `${num((s - 1) * 100, 0)}% stronger` : s < 0.97 ? `Strength is down ${num((1 - s) * 100, 0)}%` : `Strength is holding`;
+  const old = !!o && o.strength.lifts.some((l) => l.totalSessions >= 4), since = o?.strength.since;
+  const blank = !!o && s !== null && s < 0.97 && !o.strength.lifts.some((l) => l.now?.rir !== undefined);
   if (!o || (!has && !(g && g.weight.length > 2))) {
     const lifts = d.workouts.filter((w) => !w.deleted && !w.easy).length, kgs = d.body.filter((b) => !b.deleted && b.kg).length;
     const todo = [[lifts >= 2, 'Log two workouts with the same lifts'], [kgs >= 1, 'Weigh in once'], [d.doses.some((x) => !x.deleted), 'Log your first dose']] as [boolean, string][];
@@ -44,9 +46,9 @@ export function Hero({ tall }: { tall?: boolean }) {
   }
   return (
     <section class="hero">
-      <h1>{[wTxt, sTxt ?? 'Strength needs two more weeks of lifts'].filter(Boolean).join('. ')}.</h1>
+      <h1>{[wTxt, sTxt ?? (old ? 'No lifts to compare in the last 28 days' : 'Strength needs two sessions of a lift, then two more')].filter(Boolean).join('. ')}.</h1>
       <GapChart start={o.start} end={o.asOf} weight={g!.weight} strength={g!.strength} dots={g!.dots} steps={doseBands(d, o.asOf)} height={tall ? 280 : 216} />
-      <p class="sub">{o.weeks < 1 ? 'Week one' : `${o.weeks} weeks in`}{o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `, ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} for your size` : ''}{s !== null ? `. Middle result of ${o.strength.counted} ${o.strength.counted === 1 ? 'lift' : 'lifts'}` : ''}.</p>
+      <p class="sub">{o.weeks < 1 ? 'Week one' : `${o.weeks} weeks in`}{o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `, ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} for your size` : ''}{s !== null ? `. Middle result of ${o.strength.counted} ${o.strength.counted === 1 ? 'lift' : 'lifts'}` : ''}.{since ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
     </section>
   );
 }

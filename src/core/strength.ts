@@ -1,4 +1,5 @@
 import { addDays, dayNum } from './dates';
+import { trend, weighIns, type Point } from './body';
 import type { BodyDay, Day, Exercise, Workout, WorkSet } from './types';
 
 /**
@@ -7,7 +8,8 @@ import type { BodyDay, Day, Exercise, Workout, WorkSet } from './types';
  * 1. Each working set becomes an estimated one-rep max. If reps left in the tank were logged they count
  *    as reps, so an easy set of 5 is not read as a weak one.
  * 2. "Where you started" is the best of a baseline window around your start day.
- * 3. "Now" is the best of the last 28 days.
+ * 3. "Now" is the best of the last 28 days. The best of ten sessions beats the best of three by luck, so both
+ *    sides are read as the best of the same number.
  * 4. A set at least as heavy, for at least as many reps, as your baseline best settles it whatever the
  *    formula says: you have not lost it.
  * 5. The headline is the median across your lifts, so one bad lift or one great one cannot carry it.
@@ -18,26 +20,26 @@ export const BASE_BEFORE = 20;
 export const BASE_AFTER = 7;
 /** Within this of your start is "holding": day-to-day strength moves by about this much on its own. */
 export const HOLD = 0.03;
-/** Estimates from long sets are guesses. Longer sets are ignored. */
+/** Estimates from long sets are guesses, so more reps than this count as this many: at least that strong. */
 export const MAX_REPS = 15;
 
 export function e1rm(kg: number, reps: number, rir = 0): number | null {
-  const r = reps + Math.max(0, rir);
-  if (!(kg > 0) || !(reps >= 1) || r > MAX_REPS) return null;
+  if (!(kg > 0) || !(reps >= 1)) return null;
+  const r = Math.min(MAX_REPS, reps + Math.max(0, rir));
   return r <= 1 ? kg : kg * (1 + r / 30);
 }
 
-/** Bodyweight on a day: the nearest weigh-in, by date. */
-export function weightOn(day: Day, body: BodyDay[]): number | null {
-  let best: number | null = null;
-  let bestD = Infinity;
+/** How far a weigh-in may be from a workout and still say what the body weighed that day. */
+export const WEIGH_DAYS = 21;
+/** Bodyweight on a day, off the smoothed line, or null when no weigh-in is near enough. */
+export function weightOn(day: Day, tr: Point[]): number | null {
   const n = dayNum(day);
-  for (const b of body) {
-    if (b.deleted || !b.kg) continue;
-    const d = Math.abs(dayNum(b.id) - n);
-    if (d < bestD) { bestD = d; best = b.kg; }
-  }
-  return best;
+  let a: Point | null = null, b: Point | null = null;
+  for (const p of tr) { if (p.day <= day) a = p; else { b = p; break; } }
+  const da = a ? n - dayNum(a.day) : Infinity, db = b ? dayNum(b.day) - n : Infinity;
+  if (Math.min(da, db) > WEIGH_DAYS) return null;
+  if (a && b && da + db <= WEIGH_DAYS * 2) return a.kg + ((b.kg - a.kg) * da) / (da + db);
+  return da <= db ? a!.kg : b!.kg;
 }
 /** What was actually moved: added weight plus the share of bodyweight, less any assistance. */
 export function loadOf(set: WorkSet, ex: Exercise, bw: number | null): number | null {
@@ -52,8 +54,8 @@ export interface Session { day: Day; workoutId: string; easy: boolean; best: Bes
 
 export const isWork = (s: WorkSet) => s.done && !s.warm && s.reps > 0;
 
-/** One row per session of a lift, with its best set. Sessions with only long or empty sets are left out. */
-export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[]): Session[] {
+/** One row per session of a lift, with its best set. Empty sets are left out. */
+export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], tr = ex.kind === 'weight' ? [] : trend(weighIns(body))): Session[] {
   const out: Session[] = [];
   for (const w of workouts) {
     if (w.deleted) continue;
@@ -65,7 +67,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[]): 
       if (e.exerciseId !== ex.id) continue;
       for (const s of e.sets) {
         if (!isWork(s)) continue;
-        if (bw === undefined) bw = weightOn(day, body);
+        if (bw === undefined) bw = weightOn(day, tr);
         const load = loadOf(s, ex, bw);
         if (load === null) continue;
         volume += load * s.reps;
@@ -99,19 +101,35 @@ export function against(me: Session, others: Session[], pick: (xs: number[]) => 
 const top = (ss: Session[]): Best | null => ss.reduce<Best | null>((m, s) => (!m || s.best.est > m.est ? s.best : m), null);
 
 /** Sessions that define where a lift started. */
-export function baseline(all: Session[], start: Day): Session[] {
+export function baseline(all: Session[], start: Day): Session[] { return startOf(all, start).sessions; }
+function startOf(all: Session[], start: Day): { sessions: Session[]; late: boolean } {
   const hard = all.filter((s) => !s.easy);
   const near = hard.filter((s) => s.day >= addDays(start, -BASE_BEFORE) && s.day <= addDays(start, BASE_AFTER));
-  if (near.length >= 2) return near;
+  if (near.length >= 2) return { sessions: near, late: false };
   // a lift picked up later starts from its own first two sessions
   const after = hard.filter((s) => s.day >= addDays(start, -BASE_BEFORE));
-  return after.slice(0, 2);
+  return { sessions: after.slice(0, 2), late: true };
 }
+
+/** What the best of k of these would be on average. Using every session makes it steadier than picking k. */
+export function bestOf(xs: number[], k: number): number {
+  const s = [...xs].sort((a, b) => a - b), n = s.length;
+  if (k >= n) return s[n - 1];
+  // chance that the i-th smallest is the best of k drawn at random
+  let sum = 0, p = k / n;
+  for (let i = n - 1; i >= k - 1; i--) { sum += s[i] * p; p *= (i - k + 1) / i || 0; }
+  return sum;
+}
+/** Set schemes this far apart are read by a formula that is only good to about this much between them. */
+export const REP_GAP = 4;
+export const REP_GAP_BAND = 0.1;
 
 export type Verdict = 'up' | 'holding' | 'below' | 'unclear';
 export interface LiftReport {
   exercise: Exercise;
   verdict: Verdict;
+  /** set when this lift was first logged after the start window, so it is measured from here instead */
+  since: Day | null;
   /** now / start, 1 = the same */
   ratio: number | null;
   base: Best | null;
@@ -123,22 +141,27 @@ export interface LiftReport {
   why: string;
 }
 
-export function compare(baseBest: Best, recent: Session[]): { ratio: number; now: Best } | null {
-  const now = top(recent);
-  if (!now) return null;
-  let ratio = now.est / baseBest.est;
+export function compare(base: Session[], recent: Session[]): { ratio: number; base: Best; now: Best; proof: boolean } | null {
+  const now = top(recent), baseBest = top(base);
+  if (!now || !baseBest) return null;
+  const k = Math.min(base.length, recent.length);
+  let ratio = bestOf(recent.map((s) => s.best.est), k) / bestOf(base.map((s) => s.best.est), k);
   // Matching the old best set outright settles it. Compared as lifted, so rir cannot argue with it.
   const proof = recent.some((s) => s.best.load >= baseBest.load * 0.999 && s.best.reps + (s.best.rir ?? 0) >= baseBest.reps + (baseBest.rir ?? 0));
   if (proof) ratio = Math.max(1, ratio);
-  return { ratio, now };
+  return { ratio, base: baseBest, now, proof };
 }
+
+/** A bodyweight lift reads lower only because the body does: at least as many reps, with less of you to lift. */
+export const lighterBody = (l: LiftReport) => l.exercise.kind === 'bodyweight' && l.verdict === 'below' && !!l.base && !!l.now && l.now.reps + (l.now.rir ?? 0) >= l.base.reps + (l.base.rir ?? 0) && l.now.kg >= l.base.kg - 0.01;
 
 export const verdictOf = (ratio: number): Verdict => (ratio > 1 + HOLD ? 'up' : ratio < 1 - HOLD ? 'below' : 'holding');
 
 export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day): LiftReport {
   const seen = all.filter((s) => s.day <= asOf);
-  const r: LiftReport = { exercise: ex, verdict: 'unclear', ratio: null, base: null, now: null, perKg: null, recentSessions: 0, totalSessions: seen.length, why: '' };
-  const base = baseline(seen, start);
+  const r: LiftReport = { exercise: ex, verdict: 'unclear', since: null, ratio: null, base: null, now: null, perKg: null, recentSessions: 0, totalSessions: seen.length, why: '' };
+  const { sessions: base, late } = startOf(seen, start);
+  if (late && base.length) r.since = base[0].day;
   r.base = top(base);
   if (!r.base || base.length < 2) { r.why = 'Needs two sessions to set a starting point.'; return r; }
   const baseIds = new Set(base.map((s) => s.workoutId));
@@ -149,16 +172,22 @@ export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day):
     r.why = recentAll.length ? `Only easy sessions in the last ${RECENT_DAYS} days.` : seen.length > base.length ? `Not trained in the last ${RECENT_DAYS} days.` : 'Nothing to compare with your start yet.';
     return r;
   }
-  let c = compare(r.base, recent)!;
+  let c = compare(base, recent)!;
   if (mixed([...base, ...recent])) {
-    const flat = top(plainly(base))!, p = compare(flat, plainly(recent))!;
-    if (smaller(c.ratio, p.ratio) === p.ratio) { c = p; r.base = flat; }
+    const p = compare(plainly(base), plainly(recent))!;
+    if (smaller(c.ratio, p.ratio) === p.ratio) c = p;
   }
+  r.base = c.base;
   r.ratio = c.ratio;
   r.now = c.now;
   if (r.base.bw && c.now.bw) r.perKg = c.ratio / (c.now.bw / r.base.bw);
   const v = verdictOf(c.ratio);
-  if (v === 'below' && recent.length < 2) { r.verdict = 'unclear'; r.why = 'One recent session, under your start. One session is not enough to call it.'; return r; }
+  if (recent.length < 2) { r.why = `Needs a second session in the last ${RECENT_DAYS} days.`; return r; }
+  const eff = (b: Best) => Math.min(MAX_REPS, b.reps + (b.rir ?? 0));
+  if (Math.abs(eff(c.now) - eff(c.base)) >= REP_GAP && v !== 'holding' && Math.abs(c.ratio - 1) < REP_GAP_BAND && !(v === 'up' && c.proof)) {
+    r.why = `Your sets went from ${c.base.reps} reps to ${c.now.reps}, too far apart to compare this closely.`;
+    return r;
+  }
   r.verdict = v;
   return r;
 }
@@ -184,16 +213,17 @@ export const median = (xs: number[]): number | null => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftReport[]; counted: number }
+export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftReport[]; counted: number; /** set when no lift goes back to the start, so all of it is measured from here */ since: Day | null }
 
 export type SessionMap = Map<string, Session[]>;
 export function sessionMap(exercises: Exercise[], workouts: Workout[], body: BodyDay[]): SessionMap {
   const usedIds = new Set<string>();
   for (const w of workouts) if (!w.deleted) for (const e of w.entries) usedIds.add(e.exerciseId);
   const m: SessionMap = new Map();
+  const tr = trend(weighIns(body));
   for (const ex of exercises) {
     if (!usedIds.has(ex.id)) continue;
-    const s = sessionsOf(ex, workouts, body);
+    const s = sessionsOf(ex, workouts, body, tr);
     if (s.length) m.set(ex.id, s);
   }
   return m;
@@ -205,17 +235,21 @@ export function strengthIndex(exercises: Exercise[], map: SessionMap, start: Day
     const s = map.get(ex.id);
     if (s) lifts.push(reportLift(ex, s, start, asOf));
   }
-  const ratios = lifts.filter((l) => l.ratio !== null && l.verdict !== 'unclear').map((l) => l.ratio!);
+  const known = lifts.filter((l) => l.ratio !== null && l.verdict !== 'unclear');
+  // a lift picked up later has only its own start: it cannot say what happened before it
+  const old = known.filter((l) => !l.since);
+  const use = old.length ? old : known;
+  const ratios = use.map((l) => l.ratio!);
   lifts.sort((a, b) => b.totalSessions - a.totalSessions || a.exercise.name.localeCompare(b.exercise.name));
-  return { asOf, ratio: median(ratios), lifts, counted: ratios.length };
+  return { asOf, ratio: median(ratios), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0] };
 }
 
 /** The index at each of the given days, for a chart. */
-export function indexSeries(exercises: Exercise[], map: SessionMap, start: Day, days: Day[]): { day: Day; ratio: number }[] {
-  const out: { day: Day; ratio: number }[] = [];
+export function indexSeries(exercises: Exercise[], map: SessionMap, start: Day, days: Day[]): { day: Day; ratio: number; since: Day | null }[] {
+  const out: { day: Day; ratio: number; since: Day | null }[] = [];
   for (const day of days) {
-    const r = strengthIndex(exercises, map, start, day).ratio;
-    if (r !== null) out.push({ day, ratio: r });
+    const r = strengthIndex(exercises, map, start, day);
+    if (r.ratio !== null) out.push({ day, ratio: r.ratio, since: r.since });
   }
   return out;
 }

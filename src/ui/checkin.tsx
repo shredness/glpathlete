@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
-import { EFFECTS, LEVELS } from '../core/body';
+import { EFFECTS, LEVELS, weighIns } from '../core/body';
+import { daysBetween, relDay } from '../core/dates';
 import type { BodyDay, Day } from '../core/types';
-import { CM_PER_IN, fromKg, toKg } from '../core/units';
+import { CM_PER_IN, fromKg, toKg, withKg } from '../core/units';
 import { data, day, put, settings } from '../store';
 import { Field, Num, Sheet, toast } from './bits';
 
@@ -12,12 +13,15 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const cur = data.value.body.find((b) => b.id === d && !b.deleted);
   const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? (s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
   const [f, setF] = useState(init(cur));
+  const [sure, setSure] = useState(false);
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const kg = f.kg ? toKg(f.kg, s.weightUnit) : null;
   const odd = kg !== null && (kg < 30 || kg > 350);
+  const near = weighIns(data.value.body).filter((p) => p.day !== d && Math.abs(daysBetween(p.day, d)) <= 90).sort((a, b) => Math.abs(daysBetween(a.day, d)) - Math.abs(daysBetween(b.day, d)))[0];
+  const jump = kg !== null && near && Math.abs(kg / near.kg - 1) > (Math.abs(daysBetween(near.day, d)) <= 21 ? 0.08 : 0.18);
   const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75);
   async function submit() {
-    if (odd || badFat) return;
+    if (odd || badFat || (jump && !sure)) return;
     const eff = Object.fromEntries(Object.entries(f.effects).filter(([, v]) => v > 0));
     const answered = f.energy !== null || Object.keys(eff).length > 0 || cur?.effects;
     const rec: BodyDay = {
@@ -28,12 +32,13 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
     if (await put('body', rec)) { toast('Check-in saved', () => put('body', old ?? { ...rec, deleted: true })); onClose(); }
   }
   return (
-    <Sheet title="Check in" onClose={onClose} foot={<button type="button" class="btn" onClick={submit}>Save check-in</button>}>
+    <Sheet title="Check in" onClose={onClose} foot={<button type="button" class="btn" disabled={!!jump && !sure} onClick={submit}>Save check-in</button>}>
       <p class="hint">Fill in what you have. Nothing here is required.</p>
       <div class="two">
-        <Field label="Weight" error={odd ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.kg} onChange={(v) => set({ kg: v })} unit={s.weightUnit} big />}</Field>
+        <Field label="Weight" error={odd ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.kg} onChange={(v) => { set({ kg: v }); setSure(false); }} unit={s.weightUnit} big />}</Field>
         <Field label="Protein so far">{(id) => <Num id={id} value={f.protein} onChange={(v) => set({ protein: v })} unit="g" big int />}</Field>
       </div>
+      {jump && !odd && <><p class="check care">That is {withKg(Math.abs(kg! - near.kg), s.weightUnit, 0)} {kg! > near.kg ? 'more' : 'less'} than {relDay(near.day, day.value)}. Right unit?</p><label class="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.currentTarget.checked)} /><span>Yes, that is right</span></label></>}
       <fieldset><legend>Energy</legend><div class="feel">{FEEL.map((n, i) => <button type="button" key={n} class={f.energy === i + 1 ? 'on' : ''} aria-pressed={f.energy === i + 1} onClick={() => set({ energy: f.energy === i + 1 ? null : i + 1 })}><i style={{ height: `${8 + i * 6}px` }} />{n}</button>)}</div></fieldset>
       <fieldset><legend>Side effects</legend><p class="hint">Tap to step through mild, moderate and severe.</p>
         <div class="chips">{EFFECTS.map((e) => { const v = f.effects[e.id] ?? 0; return <button type="button" key={e.id} class={`chip lv${v}`} aria-label={`${e.name}: ${LEVELS[v]}`} onClick={() => set({ effects: { ...f.effects, [e.id]: (v + 1) % 4 } })}>{e.name}{v > 0 && <b>{LEVELS[v].toLowerCase()}</b>}</button>; })}</div>
