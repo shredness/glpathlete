@@ -22,7 +22,7 @@ test('a vial that falls short says so instead of giving units', async ({ page })
   await expect(page.locator('.duerow')).toContainText('Only 2 mg left. Mix the next one');
   await page.locator('.duerow').click();
   await expect(page.getByRole('button', { name: 'Log dose' })).toBeDisabled();
-  await page.getByRole('dialog').getByRole('button', { name: 'Mix the next one' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mix the next vial' }).click();
   await page.getByLabel('Water added').fill('1');
   await page.getByRole('button', { name: 'Save mixed vial' }).click();
   await expect(page.locator('.drawn').first()).toHaveText(/^40 units/);

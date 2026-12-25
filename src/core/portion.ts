@@ -34,7 +34,7 @@ function count(n: number, word: string): Portion {
   return { count: whole ? Math.round(n) : n, word: whole && Math.round(n) === 1 ? word : `${word}s`, note: whole ? undefined : `${num(n, 2)} ${word}s is not a whole number. Check the dose, or how much is in each.` };
 }
 
-export interface Plan { pick: Pick; text: string; warn: boolean }
+export interface Plan { pick: Pick; text: string; warn: boolean; /** nothing is open yet, so there is something to do before the dose */ sealed?: boolean }
 /** The line under a planned dose: how much to take and from what, or what is in the way. */
 export function plan(p: Protocol, vials: Vial[], doses: Dose[], amount: number, today: Day, b: Barrel): Plan {
   const pick = pickVial(p, vials, doses, amount, today);
@@ -43,7 +43,7 @@ export function plan(p: Protocol, vials: Vial[], doses: Dose[], amount: number, 
   const mixing = !!sealed && needsMix(p.route, sealed);
   const next = mixing ? 'Mix the next one' : `Open the next ${h}`;
   if (!v) {
-    if (sealed) return { pick, warn: false, text: `${mixing ? 'Mix' : 'Open'} a ${holder(p.route, sealed)} first` };
+    if (sealed) return { pick, warn: false, sealed: true, text: `${mixing ? 'Mix' : 'Open'} a ${holder(p.route, sealed)} first` };
     const pens = mine.some((x) => x.pen === 'single' && vialState(x) === 'open');
     return { pick, warn: pens, text: pens ? `No ${showDose(amount, p.unit)} pens in your stock` : '' };
   }
@@ -54,6 +54,8 @@ export function plan(p: Protocol, vials: Vial[], doses: Dose[], amount: number, 
   if (!one) return { pick, warn: past, text: past ? `The ${h} is past its date` : '' };
   const q1 = portion(v, pick.first, p.unit, p.route, b), bad = q1?.draw && checkDraw(q1.draw, b).find((x) => x.level === 'stop');
   if (bad) return { pick, warn: true, text: q1!.draw!.ml > b.capacityMl ? `${num(q1!.count, 1)} units, more than your syringe holds` : 'Check the dose against the vial' };
+  const q2 = pick.second && portion(pick.second, amount - pick.first, p.unit, p.route, b), bad2 = q2?.draw && checkDraw(q2.draw, b).some((x) => x.level === 'stop');
+  if (bad2) return { pick, warn: true, text: `Too much for your syringe: ${num(q2!.count, 1)} units from the second ${h}` };
   const two = pick.second && say(pick.second, amount - pick.first);
   const text = two ? `${one}, then ${two.replace(/^Draw /, '').replace(/ \(.*/, '')} from the next ${h}` : pick.several ? `${one} from the ${vialName(v, today, p.route, pick.several && vials.filter((x) => x.mixedOn === v.mixedOn && x.amount === v.amount).length > 1)}` : one;
   return { pick, warn: past, text: past ? `${text}. Past its date` : text };

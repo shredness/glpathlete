@@ -1,7 +1,7 @@
 import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
-import { sortedSteps } from './schedule';
+import { gapDays, sortedSteps } from './schedule';
 import { against, BASE_BEFORE, baseline, bestOf, indexSeries, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
 import { convert } from './units';
 import type { Data, Day, Exercise, Protocol, Step } from './types';
@@ -106,7 +106,10 @@ export function stepsTaken(d: Data, p: Protocol, asOf: Day): { step: Step; from:
   if (!mine.length) return steps.map((step) => ({ step, from: step.from }));
   return steps.flatMap((step, i) => {
     const end = steps[i + 1]?.from ?? '9999';
-    const first = mine.find((x) => x.day >= addDays(step.from, -1) && x.day < end && x.amount !== null && Math.abs(x.amount - step.amount) <= step.amount * 0.001);
+    const was = steps[i - 1]?.amount, half = Math.ceil(gapDays(step.schedule) / 2);
+    // nearer the new amount than the old one: 4.8 is the 5 mg step, and so is 2.5 twice within the week
+    const near = (n: number) => (was === undefined || was === step.amount ? Math.abs(n - step.amount) <= step.amount * 0.1 : Math.abs(n - step.amount) < Math.abs(n - was) && n >= step.amount * 0.75 && n <= step.amount * 1.5);
+    const first = mine.find((x, k) => x.day >= addDays(step.from, -1) && x.day < end && x.amount !== null && (near(x.amount) || (half > 1 && near(mine.slice(k).filter((y) => y.day <= addDays(x.day, half)).reduce((s, y) => s + (y.amount ?? 0), 0)))));
     if (first) return [{ step, from: i && first.day > step.from ? first.day : step.from }];
     // nothing at all logged in it says nothing; other amounts, or a dose still to come, say it has not begun
     const some = mine.some((x) => x.day >= step.from && x.day < end);

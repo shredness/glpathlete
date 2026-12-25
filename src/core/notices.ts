@@ -4,8 +4,8 @@ import { compound } from './compounds';
 import { byDose, doseCheck, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
 import { lighterBody, reportLift, slipping, verdictOf, type LiftReport } from './strength';
-import type { Data, Day } from './types';
-import { holder } from './portion';
+import type { Data, Day, Protocol } from './types';
+import { holder, needsMix } from './portion';
 import { convert, num, showDose, withKg } from './units';
 import { currentVial, goodUntil, left, supply, vialsFor, vialState } from './vials';
 
@@ -81,7 +81,10 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     } else if (o.weeks >= 6) {
       const low = o.strength.lifts.filter((l) => l.verdict === 'below' && !lighterBody(l) && l.recentSessions >= 2 && l.ratio! < 0.95).sort((a, b) => a.ratio! - b.ratio!);
       const when = (l: LiftReport) => {
-        const hits = steps.filter((x) => x.lifts.some((y) => y.exercise.id === l.exercise.id && y.ratio <= 0.97)).map((x) => showDose(x.step.amount, main!.unit));
+        const falls = steps.flatMap((x) => { const y = x.lifts.find((z) => z.exercise.id === l.exercise.id); return y && y.ratio <= 0.97 ? [{ at: showDose(x.step.amount, main!.unit), by: 1 - y.ratio }] : []; });
+        // doses with too few sessions are not seen here, so the ones that are have to account for most of it
+        if (falls.reduce((s, x) => s + x.by, 0) < (1 - l.ratio!) * 0.6) return '';
+        const hits = falls.map((x) => x.at);
         return hits.length === 1 ? ` Most of it came while you were on ${hits[0]}.` : hits.length > 1 ? ` It came down on ${hits.slice(0, -1).join(', ')} and again on ${hits.at(-1)}.` : '';
       };
       if (low.length === 1) out.push({
@@ -119,11 +122,14 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   }
 
   // 4. Doses
+  const shut = (p: Protocol) => vialsFor(p, d.vials).find((x) => vialState(x) === 'sealed');
   const runs: Notice[] = [], olds: Notice[] = [];
   for (const x of d.doses) {
     if (x.deleted || x.status !== 'taken' || x.at.slice(0, 10) < addDays(today, -1) || x.at.slice(0, 10) > today) continue;
-    const p = d.protocols.find((y) => y.id === x.protocolId && !y.deleted), step = p && stepOn(p, x.at.slice(0, 10));
-    const took = step && convert(x.amount, x.unit, p.unit);
+    const p = d.protocols.find((y) => y.id === x.protocolId && !y.deleted), at = p && stepOn(p, x.at.slice(0, 10)), meant = p && x.slot ? stepOn(p, x.slot.slice(0, 10)) : null;
+    // a planned rise taken the evening before is the planned dose
+    const step = p && meant && (!at || meant.amount > at.amount) ? meant : at;
+    const took = p && step && convert(x.amount, x.unit, p.unit);
     if (!p || !step || !took || took < step.amount * 1.9) continue;
     const c = compound(p.compoundId);
     out.push({
@@ -170,7 +176,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         because: 'What is left in your vials, against your planned doses.', go: { label: 'Open vials', to: `protocol/${p.id}` },
       });
     } else if (!v && vialsFor(p, d.vials).some((x) => vialState(x) === 'sealed') && vialsFor(p, d.vials).some((x) => vialState(x) === 'open' && left(x, d.doses) <= 1e-9)) {
-      out.push({ id: `mix-${p.id}-${today.slice(0, 7)}`, tone: 'todo', title: `Your open ${p.name} vial is empty`, body: 'You have a sealed one ready to mix.', because: 'Doses logged against the open vial.', go: { label: 'Open vials', to: `protocol/${p.id}` } });
+      out.push({ id: `mix-${p.id}-${today.slice(0, 7)}`, tone: 'todo', title: `Your open ${p.name} ${holder(p.route, shut(p))} is empty`, body: `You have a sealed one ready to ${needsMix(p.route, shut(p)!) ? 'mix' : 'open'}.`, because: 'Doses logged against the open one.', go: { label: 'Open vials', to: `protocol/${p.id}` } });
     }
   }
 
@@ -182,8 +188,8 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   }
 
   const inc = live.filter((p) => compound(p.compoundId)?.incretin);
-  if (new Set(inc.map((p) => p.compoundId)).size > 1) {
-    const names = inc.map((p) => p.name).join(' and ');
+  if (new Set(inc.map((p) => `${p.compoundId} ${p.route}`)).size > 1) {
+    const names = inc.map((p) => (inc.some((x) => x !== p && x.name === p.name) ? `${p.name} (${p.route === 'oral' ? 'by mouth' : p.route})` : p.name)).join(' and ');
     out.push({
       id: `pair-${inc.map((p) => p.id).sort().join('-')}`, tone: 'look', title: `${names} are both in your plan`,
       body: 'The labels for these medicines say not to use two of them together. If you switched, stop the old one here. If you did not know, ask your prescriber before the next dose.',

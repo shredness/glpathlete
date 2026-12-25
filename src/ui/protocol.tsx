@@ -276,14 +276,18 @@ const formOf = (v?: Vial): Form => (v?.pen ? 'pen' : v?.ready ? 'ready' : 'powde
 function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Vial; onClose: () => void; onMix: (v: Vial) => void }) {
   const last = vialsFor(p, data.value.vials)[0], f0 = vial ?? last, t = day.value;
   const oral = p.route === 'oral', wet = p.route === 'injection' || p.route === 'nasal';
-  const st = stepNear(p, t);
+  // pens bought just before a planned change are usually for the new dose
+  const st = stepNear(p, t), coming = sortedSteps(p).find((s) => s.from > t && s.from <= addDays(t, 14) && s.amount !== st.amount);
+  const answeredNow = coming ? answered(p, data.value.doses, t, coming.from) : null;
+  const moreFirst = !!coming && slots(p, t, addDays(coming.from, -1)).some((s) => !answeredNow!.has(s.key));
   const [form, setForm] = useState<Form | null>(!wet ? 'powder' : f0 ? formOf(f0) : null);
   const [pen, setPen] = useState<'single' | 'dial'>(f0?.pen ?? 'single');
-  const [f, setF] = useState<Vial>(vial ?? { id: uid(), updatedAt: 0, protocolId: p.id, amount: last?.pen === 'single' ? 0 : last?.amount ?? 0, unit: last?.unit ?? (p.unit === 'IU' ? 'IU' : p.unit === 'mcg' && !wet ? 'mcg' : 'mg'), waterMl: null, mixedOn: null, useWithinDays: wet && !last?.pen ? last?.useWithinDays ?? 28 : last?.useWithinDays ?? null, each: last?.each, sprayMl: last?.sprayMl, lost: 0, addedOn: t, blend: last?.blend });
+  const [f, setF] = useState<Vial>(vial ?? { id: uid(), updatedAt: 0, protocolId: p.id, amount: last?.pen === 'single' ? 0 : last?.amount ?? 0, unit: last?.unit ?? (p.unit === 'IU' ? 'IU' : p.unit === 'mcg' && !wet ? 'mcg' : 'mg'), waterMl: null, mixedOn: null, useWithinDays: wet && !last?.pen ? last?.useWithinDays ?? 28 : last?.useWithinDays ?? null, each: last?.pen === 'single' ? convert((coming && !moreFirst ? coming : st).amount, p.unit, last.unit) ?? undefined : last?.each, sprayMl: last?.sprayMl, lost: 0, addedOn: t, blend: last?.blend });
   const [count, setCount] = useState<number | null>(1);
   /** capsules in a bottle, or pens in a box */
   const [inside, setInside] = useState<number | null>(f0?.each ? Math.round((f0.amount / f0.each) * 100) / 100 : null);
   const [gone, setGone] = useState(false);
+  const [keepSet, setKeepSet] = useState(false);
   const [per, setPer] = useState<'ml' | 'all'>('ml');
   const [ml, setMl] = useState<number | null>(f0?.ready ? f0.waterMl : null);
   const [strength, setStrength] = useState<number | null>(f0?.ready && f0.waterMl ? f0.amount / f0.waterMl : null);
@@ -291,14 +295,16 @@ function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Vial; onCl
   const [tried, setTried] = useState(false);
   const set = (x: Partial<Vial>) => setF({ ...f, ...x });
   const single = form === 'pen' && pen === 'single', dial = form === 'pen' && pen === 'dial', ready = form === 'ready', counted = oral || single;
-  const each = single && !vial && f.each === undefined ? convert(st.amount, p.unit, f.unit) ?? undefined : f.each;
+  const each = single && !vial && f.each === undefined ? convert((coming && !moreFirst ? coming : st).amount, p.unit, f.unit) ?? undefined : f.each;
   const amount = counted ? (inside ?? 0) * (each ?? 0) : ready ? (per === 'ml' ? (strength ?? 0) * (ml ?? 0) : strength ?? 0) : f.amount;
-  const made: Vial = { ...f, amount, each: counted ? each : undefined, waterMl: ready ? ml : form === 'pen' ? null : f.waterMl, pen: form === 'pen' ? pen : undefined, ready: ready || undefined };
+  const made: Vial = { ...f, amount, each: counted ? each : undefined, waterMl: ready ? ml : form === 'pen' ? null : f.waterMl, pen: form === 'pen' ? pen : undefined, ready: ready || undefined, blend: form === 'pen' ? undefined : f.blend, useWithinDays: dial && !vial && !last?.pen && !keepSet ? null : f.useWithinDays };
   const word = holder(p.route, form ? made : null);
   // can be under zero when more was logged out of it than it held, and the correction has to start from there
-  const raw = vial ? vial.amount - used(vial, data.value.doses) : null;
-  const now = vial ? left(vial, data.value.doses) : null;
-  const [real, setReal] = useState<number | null>(now);
+  // counted from the amount and unit as they stand in the form, so correcting both at once is not counted twice
+  const lost = vial ? convert(f.lost, vial.unit, f.unit) ?? f.lost : 0;
+  const raw = vial ? amount - used({ ...vial, unit: f.unit, lost }, data.value.doses) : null;
+  const [typed, setReal] = useState<{ v: number | null } | null>(null);
+  const real = typed ? typed.v : raw === null ? null : Math.max(0, raw);
   const need = convert(st.amount, p.unit, f.unit);
   const tiny = need !== null && amount > 0 && need > amount * 1.0001 && !single;
   const other = single && need !== null && !!each && Math.abs(need - each) > each * 0.001;
@@ -310,8 +316,7 @@ function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Vial; onCl
     if (!full || busy) return;
     setBusy(true);
     if (vial) {
-      const lost = real !== null && now !== null && Math.abs(real - now) > 1e-6 ? f.lost + (raw! - real) : f.lost;
-      if (await put('vials', { ...made, lost })) { onClose(); toast('Saved', () => put('vials', vial)); } else setBusy(false);
+      if (await put('vials', { ...made, lost: typed && real !== null && Math.abs(real - Math.max(0, raw!)) > 1e-6 ? lost + raw! - real : lost })) { onClose(); toast('Saved', () => put('vials', vial)); } else setBusy(false);
       return;
     }
     const n = single ? 1 : Math.min(50, Math.max(1, count ?? 1));
@@ -344,10 +349,10 @@ function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Vial; onCl
         {need === null && <p class="check stop" role="alert">Your doses are in {p.unit}, and this {word} is in {f.unit}. They cannot be compared, so it would not count down.</p>}
         {!vial && !single && <Field label={`How many ${word}s`}>{(id) => <Num id={id} int value={count} onChange={setCount} />}</Field>}
         {p.route === 'nasal' && (vial || ready) && <Field label="One spray gives" hint="Printed on the pump or its box, often 0.1 mL.">{(id, h) => <Num id={id} describedBy={h} value={f.sprayMl} onChange={(v) => set({ sprayMl: v ?? undefined })} unit="mL" />}</Field>}
-        {(dial || ready) && <Field label="Once opened, use within" hint={dial ? 'On the leaflet that came with it. It differs from pen to pen.' : 'Go by the label. 28 days is the usual rule for opened multi-dose vials.'}>{(id, h) => <Num id={id} describedBy={h} int value={f.useWithinDays} onChange={(v) => set({ useWithinDays: v })} unit="days" />}</Field>}
+        {(dial || ready) && <Field label="Once opened, use within" hint={dial ? 'On the leaflet that came with it. It differs from pen to pen.' : 'Go by the label. 28 days is the usual rule for opened multi-dose vials.'}>{(id, h) => <Num id={id} describedBy={h} int value={made.useWithinDays} onChange={(v) => { setKeepSet(true); set({ useWithinDays: v }); }} unit="days" />}</Field>}
         {vial && (dial || ready || oral) && vial.mixedOn && <Field label="Opened on">{(id) => <input id={id} type="date" max={t} value={f.mixedOn ?? ''} onChange={(e) => e.currentTarget.value && set({ mixedOn: e.currentTarget.value })} />}</Field>}
-        {vial && vialState(vial) === 'open' && (counted && vial.each ? <Field label={single ? 'Pens left' : 'Left in the bottle'} hint="Correct this if some were lost or wasted.">{(id, h) => <Num id={id} describedBy={h} value={real === null ? null : real / vial.each!} onChange={(v) => setReal(v === null ? null : v * vial.each!)} />}</Field>
-          : <Field label={`Left in the ${word}`} hint="Correct this if some was spilled or wasted.">{(id, h) => <Num id={id} describedBy={h} value={real} onChange={setReal} unit={f.unit} />}</Field>)}
+        {vial && vialState(vial) === 'open' && (counted && each ? <Field label={single ? 'Pens left' : 'Left in the bottle'} hint="Correct this if some were lost or wasted.">{(id, h) => <Num id={id} describedBy={h} value={real === null ? null : Number((real / each!).toFixed(4))} onChange={(v) => setReal({ v: v === null ? null : v * each! })} />}</Field>
+          : <Field label={`Left in the ${word}`} hint="Correct this if some was spilled or wasted.">{(id, h) => <Num id={id} describedBy={h} value={real} onChange={(v) => setReal({ v })} unit={f.unit} />}</Field>)}
         {vial && wet && needsMix(p.route, vial) && vialState(vial) === 'open' && <button type="button" class="btn ghost wide" onClick={() => { onClose(); onMix(vial); }}>Correct the water or the date</button>}
         {vial && vialState(vial) === 'open' && <button type="button" class="btn ghost wide" onClick={() => setGone(true)}>{single ? 'All used or thrown away' : 'Empty or thrown away'}</button>}
         {vial?.finishedOn && <button type="button" class="btn ghost wide" onClick={async () => { await put('vials', { ...vial, finishedOn: null, thrownAway: undefined } as Vial); onClose(); toast('Back in use', () => put('vials', vial)); }}>Put it back in use</button>}

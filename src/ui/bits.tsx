@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { storage } from '../store';
 import { openSheet } from './route';
@@ -83,7 +83,7 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   const [text, setText] = useState(show(value));
   const own = useRef<number | null | undefined>(value);
   // a parent that keeps 0 for "nothing yet" must not wipe what is half typed
-  useEffect(() => { if (own.current === null && value === 0) return; if (value !== own.current) { own.current = value; setText(show(value)); } }, [value]);
+  useLayoutEffect(() => { if (own.current === null && value === 0) return; if (value !== own.current) { own.current = value; setText(show(value)); } }, [value]);
   const either = !int && ambiguous(text);
   /** three and a half days is not four: a field that wants a whole number says so and waits */
   const read = (t: string) => { const n = !int && ambiguous(t) ? null : parseNum(t); return int && n !== null && !Number.isInteger(n) ? null : n; };

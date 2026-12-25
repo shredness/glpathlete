@@ -80,7 +80,8 @@ export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c:
   const said = before ? `Your last dose was ${sayHours(h)} before this one.` : `You have a dose logged ${sayHours(h)} after this one.`;
   if (c?.minGapH && p.route === 'injection' && h < c.minGapH) {
     const clear = before ? addHours(near.at, c.minGapH - moved) : undefined;
-    return { level: 'stop', about: 'time', clear, text: `${said} The label says to leave at least ${c.minGapH} hours.${clear ? ` That is ${fmtWeekday(clear.slice(0, 10))} ${fmtDay(clear)}, ${fmtTime(clear)}.` : ''}` };
+    // Monday and Thursday at eight sits exactly on 72 hours: twenty minutes early is worth saying, not worth stopping
+    return { level: h >= c.minGapH - 2 ? 'care' : 'stop', about: 'time', clear, text: `${said} The label says to leave at least ${c.minGapH} hours.${clear ? ` That is ${fmtWeekday(clear.slice(0, 10))} ${fmtDay(clear)}, ${fmtTime(clear)}.` : ''}` };
   }
   if (s.every === 'asNeeded') return null;
   const plan = minGapHours(s);
