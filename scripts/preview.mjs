@@ -19,6 +19,6 @@ HTMLAnchorElement.prototype.click = function () {
 const html = readFileSync(`${out}/index.html`, 'utf8')
   .replace(/\s*<meta http-equiv="Content-Security-Policy"[^>]*>/, '')
   .replace(/\s*<link rel="manifest"[^>]*>/, '')
-  .replace('<title>glpathlete</title>', '<title>glpathlete</title>\n<meta name="claude:search" content="glpathlete strength peptide tracker preview, sample data">')
+  .replace('<title>glpathlete</title>', '<title>glpathlete</title>\n<meta name="claude:search" content="A tracker for people who lift and use peptides. Log doses, vials and sets, and see strength drawn against bodyweight. Opens on a welcome screen with sample data of an invented lifter. Phone first, petrol and yellow.">')
   .replace(/(\s*)(<script type="module")/, '$1<script src="./frame.js"></script>$1$2');
 writeFileSync(`${out}/index.html`, html);
