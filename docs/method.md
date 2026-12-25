@@ -13,7 +13,9 @@ The app shows the same rules under You, How it works things out. The code is the
 | A lift trained seldom | With fewer than two sessions in that window, its last three from 60 days before to 7 after | Otherwise its loss at the start would go unseen |
 | A split begun with the first dose | A lift whose first two sessions fall within 14 and 28 days of the start day counts as one you started with | With two or three workouts in rotation, the second half first comes round a week in |
 | A lift added later | Starts from its own first two sessions | |
-| Now | Best of the last 28 days | One bad day is not a trend |
+| Now | Best of the four weeks up to the last hard session of that lift | One bad day is not a trend, and a week without training must not lift the average |
+| Same weight | Between two sets at the same weight, with reps left counted, the reps decide, past 15 too | 24 reps at a weight you did 20 with is better, whatever a formula stops counting |
+| Coming back | After weeks off, no headline until half of the lifts trained in the last 91 days have been done twice again. Today says how many are ready | Two lifts out of six are not a headline |
 | Equal counts | Both sides are read as the expected best of the same number of sessions | The best of ten beats the best of three by luck |
 | Rep scheme changed | A move of four reps or more needs a change of 10% before it counts, in every comparison here | The formula drifts across rep ranges |
 | Same reps at a lower bodyweight | Shown as strength for your size, not as new strength | Pull-ups get easier as you get lighter |
@@ -33,6 +35,8 @@ The app shows the same rules under You, How it works things out. The code is the
 | No weight typed | A set of a weighted lift with no weight is kept and not counted | It is a gap in the log, not a lift of nothing |
 | When it changed | For a lift under its start: the last hard session in its holding range, the first of the unbroken run under it (two or more), and the four weeks either side: weight, protein, sessions of that lift, days with stronger side effects. In range is judged against the middle of the start sessions, not the best of them, so an ordinary day is not dated as the turn. A dose step in the two weeks before is named. Timing, not proof | People ask what was going on |
 | Weeks off | With no session in 28 days, Progress shows the results as they stood on the last day trained, with that date | A break does not erase what was true before it |
+| Same help, lighter body | On an assisted or bodyweight lift, sets are weighed as if done at the heavier of the two bodyweights before a fall is called. The same weight and reps is held | Losing weight changes the arithmetic, not the lift |
+| Two workouts in a day | Kept in the order they were started | The evening one is set against the morning one |
 | Bodyweight lifts | Load is bodyweight × a share + what was added, less any help | Otherwise losing weight looks like getting stronger at pull-ups |
 
 It measures strength in logged lifts. It does not measure muscle, and never says it does.
@@ -48,8 +52,9 @@ The last two weeks on a step against the two weeks before it, for lifts done at 
 the middle of at least two lifts. A single lift is named when it fell 8% or more, with a note if it was already
 falling in the two weeks before that. In simulation, with sets that vary by 2.5% from
 day to day, a steady lifter had some lift named on at least one row one time in three at 5%, and in about 2 of 100 at 8%.
-A bodyweight lift is not named when the reps stayed and only the body got lighter. While a dose is under four weeks old the same comparison shows on Today. It is settled
-after two weeks and not read again, since looking every day finds something sooner or later. A planned dose begins on
+A bodyweight lift is not named when the reps stayed and only the body got lighter. While a dose is under four weeks old its row reads "first two weeks", and the
+same comparison shows on Today with a line on the lifts it could not check. It is settled after two weeks and not read again until
+four, since looking every day finds something sooner or later. A planned dose begins on
 the day it was first taken: a rise that was skipped has not happened. If lifting began with the first dose, that dose is
 compared with its own first two weeks. After stopping there is one more row, held against the last two weeks on it.
 That row ends when another incretin drug begins. A pause of two weeks or more is a row of its own, and the dose after it starts afresh.
@@ -63,7 +68,7 @@ Resting pulse is the plain average of five or more readings on that dose. It say
 - It stops and asks when a dose is five times the last one or the planned one, more than the vial holds, or more than the syringe holds.
 - It draws from the vial that covers the whole dose, or splits a dose over two and says how much from each.
 - Late and early are counted in hours, from the label's own limits where it has them. Late limits are for weekly shots
-  only, because that is what the labels cover. Each dose keeps its time zone, so a flight does not shorten the gap.
+  only, because that is what the labels cover. Each dose keeps its time zone, so a flight does not shorten the gap, and "last taken" is shown by the clock where you are.
 - Two entries for the same compound, taken the same way, are one drug: a dose of either counts for both.
 - A pen that holds one dose serves only that dose. Two 2.5 mg pens are never offered as 5 mg.
 - For a ready-made liquid it asks whether the label gives mg in each mL or in the whole vial, and says both back.
@@ -71,7 +76,7 @@ Resting pulse is the plain average of five or more readings on that dose. It say
 - It warns when two doses are closer than the drug's label allows, when a jump is far larger than your last step, and
   when two incretin drugs run at once. It names the reason, never a number to take instead.
 - Above the largest dose given in trials or on a label, with some room (semaglutide 7.5 mg and tirzepatide 15.5 mg by injection, retatrutide 15 mg), it
-  stops and asks whether the number was units. Tablets run far higher, so the limit goes by how it is taken.
+  stops and asks whether the number was units. Tablets run far higher, so the limit goes by how it is taken. A drug sold as both asks which one it is, and quotes that one's label.
 - "2,500" is refused, because it is 2.5 in one country and 2500 in another.
 - A dose can finish one vial and start the next, and comes off both. A pause leaves the plan as it was.
 - Supply counts a mixed vial only up to its discard date, 28 days unless you set another.
@@ -100,6 +105,16 @@ concentration.
 Smoothed over about a week. The weekly rate is a straight line through five weeks, from four weigh-ins or more. Where the
 first weigh-in came after the start day, weight is measured from it and the screen says so.
 
+## Body measurements
+First and latest waist, body fat and lean mass, exactly as entered. A scan or scale is only set against an earlier one made the
+same way, because two machines can differ by more than a body has changed. Lean mass holds water and organs too, so it is never called muscle, and none of
+these touch the strength line. A reading over 150 kg, or over your bodyweight, is refused. From a CSV a value outside a human
+range is left out and the weight is kept.
+
+## Rest timer
+The screen stays on while a rest counts down, where the browser allows it, and is let go when it ends. A web app cannot ring on a locked phone,
+and the setting says so. If a rest ran out while you were away, the bar says how long ago.
+
 ## Notices
 Each one says what it looked at. "Urgent" is only for symptoms a drug label says to call about, and cannot be
 dismissed. At most three others show at once.
@@ -109,7 +124,7 @@ dismissed. At most three others show at once.
 - When two copies meet, the later edit of each record wins. Two halves of one day's check-in are joined, side effect by side effect, and what one
   copy cleared stays cleared.
 - With the app open twice, each window reads what the other saved before it writes.
-- What you delete can be brought back for 30 days, on the device it was deleted on, from You, Recently deleted.
+- What you delete can be brought back for 30 days, on the device it was deleted on, from You, Recently deleted. A peptide comes back with the doses and vials that went with it, and not the ones deleted before.
 - A file is checked all the way down before anything is written. One bad record refuses the file, and nothing changes.
 - An import lists each row it could not use, asks when the unit is missing, and will not guess at 3/4/2026.
 - The built page carries a rule that makes the browser itself block requests to anywhere else.
