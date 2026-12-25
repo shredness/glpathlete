@@ -143,7 +143,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       out.push({
         id: `protein-${addDays(today, -(daysBetween('2020-01-06', today) % 7))}`, tone: 'look', title: `Protein was well short on ${short.length} of the last ${week.length} days`,
         body: `Your target is ${d.settings.proteinGoal} g. A small appetite usually shows here first.`,
-        because: 'Days under 80% of the target you set.', source: PROTEIN, go: { label: 'Log protein', to: 'today' },
+        because: 'Days under 80% of the target you set.', source: PROTEIN, go: { label: 'Log protein', to: 'checkin' },
       });
     }
   }
@@ -262,12 +262,12 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   }
   if (chk && p0 && !(shut2 && !chk.full)) {
     const amt = showDose(chk.amount, p0.unit), held = chk.lifts.filter((x) => verdictOf(x.ratio) !== 'below').length;
-    const names = chk.down.map((x) => `${x.exercise.name.toLowerCase()} −${num((1 - x.ratio) * 100, 0)}%${x.before !== null && x.before <= 0.97 ? ', and it was already falling before' : ''}`).join('. ');
+    const names = chk.down.map((x) => `${x.exercise.name.toLowerCase()} −${num((1 - x.ratio) * 100, 0)}%${doses.slice(0, -1).some((r) => r.left.some((l) => l.exercise.id === x.exercise.id)) ? `, and it was under its range before ${amt}` : x.before !== null && x.before <= 0.97 ? ', and it was already falling before' : ''}`).join('. ');
     const apart = chk.trained - chk.lifts.length - chk.once;
     const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase());
     if (chk.full && chk.lifts.length) out.push({
       id: `dose-${p0.id}-${chk.amount}-full`, tone: chk.down.length ? 'look' : held < chk.lifts.length ? 'todo' : 'good', title: `First two weeks on ${amt}: ${chk.lifts.length === 1 ? (held ? 'the lift you repeated held' : 'the lift you repeated is lower') : held < chk.lifts.length ? `${held} of ${chk.lifts.length} lifts held` : chk.lifts.length < chk.trained ? `${held} lifts held` : `all ${held} lifts held`}`,
-      body: `${names ? `${cap(names)}. ` : held < chk.lifts.length ? 'None fell far enough to call it more than an off week. ' : ''}${chk.once ? `${num(chk.once, 0)} ${chk.once === 1 ? 'lift was' : 'lifts were'} not done twice by ${fmtDay(chk.ends)}, so ${chk.once === 1 ? 'it is' : 'they are'} not in this. ` : ''}${apart > 0 ? `${apart} moved to sets of quite different reps, too far apart to compare. ` : ''}This is what happened, not proof of why.`,
+      body: `${names ? `${cap(names)}. ` : held < chk.lifts.length ? `${cap(chk.lifts.filter((x) => verdictOf(x.ratio) === 'below').map((x) => `${x.exercise.name.toLowerCase()} −${num((1 - x.ratio) * 100, 0)}%`).join(', '))}. Not far enough to call it more than an off week. ` : ''}${chk.lifts.some((x) => verdictOf(x.ratio) === 'below') && now?.effects[0]?.days! >= 3 ? `You logged ${effectName(now!.effects[0].id).toLowerCase()} on ${now!.effects[0].days} of those days. ` : ''}${chk.once ? `${num(chk.once, 0)} ${chk.once === 1 ? 'lift was' : 'lifts were'} not done twice by ${fmtDay(chk.ends)}, so ${chk.once === 1 ? 'it is' : 'they are'} not in this. ` : ''}${apart > 0 ? `${apart} moved to sets of quite different reps, too far apart to compare. ` : ''}This is what happened, not proof of why.`,
       because: 'Each lift done at least twice in the two weeks before the change and twice in the two weeks after it. A lift has to be 8% down to be named, because two sessions against two can differ by several percent on their own.', go: { label: 'See each dose', to: 'progress' },
     }); else if (!chk.full) out.push({
       id: `dose-${p0.id}-${chk.amount}-early`, tone: 'todo', title: `Day ${chk.day} on ${amt}`,

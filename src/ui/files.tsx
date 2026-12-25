@@ -163,7 +163,7 @@ export function CalendarSheet({ onClose }: { onClose: () => void }) {
   const make = async () => {
     const c = calendar(live, data.value.doses, { from: day.value, days: Number(days), names, alarmMinutes: win === '0' ? [0] : [Number(win), 0], stamp: new Date().toISOString() });
     if (!c.events) { toast('Nothing is planned in that time.'); return; }
-    if (await share('glpathlete-reminders.ics', c.text, 'text/calendar')) { await setSettings({ calendarNames: names, calendarMade: Date.now() }); toast(`${c.events} reminders in the file`); onClose(); }
+    if (await share('glpathlete-reminders.ics', c.text, 'text/calendar')) { await setSettings({ calendarNames: names, calendarMade: Date.now() }); toast(`${c.events} reminders in the file. Open it with your calendar app to add them`); onClose(); }
   };
   return (
     <Sheet title="Reminders in your calendar" onClose={onClose} foot={<button type="button" class="btn" onClick={make}>Make calendar file</button>}>

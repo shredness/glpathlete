@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { effectName, EFFECTS, LEVELS, ownEffect, ownEffects, SCANS, weighIns } from '../core/body';
 import { daysBetween, relDay } from '../core/dates';
 import type { BodyDay, Day, ScanBy } from '../core/types';
@@ -7,6 +8,8 @@ import { data, day, put, setSettings, settings, view } from '../store';
 import { Allergy } from './dose';
 import { Field, Icon, Link, Num, Sheet, toast } from './bits';
 
+/** Asked for from a card, wherever it was shown. */
+export const wantCheck = signal(false);
 const FEEL = ['Drained', 'Low', 'Okay', 'Good', 'Strong'];
 export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const s = settings.value;
@@ -20,6 +23,8 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const [sure, setSure] = useState(false);
   const [pickDay, setPickDay] = useState(!!on && on !== day.value);
   const [own, setOwn] = useState<string | null>(null);
+  const ownBox = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (own !== null) ownBox.current?.focus(); }, [own !== null]);
   const mine = [...new Set([...ownEffects(data.value.body), ...Object.keys(f.effects).filter((k) => k.startsWith('own:'))])];
   const withOwn = () => { const n = own?.trim(); if (!n) return f.effects; const known = [...EFFECTS.map((e) => e.id), ...mine].find((k) => effectName(k).toLowerCase() === n.toLowerCase()) ?? ownEffect(n); return { ...f.effects, [known]: f.effects[known] || 1 }; };
   const addOwn = () => { set({ effects: withOwn() }); setOwn(null); };
@@ -78,7 +83,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
       <fieldset><legend>Energy</legend><div class="feel">{FEEL.map((n, i) => <button type="button" key={n} class={f.energy === i + 1 ? 'on' : ''} aria-pressed={f.energy === i + 1} onClick={() => set({ energy: f.energy === i + 1 ? null : i + 1 })}><i style={{ height: `${8 + i * 6}px` }} />{n}</button>)}</div></fieldset>
       <fieldset><legend>Side effects</legend><p class="hint">Tap to step through mild, moderate and severe.</p>
         <div class="chips">{[...EFFECTS, ...mine.map((id) => ({ id, name: effectName(id) }))].map((e) => { const v = f.effects[e.id] ?? 0; return <button type="button" key={e.id} class={`chip lv${v}`} aria-label={`${e.name}: ${LEVELS[v]}`} onClick={() => set({ effects: { ...f.effects, [e.id]: (v + 1) % 4 } })}>{e.name}{v > 0 && <b>{LEVELS[v].toLowerCase()}</b>}</button>; })}{own === null && <button type="button" class="chip add" onClick={() => setOwn('')}><Icon n="plus" size={16} />Something else</button>}</div>
-        {own !== null && <div class="two end"><Field label="What was it?">{(id) => <input id={id} maxLength={40} value={own} autoFocus onInput={(e) => setOwn(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } }} />}</Field><button type="button" class="btn ghost" onClick={addOwn}>Add it</button></div>}
+        {own !== null && <div class="two end"><Field label="What was it?">{(id) => <input id={id} maxLength={40} ref={ownBox} value={own} onInput={(e) => setOwn(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } }} />}</Field><button type="button" class="btn ghost" onClick={addOwn}>Add it</button></div>}
         {(f.effects.belly ?? 0) >= 3 && <p class="check stop" role="alert">Severe stomach pain that does not go away can be pancreatitis. Call your provider now, or get emergency care if you cannot reach them.</p>}
         {((f.effects.site ?? 0) >= 3 || (f.effects.skin ?? 0) >= 3) && <Allergy />}
       </fieldset>

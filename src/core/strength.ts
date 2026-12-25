@@ -16,6 +16,8 @@ import type { BodyDay, Day, Exercise, Workout, WorkSet } from './types';
  * 5. The headline is the median across your lifts, so one bad lift or one great one cannot carry it.
  */
 export const RECENT_DAYS = 28;
+/** The same workout further back than this is not last time any more. */
+const SAME_DAYS = 21;
 /** The baseline window is as long as the recent one: the best of a longer window is higher by luck alone. */
 export const BASE_BEFORE = 20;
 export const BASE_AFTER = 7;
@@ -54,7 +56,7 @@ export function loadOf(set: WorkSet, ex: Exercise, bw: number | null): number | 
 }
 
 export interface Best { day: Day; kind: Exercise['kind']; kg: number; reps: number; rir?: number; load: number; est: number; bw: number | null }
-export interface Session { day: Day; /** when it began, so two on one day keep their order */ at: string; workoutId: string; easy: boolean; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number; /** the most weight in any working set, whatever its reps */ heavy: number }
+export interface Session { day: Day; /** when it began, so two on one day keep their order */ at: string; workoutId: string; easy: boolean; plan?: string; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number; /** the most weight in any working set, whatever its reps */ heavy: number }
 
 const eff = (b: Best) => b.reps + (b.rir ?? 0);
 const sameKg = (a: Best, b: Best) => Math.abs(a.kg - b.kg) < 0.01;
@@ -93,7 +95,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
         if (b && (!plain || beats(b, plain))) plain = b;
       }
     }
-    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy, best, plain: plain!, volume, heavy });
+    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy, best, plain: plain!, volume, heavy, plan: w.name });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -114,7 +116,8 @@ export const heaviestBody = (ss: Session[]) => Math.max(0, ...ss.map((s) => s.be
 /** Past the reps the estimate counts, on the same weight, the reps themselves are the measure. Long sets wobble more, so under a tenth it says nothing. */
 function longSets(was: Best, now: Best): number | null {
   if (!sameKg(was, now) || Math.max(eff(was), eff(now)) <= MAX_REPS) return null;
-  const r = (1 + eff(now) / 30) / (1 + eff(was) / 30);
+  // the body is part of the load on some lifts, and it may have changed under the same added weight
+  const r = ((1 + eff(now) / 30) * now.load) / ((1 + eff(was) / 30) * was.load);
   return Math.abs(r - 1) >= REP_GAP_BAND ? r : null;
 }
 export function against(me: Session, others: Session[], pick: (xs: number[]) => number): number {
@@ -144,9 +147,13 @@ function beside(prev: Session, me: Session, ratio: number): NonNullable<Reading[
   const steady = Math.max(ratio, a.bw && b.bw && b.bw < a.bw ? atBody(b, a.bw).est / a.est : 0);
   return ratio > 1.01 ? 'up' : steady >= 0.97 || matched(a, b) ? 'held' : 'under';
 }
+/** The one to set a session beside: the same workout last time, since a light Friday is not a fall from a heavy Monday. */
+export function lastLike<T extends { day: Day; plan?: string }>(before: T[], plan: string | undefined, on: Day): T | null {
+  return (plan ? before.findLast((s) => s.plan === plan && s.day >= addDays(on, -SAME_DAYS)) : undefined) ?? before.at(-1) ?? null;
+}
 /** A last session can hold week after week while the lift slides, so each one is read against last time and against the start. */
 export function reading(me: Session, all: Session[], start: Day | null): Reading {
-  const before = all.filter((s) => s.workoutId !== me.workoutId && s.at <= me.at), prev = before.filter((s) => !s.easy && s.day >= addDays(me.day, -60)).at(-1) ?? null;
+  const before = all.filter((s) => s.workoutId !== me.workoutId && s.at <= me.at), prev = lastLike(before.filter((s) => !s.easy && s.day >= addDays(me.day, -60)), me.plan, me.day);
   const ratio = prev && against(me, [prev], (xs) => xs[0]);
   const heaviest = before.length >= 3 && me.heavy > Math.max(...before.map((s) => s.heavy)) + 0.01 && me.best.kind === 'weight';
   const word = !prev || ratio === null ? null : beside(prev, me, ratio);
@@ -302,7 +309,12 @@ export function slipping(all: Session[], asOf: Day): { sessions: number; drop: n
 
 /** Three hard sessions running, each under the one before, and the last well under the first: too steady to be wobble. */
 export function sliding(all: Session[], asOf: Day): { sessions: Session[]; drop: number } | null {
-  const hard = evenly(all.filter((s) => !s.easy && s.day <= asOf)), last = hard.slice(-4);
+  const hard = evenly(all.filter((s) => !s.easy && s.day <= asOf)), plan = hard.at(-1)?.plan;
+  // a heavy day and a light day in one week hide it from each other
+  return slide(hard, asOf) ?? (hard.some((s) => s.plan !== plan) ? slide(hard.filter((s) => s.plan === plan), asOf) : null);
+}
+function slide(hard: Session[], asOf: Day): { sessions: Session[]; drop: number } | null {
+  const last = hard.slice(-4);
   if (last.length < 4 || last.at(-1)!.day < addDays(asOf, -10) || last[0].day < addDays(asOf, -42)) return null;
   const e = atBodies(last, heaviestBody(last)).map((s) => s.best), drop = 1 - e[3].est / e[0].est;
   if (e.some((b, i) => i > 0 && (b.est >= e[i - 1].est * 0.995 || b.load > e[i - 1].load + 0.01)) || drop < 0.05 || tooFar(e[0], e[3], 1 - drop)) return null;

@@ -2,24 +2,38 @@ import { addDays, dayNum, daysBetween } from './dates';
 import type { BodyDay, Day, ScanBy } from './types';
 
 export interface Point { day: Day; kg: number }
-export const weighIns = (body: BodyDay[]): Point[] =>
-  body.filter((b) => !b.deleted && b.kg).map((b) => ({ day: b.id, kg: b.kg! })).sort((a, b) => a.day.localeCompare(b.day));
+const read = new WeakMap<BodyDay[], Point[]>(), drawn = new WeakMap<Point[], Point[]>();
+/** Every weigh-in, oldest first. Kept for as long as the log is unchanged, since every screen asks. */
+export function weighIns(body: BodyDay[]): Point[] {
+  let p = read.get(body);
+  if (!p) read.set(body, p = body.filter((b) => !b.deleted && b.kg).map((b) => ({ day: b.id, kg: b.kg! })).sort((a, b) => a.day.localeCompare(b.day)));
+  return p;
+}
 
-/** Smoothed weight. Each weigh-in moves the line more the longer it has been since the last one. */
-export function trend(pts: Point[], days = 7): Point[] {
-  const out: Point[] = [];
-  let v = 0;
-  pts.forEach((p, i) => {
-    if (i === 0) {
-      // start from the average of the first week, not one reading
-      const first = pts.filter((q) => daysBetween(p.day, q.day) < 7);
-      v = first.reduce((s, q) => s + q.kg, 0) / first.length;
-    } else {
-      const a = 1 - Math.exp(-daysBetween(pts[i - 1].day, p.day) / days);
-      v += a * (p.kg - v);
+/** Days over which a weigh-in's say falls to a third. */
+const REACH = 14;
+/** How sure a slope from a few days has to be: three readings in a row say what you weigh, not how fast it is going. */
+const CALM = 22;
+/**
+ * Smoothed weight: at each weigh-in, a straight line through the readings around it, the nearest counting most. A plain
+ * running average trails a falling weight by a week, which hid pounds that were really gone and gave them to the next dose.
+ */
+export function trend(pts: Point[]): Point[] {
+  const had = drawn.get(pts);
+  if (had) return had;
+  const n = pts.map((p) => dayNum(p.day)), out: Point[] = [];
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    while (n[i] - n[a] > REACH * 5) a++;
+    let w = 0, wx = 0, wy = 0, wxx = 0, wxy = 0;
+    for (let k = a; k < pts.length && n[k] - n[i] <= REACH * 5; k++) {
+      const x = n[k] - n[i], v = Math.exp(-Math.abs(x) / REACH), y = pts[k].kg - pts[i].kg;
+      w += v; wx += v * x; wy += v * y; wxx += v * x * x; wxy += v * x * y;
     }
-    out.push({ day: p.day, kg: v });
-  });
+    const mx = wx / w, my = wy / w, slope = (wxy - w * mx * my) / (wxx - w * mx * mx + CALM);
+    out.push({ day: pts[i].day, kg: pts[i].kg + my - slope * mx });
+  }
+  drawn.set(pts, out);
   return out;
 }
 /** The trend on a day, drawn straight between weigh-ins. Null outside them, give or take ten days. */
@@ -89,13 +103,15 @@ export function measured(body: BodyDay[], asOf: Day): Measured[] {
   });
 }
 
+/** The time put on what came from a file: older than anything typed, here or on another phone. */
+export const IMPORTED = 1;
 /** What a file knows about a day that the log does not. What is logged stays, and a scan is taken whole or not at all, so one machine's number never sits under another's name. Null when there is nothing to add. */
 export function addTo(was: BodyDay, add: BodyDay): BodyDay | null {
   const scanned = !!(was.fatPct || was.leanKg), out: any = { ...was };
   let n = 0;
   for (const [k, v] of Object.entries(add)) {
-    if (k === 'id' || k === 'updatedAt' || (was as any)[k] !== undefined || (scanned && ['fatPct', 'leanKg', 'scan'].includes(k))) continue;
-    out[k] = v; n++;
+    if (k === 'id' || k === 'updatedAt' || k === 'when' || (was as any)[k] !== undefined || (scanned && ['fatPct', 'leanKg', 'scan'].includes(k))) continue;
+    out[k] = v; n++; (out.when ??= { ...was.when })[k] = IMPORTED;
   }
   if (!n) return null;
   if (out.cleared) { out.cleared = out.cleared.filter((k: string) => out[k] === undefined); if (!out.cleared.length) delete out.cleared; }

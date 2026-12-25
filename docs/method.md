@@ -29,14 +29,15 @@ The app shows the same rules under You, How it works things out. The code is the
 | Best ever | Beats every earlier session after at least three, or is heavier than any set before it | |
 | Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
 | Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of those trained. One notch lighter for the same reps (2.5 kg) does not count | The best of 28 days hides a slide for weeks, and the smallest step on a stack or dumbbell rack is over 5% on small lifts |
-| Coming down | One main lift lower three hard sessions running, 5% or more in all, is said on Today. The same lift going up and down is not | The other rules wait for two lifts or four weeks, and people want to know about a squat before that |
+| Coming down | One main lift lower three hard sessions running, 5% or more in all, is said on Today. The same lift going up and down is not. Where one workout is heavy and another light, each is also followed on its own | The other rules wait for two lifts or four weeks, and people want to know about a squat before that |
 | After a workout | Each lift against last time, and against its start when it is 4% or more under it. A first-ever weight says so whatever the formula makes of it | Losing 1% a week reads as held every single week |
 | Nothing beaten | If every set of the last 28 days is at or under the best of the start, the lift is never "up", whatever the formula says | Evening out the number of sessions must not turn a fall into a gain |
 | Tried and missed | Kept in the log with no reps, never counted | |
 | No weight typed | A set of a weighted lift with no weight is kept and not counted | It is a gap in the log, not a lift of nothing |
 | When it changed | For a lift under its start: the last hard session in its holding range, the first of the unbroken run under it (two or more), and the four weeks either side: weight, protein, sessions of that lift, days with stronger side effects. In range is judged against the middle of the start sessions, not the best of them, so an ordinary day is not dated as the turn. A dose step in the two weeks before is named. Timing, not proof | People ask what was going on |
 | Weeks off | With no session in 28 days, Progress shows the results as they stood on the last day trained, with that date | A break does not erase what was true before it |
-| Longer sets | At one weight with more than 15 reps, the reps are compared directly and need a change of 10% | The formula stops counting at 15, the lifter does not |
+| Last time | The same workout, if it was done in the last three weeks. Otherwise the last hard session of that lift anywhere. The numbers filled in come from the same place | A light Friday is not a fall from a heavy Monday, and a poor Monday is not a rise over Friday |
+| Longer sets | At one weight with more than 15 reps, the reps are compared directly, with the bodyweight that was under them, and need a change of 10% | The formula stops counting at 15, the lifter does not |
 | Same help, lighter body | On an assisted or bodyweight lift, sets are weighed as if done at the heavier of the two bodyweights before a fall is called. The same weight and reps is held, and close to it is "about the same, lighter body" | Losing weight changes the arithmetic, not the lift |
 | Two workouts in a day | Kept in the order they were started | The evening one is set against the morning one |
 | Bodyweight lifts | Load is bodyweight × a share + what was added, less any help | Otherwise losing weight looks like getting stronger at pull-ups |
@@ -62,7 +63,7 @@ compared with its own first two weeks. After stopping there is one more row, hel
 That row ends when another incretin drug begins. A pause of two weeks or more is a row of its own, and the dose after it starts afresh.
 A lift that went under its starting range for good (the rule under "When it changed") is named on the dose it happened on, with
 the day. The week after a dose change, Today sums up the dose just left, if it lasted three weeks or more.
-The weight change on a dose needs two weigh-ins at least six days apart on it. Resting pulse is the plain average of five or more readings on that dose. It says what happened, and never that the dose did it.
+The weight change on a dose comes only from weigh-ins made on it, give or take three days, and needs two at least six days apart. Where the last one is more than ten days before the dose ended, the row says up to which day. Resting pulse is the plain average of five or more readings on that dose. It says what happened, and never that the dose did it.
 
 ## Doses
 - A dose change is a dated step. Adding one never changes what came before it.
@@ -88,6 +89,8 @@ The weight change on a dose needs two weigh-ins at least six days apart on it. R
 
 - A planned step of 2.5 times the last dose or more gets a caution. 72 hours between weekly shots, missed by less than two, is a caution and not a stop. Semaglutide has 48 hours, from the Ozempic label.
 - After a gap in daily liraglutide of more than three days, the label's line about restarting is quoted. Tesamorelin is kept seven days once mixed.
+- A weekly shot moved to another day takes the place of the one planned just before it, unless you ask to keep both. Two that land closer than the label's limit are named before the plan is saved.
+- A vial past its date is not picked while a sealed one waits. Water is filled in from the last vial only when that vial held the same amount.
 - Stopping asks for the last day, and starts from the last logged dose. Nothing after it is planned or counted as missed.
 - A spot that reacted is ticked on the dose, and counted by place and by vial. No cause is given.
 
@@ -106,7 +109,9 @@ half-life, and none at all where no human figure is published. Shown as a share 
 concentration.
 
 ## Bodyweight
-Smoothed over about a week. The weekly rate is a straight line through five weeks, from four weigh-ins or more. Where the
+At each weigh-in, a straight line through the readings around it. A reading two weeks away counts a third as much as one that day, and
+the slope is held back while there are only a few days to read it from. A plain running average trails a falling weight by about a week: in a test
+of ten weeks it showed 12 lb of a 14.6 lb loss, and gave part of one dose's loss to the next. One heavy morning after a steady month moves the line by less than a quarter of it. The weekly rate is a straight line through five weeks, from four weigh-ins or more. Where the
 first weigh-in came after the start day, weight is measured from it and the screen says so.
 
 ## Body measurements
@@ -114,6 +119,10 @@ First and latest waist, body fat and lean mass, exactly as entered. A scan or sc
 same way, because two machines can differ by more than a body has changed. Lean mass holds water and organs too, so it is never called muscle, and none of
 these touch the strength line. A reading over 150 kg, or over your bodyweight, is refused. From a CSV a value outside a human
 range is left out and the weight is kept.
+
+## Which workout is next
+The one after the last, going round. If the same one was done on this weekday every time in the last four weeks, at least twice, it is that one, so
+a missed workout does not shift the week.
 
 ## Rest timer
 The screen stays on while a rest counts down, where the browser allows it, and is let go when it ends. A web app cannot ring on a locked phone,
@@ -127,6 +136,7 @@ dismissed. At most three others show at once.
 - Everything is on the device, stored record by record. A deletion is a mark, so merging an old backup cannot undo it.
 - When two copies meet, the later edit of each record wins. A day's check-in is joined answer by answer, each as it was last
   changed, and side effect by side effect. What was cleared last stays cleared. A time more than a day ahead does not count.
+  Body fat, lean mass and what measured them move together. What came from an import is older than anything typed.
 - With the app open twice, each window reads what the other saved before it writes, and an edit only changes the fields you changed.
 - An import adds to a day and never replaces what you typed there.
 - What you delete can be brought back for 30 days, on the device it was deleted on, from You, Recently deleted. A peptide comes back with the doses and vials that went with it, and not the ones deleted before.

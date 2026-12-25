@@ -109,7 +109,7 @@ it('our own files come back whole', () => {
 });
 it('an import adds to a day and never writes over it', () => {
   const was: BodyDay = { id: at(0), updatedAt: 5, fatPct: 30, scan: 'dexa' };
-  expect(addTo(was, { id: at(0), updatedAt: 9, kg: 90, fatPct: 24, leanKg: 61, scan: 'scale' })).toEqual({ ...was, kg: 90 });
+  expect(addTo(was, { id: at(0), updatedAt: 9, kg: 90, fatPct: 24, leanKg: 61, scan: 'scale' })).toEqual({ ...was, kg: 90, when: { kg: 1 } });
   expect(addTo({ ...was, kg: 91 }, { id: at(0), updatedAt: 9, kg: 90 })).toBeNull();
 });
 

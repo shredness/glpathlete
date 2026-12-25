@@ -22,6 +22,15 @@ export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
 /** Moves a screen reader and the keyboard to the top of the screen that is now showing. */
 export const focusHead = () => { const h = document.querySelector<HTMLElement>('main h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
 
+let tapped: HTMLElement | null = null;
+addEventListener('click', (e) => { tapped = (e.target as HTMLElement).closest?.<HTMLElement>('button, a, summary') ?? tapped; }, true);
+export const LOST = 'The browser has lost touch with its storage. Reloading the app brings it back.';
+/** An on-screen keyboard covers the bottom of the page without telling the layout, so a sheet is lifted clear of it here. */
+const vv = window.visualViewport;
+if (vv) {
+  const fit = () => { const r = document.documentElement.style, under = vv.scale > 1.01 ? 0 : Math.max(0, innerHeight - vv.height - vv.offsetTop); if (under > 80) { r.setProperty('--kb', `${under}px`); r.setProperty('--seen', `${vv.height}px`); } else { r.removeProperty('--kb'); r.removeProperty('--seen'); } };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+}
 export function Sheet({ title, onClose, children, foot, wide, pin }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean; /** the answer, kept in sight over the button while the numbers above it change */ pin?: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -43,22 +52,24 @@ export function Sheet({ title, onClose, children, foot, wide, pin }: { title: st
   const mark = (e: Event) => { const t = e.target as HTMLElement; if (e.type === 'input' ? (t as HTMLInputElement).type !== 'search' : t.closest('[aria-pressed], .chip')) touched.current = true; };
   useEffect(() => {
     const el = ref.current!;
-    const back = document.activeElement as HTMLElement | null;
+    // Safari does not focus a button that is tapped, so the one that opened this is remembered
+    const on = document.activeElement as HTMLElement | null, back = on && on !== document.body ? on : tapped;
     if (!el.open) el.showModal();
     clearToasts();
     return () => { gone.current = true; if (el.open) el.close(); if (back?.isConnected && back !== document.body) back.focus(); else focusHead(); };
   }, []);
   // when what is inside changes and takes the focused control with it, start again from the title
-  useEffect(() => { const el = ref.current!; if (el.open && !el.contains(document.activeElement)) el.querySelector('h2')?.focus(); });
+  const held = useRef<Element | null>(null);
+  useEffect(() => { const el = ref.current!; if (el.open && !el.contains(document.activeElement) && (!held.current || !held.current.isConnected)) el.querySelector('h2')?.focus(); });
   // after a few refusals a browser closes the dialog on Escape by itself: put it back up if something was typed
   const closed = () => { if (gone.current) return; if (touched.current) { ref.current!.showModal(); setLeaving(true); } else onClose(); };
   return (
-    <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); leave(); }} onClose={closed} onClickCapture={hold} onMouseDown={(e) => { if (e.target === ref.current) leave(); }} onInput={mark} onClick={mark}>
+    <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); leave(); }} onClose={closed} onClickCapture={hold} onMouseDown={(e) => { if (e.target === ref.current) leave(); }} onInput={mark} onClick={mark} onFocusIn={(e) => { held.current = e.target as Element; }}>
       <div class="sheet-in">
         <header class="sheet-head"><h2 id={id} tabIndex={-1} autofocus>{title}</h2><button class="icon" type="button" aria-label="Close" onClick={leave}><Icon n="x" /></button></header>
         <div class="sheet-body" ref={body}>{children}</div>
         {pin && <div class="sheet-pin" aria-hidden="true">{pin}</div>}
-        {storage.value === 'full' && <p class="check stop inset" role="alert">That was not saved. This device may be out of space. Free some, then try again.</p>}
+        {(storage.value === 'full' || storage.value === 'lost') && <p class="check stop inset" role="alert">That was not saved. {storage.value === 'full' ? 'This device may be out of space. Free some, then try again.' : LOST}</p>}
         {leaving ? <div class="sheet-foot" role="alertdialog" aria-label="Leave without saving?"><button type="button" class="btn ghost" onClick={onClose}>Leave without saving</button><button type="button" class="btn" ref={(b) => b?.focus()} onClick={() => setLeaving(false)}>Keep going</button></div> : foot && <footer class="sheet-foot">{foot}</footer>}
       </div>
       <Toasts after={since.current} />

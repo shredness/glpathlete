@@ -47,6 +47,7 @@ const at = (pts: P[], day: Day): number | null => {
 export function GapChart({ start, end, weight, strength, dots, steps, height = 220 }: { start: Day; end: Day; weight: P[]; strength: P[]; dots: P[]; steps?: { from: Day; to: Day; label: string }[]; height?: number }) {
   const [ref, w] = useWidth();
   const [pick, setPick] = useState<Day | null>(null);
+  const [keys, setKeys] = useState(false);
   const span = Math.max(1, daysBetween(start, end));
   const padR = 76, padL = 6, padT = 14, padB = steps?.length ? 44 : 22;
   const vals = [1, ...weight.map((p) => p.v), ...strength.map((p) => p.v), ...dots.map((p) => p.v)];
@@ -72,8 +73,9 @@ export function GapChart({ start, end, weight, strength, dots, steps, height = 2
   return (
     <div ref={ref} class="chart gap" style={{ height }}>
       <p class="sr">{monthTicks(start, end, 9999).map((m) => { const a = at(strength, m), b = at(weight, m); return `${fmtDay(m)}: ${[a && `strength ${num(a * 100, 0)}%`, b && `bodyweight ${num(b * 100, 0)}%`].filter(Boolean).join(', ')}.`; }).join(' ')}</p>
+      <p class="sr" role="status">{keys && pick ? `${fmtDay(pick)}: ${[ps !== null && `strength ${num(ps * 100, 0)}%`, pw !== null && `bodyweight ${num(pw * 100, 0)}%`].filter(Boolean).join(', ')}` : ''}</p>
       {w > 0 && (
-        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight since you started. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)} tabIndex={0} onBlur={() => setPick(null)} onKeyDown={(e) => { const by = { ArrowLeft: -7, ArrowRight: 7 }[e.key]; if (by) { e.preventDefault(); setPick(addDays(start, Math.max(0, Math.min(span, daysBetween(start, pick ?? end) + by)))); } }}>
+        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight since you started. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)} tabIndex={0} onBlur={() => { setPick(null); setKeys(false); }} onKeyDown={(e) => { const by = { ArrowLeft: -7, ArrowRight: 7 }[e.key]; if (by) { e.preventDefault(); setKeys(true); setPick(addDays(start, Math.max(0, Math.min(span, daysBetween(start, pick ?? end) + by)))); } }}>
           <line class="base" x1={padL} x2={padL + W} y1={y(1)} y2={y(1)} />
           {monthTicks(start, end, W).filter((d) => x(d) < padL + W - 20).map((d) => <text key={d} class="tick" x={x(d)} y={padT + H + 15}>{tickText(d, false)}</text>)}
           {gap && <path class="fill" d={gap} />}
@@ -112,11 +114,14 @@ export function LineChart({ pts, dots, height = 150, label, fmt, marks, area, fr
   const W = Math.max(0, w - padL - padR), H = height - padT - padB;
   const x = (d: Day) => padL + (pos(d) / span) * W, y = (v: number) => padT + ((hi - Math.max(lo, v)) / (hi - lo)) * H;
   const L = pts.map((p) => [x(p.day), y(p.v)] as [number, number]);
+  // what the line shows, for whoever cannot see it
+  const run = pts.length ? pts : dots!, hiP = run.reduce((m, p) => (p.v > m.v ? p : m)), loP = run.reduce((m, p) => (p.v < m.v ? p : m)), on = (p: P) => `${fmt(p.v)} on ${fmtDay(p.day.slice(0, 10))}`;
+  const said = run.length < 2 ? `${on(run[0])}.` : `From ${on(run[0])} to ${on(run.at(-1)!)}. Highest ${on(hiP)}, lowest ${on(loP)}.`;
   const top = Math.max(...vs), low = Math.min(...vs), end = pts.at(-1) ?? dots!.at(-1)!;
   return (
     <div ref={ref} class="chart line" style={{ height }}>
       {w > 0 && (
-        <svg width={w} height={height} role="img" aria-label={label}>
+        <svg width={w} height={height} role="img" aria-label={`${label}. ${said}`}>
           {bands?.filter((s) => s.to > a && s.from < b).map((s, i) => { const l = x(s.from < a ? a : s.from), r = x(s.to > b ? b : s.to); return <g key={s.from}><rect class={`dband${i % 2 ? ' odd' : ''}`} x={l} y={padT - 18} width={Math.max(0, r - l)} height={H + 18} />{r - l > s.label.length * 7 + 4 && <text class="tick" x={l + 5} y={padT - 6}>{s.label}</text>}</g>; })}
           {mark && hold && <rect class="hold" x={padL} width={W} y={y(mark.v * (1 + hold))} height={Math.max(0, y(mark.v * (1 - hold)) - y(mark.v * (1 + hold)))} />}
           {[top, zero ? 0 : low].filter((v, i, s) => s.indexOf(v) === i).map((v) => <g key={v}><line class="grid" x1={padL} x2={padL + W} y1={y(v)} y2={y(v)} /><text class="axis" x={padL + W + 6} y={y(v) + 4}>{fmt(v)}</text></g>)}

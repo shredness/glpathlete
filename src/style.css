@@ -222,24 +222,25 @@ fieldset > .hint { margin: -3px 0 9px; }
 .rows.pick { margin-bottom: 14px; }
 
 /* sheet */
-dialog.sheet { border: 0; padding: 0; width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0; overflow: hidden; animation: rise .2s ease-out; }
+@media (pointer: coarse) { html:has(dialog[open]) { overflow: hidden; } .sheet-head, .sheet-foot { touch-action: none; } }
+dialog.sheet { border: 0; padding: 0; width: 100%; max-width: 100%; max-height: min(92dvh, var(--seen, 100dvh)); margin: auto 0 var(--kb, 0px); background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0; overflow: hidden; animation: rise .2s ease-out; }
 dialog::backdrop { background: rgb(4 24 30 / .62); }
 @keyframes rise { from { transform: translateY(28px); opacity: 0; } }
-.sheet-in { display: flex; flex-direction: column; max-height: 92dvh; }
+.sheet-in { display: flex; flex-direction: column; max-height: min(92dvh, var(--seen, 100dvh)); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 6px var(--gut); } .sheet-head h2 { font-size: 1.25rem; }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px var(--gut) 20px; flex: 1; min-height: 0; }
 .sheet-body > p + p, .sheet-body > p + .btn, .sheet-body > .btn + p { margin-top: 10px; }
 .sheet-foot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; padding: 12px var(--gut) calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .toasts { position: fixed; z-index: 60; left: 0; right: 0; bottom: calc(var(--nav) + 14px + env(safe-area-inset-bottom)); display: grid; justify-items: center; padding: 0 var(--gut); pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 16px; background: #05222b; color: #fff; border: 1px solid #3a6470; border-radius: 9px; padding: 10px 16px; max-width: 480px; font-size: .9375rem; } .toast.bad { background: #a51b18; }
-.toast button { color: var(--plate); font-weight: 700; min-height: 34px; }
+.toast button { color: var(--plate); font-weight: 700; min-height: 44px; margin: -6px -8px -6px 0; padding: 0 8px; }
 
 /* workout */
 .lifting { padding-bottom: 90px; }
 .lift { background: var(--surface); margin: 12px calc(-1 * var(--gut) + 8px) 0; padding: 10px 10px 4px; border-radius: var(--r); }
 .lift .bh { margin-bottom: 0; } .lift .bh .icon { margin: -6px -4px -6px 0; }
 .lasttime { font-size: .875rem; color: var(--soft); margin-bottom: 8px; }
-.sethead, .set { display: grid; grid-template-columns: 40px minmax(0, 1.25fr) minmax(0, 1fr) 56px 50px; gap: 6px; align-items: center; }
+.sethead, .set { display: grid; grid-template-columns: 44px minmax(0, 1.25fr) minmax(0, 1fr) 54px 48px; gap: 6px; align-items: center; }
 .sethead { font-size: .8125rem; color: var(--soft); font-weight: 550; text-align: center; }
 .set { padding: 4px 0; border-radius: 8px; }
 .set input, .set select { text-align: center; padding: 6px 2px !important; font-weight: 650; font-size: 1.0625rem; font-stretch: 106%; min-height: 46px; }
@@ -350,7 +351,7 @@ h3.sub { margin: 22px 0 8px; } .lot { display: inline; font-weight: 400; }
 /* logging, round two */
 .lift.joined { margin-top: 0; border-radius: 0 0 var(--r) var(--r); border-top: 2px dashed var(--strength); } .super { font-size: .875rem; font-weight: 600; color: var(--gold); }
 .timed .sethead, .timed .set { grid-template-columns: 40px minmax(0, 1.25fr) minmax(0, 1fr) 50px; } .set.drop .setno { color: var(--gold); } .set.drop { padding-left: 12px; }
-.enote { min-height: 44px !important; margin-bottom: 8px; font-size: .9375rem; } .plates { margin-top: 4px; } .pre { white-space: pre-line; }
+.enote { min-height: 44px !important; margin-bottom: 8px; font-size: max(1rem, 16px); } .plates { margin-top: 4px; } .pre { white-space: pre-line; }
 .tag.held { background: var(--greenbg); color: var(--green); }
 .sheet .win { display: flex; gap: 9px; margin: 12px 0; } .sheet .win .ic { color: var(--strength); flex: none; }
 .week + .week { margin-top: 16px; } .week h3 { margin-bottom: 6px; } .week h3 small { font-size: .875rem; margin-left: 4px; }

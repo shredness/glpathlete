@@ -1,4 +1,5 @@
 import pkg from '../../package.json';
+import { IMPORTED } from './body';
 import { isDay } from './dates';
 import { settings0 } from './defaults';
 import { COLLECTIONS, type BodyDay, type Data, type Rec, type Settings } from './types';
@@ -97,8 +98,13 @@ export function checkData(d: unknown): Data {
  * Records stamped more than a day ahead, from a time this phone's clock was fast, brought back to now. Left alone they
  * would count as the oldest copy in the next merge, and an old backup would bring back what was corrected or deleted since.
  */
-export const settle = (d: Data, at = Date.now()) => COLLECTIONS.flatMap((c) => (d[c] as Rec[]).filter((r) => (r.updatedAt ?? 0) > at + 86_400_000).map((r) => ({ c, r: { ...r, updatedAt: at, ...((r as BodyDay).when ? { when: Object.fromEntries(Object.entries((r as BodyDay).when!).map(([k, v]) => [k, Math.min(v, at)])) } : {}) } })));
+export const settle = (d: Data, at = Date.now()) => COLLECTIONS.flatMap((c) => (d[c] as Rec[]).filter((r) => ahead(r, at)).map((r) => ({ c, r: { ...back(r, at), updatedAt: Math.min(r.updatedAt ?? 0, at) } })));
+const LEAD = 86_400_000;
+const ahead = (r: Rec, at: number) => [r.updatedAt ?? 0, ...Object.values((r as BodyDay).when ?? {})].some((t) => t > at + LEAD);
+/** Times from a fast clock, on the record and on each thing in a day, brought back to now. */
+const back = (r: Rec, at: number): Rec => (!ahead(r, at) ? r : { ...r, updatedAt: (r.updatedAt ?? 0) > at + LEAD ? at : r.updatedAt, ...((r as BodyDay).when ? { when: Object.fromEntries(Object.entries((r as BodyDay).when!).map(([k, v]) => [k, v > at + LEAD ? at : v])) } : {}) } as Rec);
 
+const SCAN = ['fatPct', 'leanKg', 'scan'];
 const HOUSE = new Set(['id', 'updatedAt', 'deleted', 'cleared', 'when', 'effects']);
 /** When a field was last changed, or -1 where that copy never held it. Days written before the times were kept go by the whole record. */
 const changedAt = (r: BodyDay, k: string, at: number): number => {
@@ -110,17 +116,31 @@ export function joinDays(a: BodyDay, b: BodyDay, at = Date.now()): BodyDay {
   // the same answer whichever phone the file is read on
   const age = (r: BodyDay) => ((r.updatedAt ?? 0) > at + 86_400_000 ? 0 : r.updatedAt ?? 0), [x, y] = age(a) >= age(b) ? [a, b] : [b, a];
   const out: any = { id: a.id, updatedAt: Math.max(age(a), age(b)) }, when: Record<string, number> = {}, gone: string[] = [];
+  // a scan is one reading: a number never moves under another machine's name
+  const last = (r: BodyDay) => Math.max(...SCAN.map((k) => changedAt(r, k, at))), whole = x.scan !== y.scan ? (last(x) >= last(y) ? x : y) : null;
   for (const k of new Set([...Object.keys(x), ...Object.keys(y), ...(x.cleared ?? []), ...(y.cleared ?? [])])) {
     if (HOUSE.has(k)) continue;
+    if (whole && SCAN.includes(k)) {
+      const t = changedAt(whole, k, at);
+      if (t < 0) continue;
+      if ((whole as any)[k] === undefined) gone.push(k); else out[k] = (whole as any)[k];
+      when[k] = t; continue;
+    }
     const tx = changedAt(x, k, at), ty = changedAt(y, k, at), from: any = tx >= ty ? x : y;
     if (from[k] === undefined) gone.push(k); else out[k] = from[k];
     when[k] = Math.max(tx, ty);
   }
   // side effects are joined one by one: a morning on one phone and an evening on the other are one day
   const ex = changedAt(x, 'effects', at), ey = changedAt(y, 'effects', at);
-  if (x.effects || y.effects) { out.effects = ex >= ey ? { ...y.effects, ...x.effects } : { ...x.effects, ...y.effects }; when.effects = Math.max(ex, ey); }
+  if (x.effects || y.effects) {
+    out.effects = {}; when.effects = Math.max(ex, ey);
+    for (const id of new Set([...Object.keys(x.effects ?? {}), ...Object.keys(y.effects ?? {})])) {
+      const t = (r: BodyDay, all: number) => (r.effects?.[id] === undefined ? -1 : r.when?.[`effects.${id}`] === undefined ? all : r.when[`effects.${id}`] > at + LEAD ? 0 : r.when[`effects.${id}`]), tx = t(x, ex), ty = t(y, ey);
+      out.effects[id] = (tx >= ty ? x : y).effects![id]; when[`effects.${id}`] = Math.max(tx, ty);
+    }
+  }
   if (gone.length) out.cleared = gone.sort();
-  if (x.when || y.when) out.when = when;
+  out.when = when;
   return out;
 }
 /** Notes when each thing in a day was changed, by setting it beside the copy it replaces. */
@@ -129,9 +149,15 @@ export function stampDay(was: BodyDay | undefined, now: BodyDay): BodyDay {
   const keys = new Set([...Object.keys(now), ...(now.cleared ?? []), ...(was ? [...Object.keys(was), ...(was.cleared ?? [])] : [])].filter((k) => k === 'effects' || !HOUSE.has(k)));
   for (const k of keys) {
     const same = was && !was.deleted && JSON.stringify((was as any)[k]) === JSON.stringify((now as any)[k]) && !!was.cleared?.includes(k) === !!now.cleared?.includes(k);
-    when[k] = same ? was.when?.[k] ?? was.updatedAt : now.updatedAt;
+    when[k] = same ? was.when?.[k] ?? was.updatedAt : now.when?.[k] === IMPORTED && was?.when?.[k] !== IMPORTED ? IMPORTED : now.updatedAt;
   }
-  return { ...now, when };
+  const had = was && !was.deleted ? was.effects ?? {} : {}, effects: Record<string, number> = { ...now.effects };
+  for (const id of new Set([...Object.keys(had), ...Object.keys(effects)])) {
+    when[`effects.${id}`] = had[id] !== undefined && had[id] === effects[id] ? was!.when?.[`effects.${id}`] ?? was!.when?.effects ?? was!.updatedAt : now.when?.effects === IMPORTED && had[id] === undefined ? IMPORTED : now.updatedAt;
+    // taken back, and said so, or another copy of the day would bring it in again
+    effects[id] ??= 0;
+  }
+  return { ...now, ...(Object.keys(effects).length || now.effects ? { effects } : {}), when };
 }
 export interface MergeCount { added: number; updated: number }
 const sorted = (x: any): any => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x);
@@ -146,10 +172,11 @@ export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; 
     const m = new Map<string, Rec>((mine[c] as Rec[]).map((r) => [r.id, r]));
     const ch: Rec[] = [];
     for (const got of theirs[c] as Rec[]) {
-      const r = (got.updatedAt ?? 0) > at + 86_400_000 ? { ...got, updatedAt: at } : got;
+      const r = back(got, at);
       const cur = m.get(r.id);
       const newer = !cur || age(got) > age(cur);
       if (c === 'body' && cur && !cur.deleted && !r.deleted) {
+        if (JSON.stringify(sorted(got)) === JSON.stringify(sorted(cur))) continue;
         const both = joinDays(cur as BodyDay, got as BodyDay, at);
         if (JSON.stringify(sorted(both)) === JSON.stringify(sorted(cur))) continue;
         count.updated++; m.set(r.id, both); ch.push(both);

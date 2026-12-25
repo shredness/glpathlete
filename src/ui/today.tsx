@@ -14,7 +14,7 @@ import { convert, num, showDose, withKg } from '../core/units';
 import { clock, data, day, setSettings, settings, view } from '../store';
 import { Cap, Icon, Link, refocus } from './bits';
 import { GapChart } from './charts';
-import { CheckIn } from './checkin';
+import { CheckIn, wantCheck } from './checkin';
 import { DoseSheet, GapsSheet, LogAll, type DoseTarget } from './dose';
 import { KeepCard, keepShown } from './keep';
 import { ProtocolEditor } from './protocol';
@@ -99,7 +99,7 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
     <section class="hero">
       {!tall && <h1>{(sTxt ? line : [wTxt, st!.back ? `Coming back: ${st!.back.n} of ${st!.back.of} lifts ready to compare` : old ? (o.strength.lifts.some((l) => l.recentSessions > 0) ? 'Not enough yet to compare your lifts' : 'No lifts logged in the last 28 days') : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
       <GapChart start={o.start} end={o.asOf} weight={g!.weight} strength={g!.strength} dots={g!.dots} steps={doseBands(d, o.asOf)} height={tall ? 280 : innerHeight < 480 ? 130 : innerWidth < 640 ? 170 : 216} />
-      <p class="sub">{`Week ${o.weeks + 1}`}{!bad && !same && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. For your size, you are ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (same ? '. Your body is the load on these lifts, so the line falls with your weight even while the reps hold' : bad ? `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}` : (st!.counted < 3 ? `. From ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}` : tall ? `. The middle result of your ${st!.counted} lifts` : '')) : !old ? `. ${need(o)}` : ''}.{o.weighedFrom && daysBetween(o.start, o.weighedFrom) > 14 ? ` Weight is measured from ${fmtDay(o.weighedFrom, o.asOf)}, your first weigh-in.` : ''}{since && daysBetween(o.start, since) > 14 ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
+      <p class="sub">{`Week ${o.weeks + 1}`}{!bad && !same && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. For your size, you are ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (same ? '. Your body is the load on these lifts, so the line falls with your weight even while the reps hold' : bad ? (st!.split && dn === 1 ? '. The middle result still holds' : `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}`) : (st!.counted < 3 ? `. From ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}` : tall ? `. The middle result of your ${st!.counted} lifts` : '')) : !old ? `. ${need(o)}` : ''}.{o.weighedFrom && daysBetween(o.start, o.weighedFrom) > 14 ? ` Weight is measured from ${fmtDay(o.weighedFrom, o.asOf)}, your first weigh-in.` : ''}{since && daysBetween(o.start, since) > 14 ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
       <Look o={o} />
     </section>
   );
@@ -111,7 +111,7 @@ export function NoticeCard({ n }: { n: Notice }) {
       <Icon n={n.tone === 'good' ? 'star' : n.tone === 'todo' ? 'clock' : 'alert'} />
       <div><h3>{n.title}</h3><p>{n.body}</p>{n.list && (n.lead ? <ul class="dots">{n.list.map((x) => <li key={x}>{x}</li>)}</ul> : <details><summary>What to look at</summary><ul class="dots">{n.list.map((x) => <li key={x}>{x}</li>)}</ul></details>)}
         <details><summary>Why am I seeing this?</summary><p>{n.because}{n.source && <> Source: <Link href={n.source.url}>{n.source.label}</Link>.</>}</p></details>
-        <div class="acts">{n.go && <button type="button" class="link" onClick={() => go(n.go!.to)}>{n.go.label}</button>}{n.tone !== 'urgent' && <button type="button" class="link quiet" onClick={(e) => { refocus(e.currentTarget); void setSettings({ dismissed: { ...settings.value.dismissed, [n.id]: day.value } }); }}>Dismiss</button>}</div></div>
+        <div class="acts">{n.go && <button type="button" class="link" onClick={() => { if (n.go!.to === 'checkin') { go('today'); wantCheck.value = true; } else go(n.go!.to); }}>{n.go.label}</button>}{n.tone !== 'urgent' && <button type="button" class="link quiet" onClick={(e) => { refocus(e.currentTarget); void setSettings({ dismissed: { ...settings.value.dismissed, [n.id]: day.value } }); }}>Dismiss</button>}</div></div>
     </div>
   );
 }
@@ -208,7 +208,7 @@ export function Today() {
             <span><small>Energy</small><b>{body?.energy ? ['Drained', 'Low', 'Okay', 'Good', 'Strong'][body.energy - 1] : 'Add'}</b></span>
           </button>
           {older && <><p class="hint">Your log begins on {fmtDay(older, t)}, before your first weigh-in. If you know what you weighed then, the change is counted from there.</p><button type="button" class="link" onClick={() => setCheckOn(older)}>Add your weight on {fmtDay(older, t)}</button></>}
-          {line && lastKg && smooth !== null && daysBetween(lastKg.day, t) < 7 && Math.abs(lastKg.kg - smooth) > 0.4 && <p class="hint">The headline uses your smoothed weight, {withKg(smooth, s.weightUnit)}, so one light or heavy day does not steer it.</p>}
+          {line && lastKg && smooth !== null && daysBetween(lastKg.day, t) < 7 && Math.abs(lastKg.kg - smooth) > 0.8 && <p class="hint">The headline uses your smoothed weight, {withKg(smooth, s.weightUnit)}, so one light or heavy day does not steer it.</p>}
           {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId, p.route)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
         </section>}
         <div class="span"><KeepCard /></div>
@@ -217,7 +217,7 @@ export function Today() {
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
       {fill && <GapsSheet of={often} from={addDays(t, -1)} onClose={() => setFill(false)} />}
       {all && <LogAll due={open} onClose={() => setAll(false)} />}
-      {check && <CheckIn onClose={() => setCheck(false)} />}{checkOn && <CheckIn on={checkOn} onClose={() => setCheckOn(null)} />}
+      {(check || wantCheck.value) && <CheckIn onClose={() => { setCheck(false); wantCheck.value = false; }} />}{checkOn && <CheckIn on={checkOn} onClose={() => setCheckOn(null)} />}
       {adding && <ProtocolEditor onClose={() => setAdding(false)} />}
     </main>
   );

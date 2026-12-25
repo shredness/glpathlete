@@ -14,7 +14,7 @@ import { LineChart } from './charts';
 import { ImportSheet } from './files';
 import { doseBands } from './today';
 import { arg, go } from './route';
-import { draft, exById, ExercisePicker, justDone, nextRoutine, pastWorkout, repeatWorkout, setDraft, setText, startWorkout } from './workout';
+import { draft, exById, ExercisePicker, justDone, roughDay, nextRoutine, pastWorkout, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
 export function Train() {
   const d = data.value;
@@ -105,10 +105,10 @@ export function LogPage() {
   if (!w.easy && view.value) for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
     const all = view.value.map.get(id) ?? [], me = all.find((s) => s.workoutId === w.id), r = me && reading(me, all, view.value.start);
     if (!r?.word || stars.includes(id)) continue;
-    const low = r.under ? `${num(r.under * 100, 0)}% under your start` : '';
+    const low = r.under ? `this session ${num(r.under * 100, 0)}% under your start` : '';
     if (r.heaviest) tags.set(id, ['Heaviest yet', 'good']);
-    else if (r.word !== 'apart') tags.set(id, r.word === 'up' ? [`Up on the time before${low && `, still ${low}`}`, 'good'] : r.word === 'held' ? [low ? `Held on the time before, ${low}` : 'Held', low ? '' : 'held'] : [`Under the time before${low && `, and ${low}`}`, '']);
-    else if (low) tags.set(id, [low, '']);
+    else if (r.word !== 'apart') tags.set(id, r.word === 'up' ? [`Up on the time before${low && `, ${low}`}`, 'good'] : r.word === 'held' ? [low ? `Held on the time before, ${low}` : 'Held', low ? '' : 'held'] : [`Under the time before${low && `, and ${low}`}`, '']);
+    else if (low) tags.set(id, [low.replace(/^t/, 'T'), '']);
   }
   const edit = (x: Workout) => { if (draft.value && draft.value.id !== x.id) { toast('Finish the workout you have open first'); go('workout'); return; } setDraft(structuredClone(x)); go('workout'); };
   return (
@@ -135,14 +135,14 @@ function Moment({ w }: { w: Workout }) {
   const tr = trend(weighIns(d.body)), kg = weightOn(w.start.slice(0, 10), tr), less = o.startKg && kg && w.start.slice(0, 10) > addDays(o.start, 7) && kg < o.startKg * 0.98 ? o.startKg - kg : null;
   const reads = ids.flatMap((id) => { const all = o.map.get(id)!, r = reading(all.find((s) => s.workoutId === w.id)!, all, o.start); return r.word && r.word !== 'apart' ? [{ id, r }] : []; });
   const ups = reads.filter((x) => x.r.word === 'up'), held = reads.filter((x) => x.r.word === 'held').length;
-  const size = less ? `, with ${withKg(less, u, 0)} less of you` : '';
+  const rough = roughDay(w.start.slice(0, 10)), size = less ? `, with ${withKg(less, u, 0)} less of you` : '';
   // more than one best is worth saying, and what was lower is said too: the list under this shows it anyway
   const bests = all.filter((r) => r.kind !== 'pound for pound'), low = reads.filter((x) => x.r.word === 'under').length, lower = low ? ` ${low} ${low === 1 ? 'was' : 'were'} lower than last time.` : '';
   const [big, small] = bests.length > 1 ? [`${bests.length} personal bests`, `${bests.slice(0, 3).map((r) => `${r.exercise.name} ${setText(r.best, r.exercise, true)}`).join(', ')}${size}.${lower}`]
     : rec ? [`${setText(rec.best, rec.exercise, true)}`, `${rec.exercise.name}: ${rec.kind === 'pound for pound' ? 'your best yet for your size' : 'a personal best'}${size}.${lower}`]
     : n === 1 ? ['Your first workout is in', `The next time you do ${ids.length === 1 ? 'this lift' : `these ${ids.length || ''} lifts`.replace('  ', ' ')} sets your starting point. Two more after that draw your strength line.`]
     : ups.length ? [`${ups.length} ${ups.length === 1 ? 'lift' : 'lifts'} up`, `${ups.slice(0, 3).map((x) => exById(x.id).name).join(', ')}, against last time${size}.${lower}`]
-    : held > low && !reads.some((x) => x.r.under) ? ['Still there', `${held} ${held === 1 ? 'lift' : 'lifts'} level with last time${size}.${lower}`] : [`Workout ${n}`, low ? `Logged. ${low === 1 ? 'One lift was' : `${low} lifts were`} lower than last time. One session is a day, not a trend.` : 'Logged. Every session makes the line steadier.'];
+    : held > low && !reads.some((x) => x.r.under) ? ['Still there', `${held} ${held === 1 ? 'lift' : 'lifts'} level with last time${size}.${lower}`] : [`Workout ${n}`, low ? `Logged. ${low === 1 ? 'One lift was' : `${low} lifts were`} lower than last time. ${rough ? `You logged ${rough}, and you still trained. That counts for more than the numbers.` : 'One session is a day, not a trend.'}` : 'Logged. Every session makes the line steadier.'];
   return <section class="moment"><Icon n={rec ? 'star' : 'check'} size={26} /><div><h2>{big}</h2><p>{small}</p></div></section>;
 }
 

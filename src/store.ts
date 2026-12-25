@@ -13,7 +13,9 @@ import { COLLECTIONS, type Collection, type Data, type Rec, type Settings } from
  */
 export const data = signal<Data>(empty());
 export const ready = signal(false);
-export const storage = signal<'ok' | 'memory' | 'full' | 'unread'>('ok');
+export const storage = signal<'ok' | 'memory' | 'full' | 'lost' | 'unread'>('ok');
+/** Out of room and out of touch need different things from the person: an iPhone can drop a page's storage while it is in the background. */
+const failed = (e: unknown) => { const n = (e as Error)?.name; return n === 'QuotaExceededError' || n === 'AbortError' || !n ? 'full' : 'lost'; };
 /** whether the browser has promised not to clear the log on its own; null until it has been asked */
 export const promised = signal<boolean | null>(null);
 async function askToKeep() {
@@ -145,11 +147,11 @@ export async function save(writes: Write[], patch?: Partial<Settings>): Promise<
     await commit(w, settings);
     saves++;
     if (writes.length && !before.settings.firstUse) void askToKeep();
-    if (storage.value === 'full') storage.value = 'ok';
+    if (storage.value === 'full' || storage.value === 'lost') storage.value = 'ok';
     return true;
   } catch (e) {
     data.value = db ? await readAll().catch(() => before) : before;
-    if (storage.value === 'ok') storage.value = 'full';
+    if (storage.value === 'ok') storage.value = failed(e);
     console.error('Could not save', e);
     return false;
   }
@@ -215,7 +217,7 @@ export async function saveDraft(w: unknown | null): Promise<boolean> {
     await done(t);
     channel?.postMessage({ draft: w });
     return true;
-  } catch (e) { storage.value = 'full'; console.error('Could not save the workout in progress', e); return false; }
+  } catch (e) { storage.value = failed(e); console.error('Could not save the workout in progress', e); return false; }
 }
 /** Another tab changed or finished the workout. */
 let onDraft: (w: any | null) => void = () => {};

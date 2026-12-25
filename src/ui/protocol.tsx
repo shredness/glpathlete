@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, hereAt, relDay } from '../core/dates';
+import { hoursBetween, addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, hereAt, relDay } from '../core/dates';
 import { partsOf, APPROVAL_WORD, CHECKED, compound, PILLS, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
@@ -136,7 +136,7 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const cur = stepNear(p, t);
   const open = nextSlot(p, t, new Set(answered(p, d.doses, t, addDays(t, 60)).keys()));
   const nx = nextSlot(p, addDays(t, 1), new Set());
-  const [amount, setAmount] = useState<number | null>(step?.amount ?? null);
+  const [amount, setAmount] = useState<number | null>(step?.amount ?? cur.amount);
   const [from, setFrom] = useState<Day>(step?.from ?? nx?.day ?? t);
   const [sch, setSch] = useState<Schedule>(structuredClone(step?.schedule ?? cur.schedule));
   const [tried, setTried] = useState(false);
@@ -144,6 +144,7 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const [when, setWhen] = useState<'now' | 'past'>('now');
   const [refill, setRefill] = useState(true);
   const [shift, setShift] = useState(true);
+  const [instead, setInstead] = useState(true);
   const [newId] = useState(uid);
   const err = validSchedule(sch);
   const c = compound(p.compoundId, p.route);
@@ -160,7 +161,9 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const off = offRhythm(prev, start, sch);
   const later = sortedSteps(p).filter((s) => s.from > start && s.id !== next.id).map((s) => ({ s, o: offRhythm(next, s.from, s.schedule) })).filter((x) => x.o).map(({ s, o }) => ({ s, to: daysBetween(o!.was, s.from) <= daysBetween(s.from, o!.fits) && o!.was > start ? o!.was : o!.fits }));
   const moved = shift ? new Map(later.map((x) => [x.s.id, x.to])) : new Map<string, Day>();
-  const plan2: Protocol = { ...p, steps: [...p.steps.filter((x) => x.id !== next.id).map((x) => (moved.has(x.id) ? { ...x, from: moved.get(x.id)! } : x)), next].sort((a, b) => a.from.localeCompare(b.from)) };
+  // a new day for a weekly shot: the one still planned just before it would land a day or two earlier, at the full dose
+  const skipped = off && off.was >= t && off.was < start && !answered(p, d.doses, t, addDays(off.was, 1)).has(slots(p, off.was, off.was)[0]?.key ?? '') && slots(p, off.was, off.was).length ? off.was : null, swap = !!skipped && instead;
+  const plan2: Protocol = { ...p, ...(swap ? { pauses: [...(p.pauses ?? []), { from: skipped!, to: addDays(start, -1) }] } : {}), steps: [...p.steps.filter((x) => x.id !== next.id).map((x) => (moved.has(x.id) ? { ...x, from: moved.get(x.id)! } : x)), next].sort((a, b) => a.from.localeCompare(b.from)) };
   const fill = start < t && amount ? d.doses.filter((x) => inside(x, start) && x.note === FILLED && x.status === 'taken' && x.amount !== amount) : [];
   const x = amount && prev ? amount / prev.amount : 1;
   const size: Check | null = checkSize(amount, p.unit, c, p.route) ?? (x >= 5 ? { level: 'stop', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check mg against mcg, and the decimal point.` } : x >= 2.5 ? { level: 'care', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check it against what was prescribed.` } : null);
@@ -168,9 +171,10 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const up = !!prev && !!amount && amount > prev.amount;
   const ok = !!amount && amount > 0 && !err;
   const coming = ok && sch.every !== 'asNeeded' ? slots(plan2, addDays(start, -13) > t ? addDays(start, -13) : t, addDays(start > t ? start : t, 60)).filter((s) => !answered(plan2, d.doses, t, addDays(t, 14)).has(s.key)).slice(0, 5) : [];
+  const lt = lastTaken(p, d.doses), line = [...(lt ? [hereAt(lt.at, lt.off)] : []), ...coming.map((s) => `${s.day}T${s.time}`)], near = c?.minGapH && p.route === 'injection' ? line.findIndex((x, i) => i > 0 && hoursBetween(line[i - 1], x) < c.minGapH!) : -1;
   const b = barrel(settings.value.barrel);
   const p0 = plan(p, d.vials, d.doses, cur.amount, t, b), p1 = ok && amount !== cur.amount ? plan(p, d.vials, d.doses, amount!, t, b) : null;
-  const was = p0.pick.enough ? p0.text : '', will = p1?.pick.enough ? p1.text : '';
+  const was = p0.pick.enough && !p0.warn ? p0.text : '', will = p1?.pick.enough && !p1.warn ? p1.text : '';
   async function submit() {
     setTried(true);
     if (!ok || clash || blocked) return;
@@ -185,6 +189,8 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
       {up && c?.warns?.filter((w) => PILLS.includes(w)).map((w) => <p key={w} class="note">From the label: {w.replace(/^B/, 'b')}</p>)}
       {!fork && <Field label="From" error={clash ? 'Another step starts that day. Edit that one.' : null} hint={step ? undefined : 'Everything before this day stays as it was.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" value={from} onChange={(e) => e.currentTarget.value && setFrom(e.currentTarget.value)} />}</Field>}
       {off && <div class="check care" role="status"><p>{sayDay(start)} moves your dose day. By your plan so far, it falls on {sayDay(off.was)} and {sayDay(off.fits)}.</p><button type="button" class="link" onClick={() => setFrom(off.fits)}>Start {sayDay(off.fits)} instead</button></div>}
+      {skipped && <Switch label={`Skip the one on ${sayDay(skipped)}`} hint={`${sayDay(start)} takes its place. Leave this off to take both, ${daysBetween(skipped, start) === 1 ? 'one day' : `${daysBetween(skipped, start)} days`} apart.`} on={instead} onChange={setInstead} />}
+      {near > 0 && <p class="check care" role="status">{sayDay(line[near - 1].slice(0, 10))} and {sayDay(line[near].slice(0, 10))} are {num(hoursBetween(line[near - 1], line[near]), 0)} hours apart. The label says to leave at least {c!.minGapH} hours between shots.</p>}
       <ScheduleFields s={sch} set={setSch} />
       {tried && err && <p class="check stop" role="alert">{err}</p>}
       {lived && changed && open && <><Seg show label="Apply this" value={when} onChange={setWhen} options={[{ v: 'now', l: `From ${sayDay(open.day)}` }, { v: 'past', l: `Since ${fmtDay(step!.from, t)}` }]} /><p class="hint">{when === 'now' ? 'What came before keeps its own dose and times.' : 'Only to correct a mistake. Doses you logged stay, but how many were planned is counted again.'}</p></>}
@@ -243,7 +249,7 @@ export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onCl
   const lastV = p ? vialsFor(p, data.value.vials).filter((v) => v.id !== vial?.id && v.waterMl).sort((a, b) => (b.mixedOn ?? '').localeCompare(a.mixedOn ?? ''))[0] : undefined;
   const [amt, setAmt] = useState<number | null>(vial?.amount ?? null);
   const [vu, setVu] = useState<DoseUnit>(vial?.unit ?? (p?.unit === 'IU' ? 'IU' : 'mg'));
-  const [water, setWater] = useState<number | null>(vial?.waterMl ?? lastV?.waterMl ?? null);
+  const [water, setWater] = useState<number | null>(vial?.waterMl ?? (vial && lastV?.amount === vial.amount && lastV.unit === vial.unit ? lastV.waterMl : null) ?? null);
   const [dose, setDose] = useState<number | null>(st?.amount ?? null);
   const [du, setDu] = useState<DoseUnit>(p?.unit ?? 'mg');
   const [bid, setBid] = useState<BarrelId>(settings.value.barrel);

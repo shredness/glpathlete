@@ -24,7 +24,7 @@ export function SiteMap({ value, onPick, doses }: { value?: string; onPick?: (id
         const heat = !u ? 'rest' : u.days < 7 ? 'hot' : u.days < 14 ? 'warm' : 'rest';
         const text = `${s.name}, ${u ? `last used ${u.days === 0 ? 'today' : `${u.days} ${u.days === 1 ? 'day' : 'days'} ago`}` : 'not used yet'}`;
         return onPick ? (
-          <button type="button" key={s.id} class={`site ${heat}${value === s.id ? ' on' : s.id === sug && !value ? ' sug' : ''}`} style={{ left: `${((s.x - 20) / 160) * 100}%`, top: `${((s.y - 30) / 200) * 100}%` }} aria-pressed={value === s.id} aria-label={`${text}${s.id === sug ? ', suggested' : ''}`} onClick={() => onPick(s.id)}><span>{u ? `${u.days}d` : ''}</span></button>
+          <button type="button" key={s.id} class={`site ${heat}${value === s.id ? ' on' : s.id === sug && !value ? ' sug' : ''}`} style={{ left: `${((s.x - 20) / 160) * 100}%`, top: `${((s.y - 30) / 200) * 100}%` }} aria-pressed={value === s.id} aria-label={`${text}${s.id === sug ? ', suggested' : ''}`} onClick={() => onPick(s.id)}><span aria-hidden="true">{u ? `${u.days}d` : ''}</span></button>
         ) : <span key={s.id} class={`site ${heat}`} style={{ left: `${((s.x - 20) / 160) * 100}%`, top: `${((s.y - 30) / 200) * 100}%` }}><span aria-hidden="true">{u ? `${u.days}d` : ''}</span><span class="sr">{text}</span></span>;
       })}</div>
       {onPick && !value ? <p class="hint">{use.size ? 'Rested longest' : 'Somewhere to start'}: {siteName(sug).toLowerCase()}. <button type="button" class="link" onClick={() => onPick(sug)}>Use this</button></p> : value ? <p class="hint"><b>{siteName(value)}</b>{value === sug && use.size > 0 ? ', rested longest' : ''}. {onPick && <button type="button" class="link" onClick={() => onPick(value)}>Leave the site out</button>}</p> : null}
@@ -53,6 +53,8 @@ export function Syringe({ units, barrelId }: { units: number; barrelId: Paramete
 
 /** The one thing about a reaction that cannot wait, in the words of the medication guides. */
 export const Allergy = () => <p class="check stop" role="alert">Swelling of the face, lips, tongue or throat, or trouble breathing or swallowing, is not a spot reaction. Get emergency help right away. <Link href="https://pi.lilly.com/us/zepbound-us-mg.pdf">Medication guide</Link></p>;
+/** The vial a dose would come from, unless it is past its date and a sealed one is waiting: then that one is offered. */
+const inDate = (p: Protocol, amount: number | null) => { const d = data.value, v = pickVial(p, d.vials, d.doses, amount, day.value).vial; return v && (goodUntil(v) ?? day.value) < day.value && vialsFor(p, d.vials).some((x) => vialState(x) === 'sealed' && penFits(x, amount, p.unit)) ? undefined : v?.id; };
 const REASONS = ['Side effects', 'Unwell', 'Forgot', 'Travelling', 'Out of stock', 'Told to pause'];
 
 export interface DoseTarget { protocol: Protocol; slot?: Slot; dose?: Dose }
@@ -74,7 +76,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   // whoever notes the spot each time gets the one rested longest filled in, to change or clear
   const [site, setSite] = useState<string | undefined>(dose ? dose.site : rotates ? rested : undefined);
   const vials = vialsFor(p, d.vials).filter((v) => vialState(v) === 'open' || v.id === dose?.vialId || v.id === dose?.split?.vialId);
-  const [vialId, setVialId] = useState<string | undefined>(dose?.status === 'taken' ? dose.vialId : pickVial(p, d.vials, d.doses, step?.amount ?? null, day.value).vial?.id);
+  const [vialId, setVialId] = useState<string | undefined>(dose?.status === 'taken' ? dose.vialId : inDate(p, step?.amount ?? null));
   const [mixing, setMixing] = useState<Vial | null>(null);
   const [adding, setAdding] = useState(false);
   const [reason, setReason] = useState(dose?.reason ?? '');
@@ -103,7 +105,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const short = !asLogged && !(kept && splitOn) && have !== null && need !== null && need > have * 1.0001;
   const spare = short ? vials.filter((v) => v.id !== vialId && v.pen !== 'single' && vialState(v) === 'open' && left(v, others) >= (convert(need! - have!, vial!.unit, v.unit) ?? Infinity) * 0.9999) : [];
   const second = kept ? vials.find((v) => v.id === kept.vialId) : spare.find((v) => (goodUntil(v) ?? at) >= at.slice(0, 10)) ?? spare[0];
-  const bare = mode === 'taken' && !asLogged && !vial && !vials.some((v) => left(v, others) > 0 && penFits(v, amount, unit));
+  const bare = mode === 'taken' && !asLogged && !vial && !vials.some((v) => left(v, others) > 0 && penFits(v, amount, unit) && (goodUntil(v) ?? at) >= at.slice(0, 10));
   const sealed = (short && !second) || bare ? vialsFor(p, d.vials).find((v) => vialState(v) === 'sealed' && penFits(v, amount, unit)) : undefined;
   const rest = kept ? kept.amount : second && short ? convert(need! - have!, vial!.unit, unit) : null;
   const split = splitOn && second && rest ? { vialId: second.id, amount: rest } : undefined;
@@ -130,9 +132,11 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const other = (x: Dose) => x.protocolId === p.id && !!x.slot && !!slot && x.slot !== slot.key && Math.abs(hoursBetween(x.at, at)) >= gapHours(step.schedule) * 0.4;
   const twin = others.find((x) => same.has(x.protocolId) && x.status === 'taken' && x.at.slice(0, 10) === at.slice(0, 10) && !planned(x) && !other(x) && step.schedule.every !== 'asNeeded' && slots(p, (slot?.day ?? at).slice(0, 10), (slot?.day ?? at).slice(0, 10)).length < 2);
   if (twin && mode === 'taken') checks.push({ level: 'stop', about: 'time', text: `You already logged ${showDose(twin.amount, twin.unit)}${twin.protocolId === p.id ? '' : ` under ${d.protocols.find((x) => x.id === twin.protocolId)?.name}`} on this day, at ${fmtTime(twin.at)}.` });
-  if (bare && vials.length + (sealed ? 1 : 0) > 0) checks.push({ level: 'care', text: sealed ? `Nothing is open. ${needsMix(p.route, sealed) ? 'Mix' : 'Open'} the next one below, or this dose will not come off your stock.` : 'Nothing you have open fits this dose, so it will not come off your stock.' });
+  if (bare && vials.length + (sealed ? 1 : 0) > 0) checks.push({ level: 'care', text: sealed ? `${vials.some((v) => left(v, others) > 0) ? `The open one is past its date.` : 'Nothing is open.'} ${needsMix(p.route, sealed) ? 'Mix' : 'Open'} the next one below, or this dose will not come off your stock.` : 'Nothing you have open fits this dose, so it will not come off your stock.' });
   // a dose already in the log, opened to add a note, was answered when it was logged
   const settled = asLogged && at === dose!.at;
+  // the same awkward mark, drawn from the same vial as last time, has been said
+  const again2 = !dose && last?.vialId === vialId && last?.amount === amount;
   const stops = settled ? [] : checks.filter((x) => x.level === 'stop'), byTime = stops.some((x) => x.about === 'time'), byNumber = stops.some((x) => x.about !== 'time');
   const stop = (byTime && !sureTime) || (byNumber && !sure);
   const future = at !== dose?.at && at > now();
@@ -158,7 +162,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
       onClose();
     } else setBusy(false);
   }
-  const again = () => { setVialId(pickVial(p, data.value.vials, data.value.doses, amount, day.value).vial?.id); setSplitOn(true); setSure(false); };
+  const again = () => { setVialId(inDate(p, amount)); setSplitOn(true); setSure(false); };
   if (mixing) return <MixSheet p={p} vial={mixing} onClose={() => { setMixing(null); again(); }} />;
   if (adding) return <VialSheet p={p} onMix={setMixing} onClose={() => { setAdding(false); again(); }} />;
   const extra = [...(vial && amount ? alongside(vial, amount - (split?.amount ?? 0), unit) : []), ...(split && second ? alongside(second, split.amount, unit) : [])].reduce<ReturnType<typeof alongside>>((all, x) => { const y = all.find((z) => z.name === x.name && z.unit === x.unit); if (y) y.amount += x.amount; else all.push({ ...x }); return all; }, []);
@@ -170,8 +174,8 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
       {late && slot && <div class="note"><p><b>{late.past ? `This is ${sayLate(late.hours)} late, past the label's limit, so the label says to skip it.` : `Planned for ${fmtWeekday(slot.day)} ${fmtDay(slot.day)}, ${fmtTime(slot.time)}.`}</b>{late.closes && !late.past && ` By the label, it can still be taken until ${fmtWeekday(late.closes.slice(0, 10))} ${fmtDay(late.closes)}, ${fmtTime(late.closes)}.`}{next && ` Next one: ${fmtWeekday(next.day)} ${fmtDay(next.day)}, as usual.`}</p>{label?.late && <p>The label: “{label.late.text}” <Link href={label.late.url}>{label.late.label}</Link></p>}{!label?.late && <p>There is no label text here to go by for this one. If you are unsure, ask before taking it late.</p>}</div>}
       {mode === 'taken' ? (<>
         <div class="dosebox"><div>
-        <Field label="Dose" error={tried && !(amount && amount > 0) ? 'Enter the dose you took.' : null}>{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={(v) => { setAmount(v); setSure(false); if (v && !dose && !chosen) setVialId(pickVial(p, d.vials, d.doses, v, day.value).vial?.id); }} unit={unit} big />}</Field>
-        <Checks list={stops.length ? stops : settled ? [] : checks} />
+        <Field label="Dose" error={tried && !(amount && amount > 0) ? 'Enter the dose you took.' : null}>{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={(v) => { setAmount(v); setSure(false); if (v && !dose && !chosen) setVialId(inDate(p, v)); }} unit={unit} big />}</Field>
+        <Checks list={stops.length ? stops : settled ? [] : checks.filter((x) => !(again2 && x.level === 'care' && /^[\d.]+ units is (halfway )?between/.test(x.text)))} />
         {byNumber && <label class="tick"><input type="checkbox" checked={sure} onChange={(e) => setSureN(e.currentTarget.checked)} /><span>I have checked the {word}{p.route === 'injection' && !vial?.pen ? ' and the syringe' : ''}, and this is right</span></label>}
         {byTime && <label class="tick"><input type="checkbox" checked={sureTime} onChange={(e) => setSureTime(e.currentTarget.checked)} /><span>I know this is sooner than it should be</span></label>}
         </div>
@@ -188,7 +192,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
       </>) : (
         <fieldset><legend>Why, if you want to note it</legend><div class="chips">{REASONS.map((r) => <button type="button" key={r} class={`chip${reason === r ? ' on' : ''}`} aria-pressed={reason === r} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}</div></fieldset>
       )}
-      <Field label="When" error={future ? 'That is in the future.' : null}>{(id, h) => <input id={id} aria-describedby={h} type="datetime-local" value={at} max={now()} onInput={(e) => { setAt(e.currentTarget.value.slice(0, 16)); setSure(false); }} />}</Field>
+      <Field label="When" error={!at ? 'Enter when it was.' : future ? 'That is in the future.' : null}>{(id, h) => <input id={id} aria-describedby={h} type="datetime-local" value={at} max={now()} onInput={(e) => { setAt(e.currentTarget.value.slice(0, 16)); setSure(false); }} />}</Field>
       <Field label="Note">{(id) => <textarea id={id} rows={2} value={note} onInput={(e) => setNote(e.currentTarget.value)} />}</Field>
     </Sheet>
   );
@@ -243,6 +247,7 @@ export function GapsSheet({ of, from, onClose }: { of: Protocol[]; from: string;
   const d = data.value, t = day.value;
   const [list] = useState(() => of.flatMap((p) => unanswered(p, d.doses, from, t, now().slice(11)).map((s) => ({ p, s }))).sort((a, b) => b.s.key.localeCompare(a.s.key)));
   const [on, setOn] = useState<string[]>([]);
+  const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   const key = (x: (typeof list)[number]) => x.p.id + x.s.key;
   async function submit(status: 'taken' | 'skipped') {
@@ -253,7 +258,7 @@ export function GapsSheet({ of, from, onClose }: { of: Protocol[]; from: string;
       const { p, s } = x, at = `${s.day}T${s.time}`;
       // out of a vial only if one was open that day with enough in it
       const from2 = status === 'taken' ? pickVial(p, d.vials.filter((v) => v.mixedOn && v.mixedOn <= s.day), sofar, s.step.amount, s.day) : null;
-      const r: Dose = { id: uid(), updatedAt: 0, protocolId: p.id, at, slot: s.key, status, amount: s.step.amount, unit: p.unit, off: offsetAt(at), ...(from2?.vial && !from2.second && from2.enough ? { vialId: from2.vial.id } : {}) };
+      const r: Dose = { id: uid(), updatedAt: 0, protocolId: p.id, at, slot: s.key, status, amount: s.step.amount, unit: p.unit, off: offsetAt(at), ...(status === 'skipped' && why ? { reason: why } : {}), ...(from2?.vial && !from2.second && from2.enough ? { vialId: from2.vial.id } : {}) };
       w.push(r); sofar.push(r);
     }
     if (await save(w.map((r) => ({ c: 'doses' as const, r })))) { onClose(); toast(`${w.length} ${w.length === 1 ? 'dose' : 'doses'} ${status === 'taken' ? 'logged' : 'marked as skipped'}`, () => save(w.map((r) => ({ c: 'doses' as const, r: { ...r, deleted: true } })))); } else setBusy(false);
@@ -263,6 +268,7 @@ export function GapsSheet({ of, from, onClose }: { of: Protocol[]; from: string;
       <p>Tick some, then say whether you took them as planned or skipped them. Leave out any you do not remember.</p>
       {list.length > 1 && <button type="button" class="link" onClick={() => setOn(on.length === list.length ? [] : list.map(key))}>{on.length === list.length ? 'Untick all' : `Tick all ${list.length}`}</button>}
       <ul class="rows">{list.map((x) => <li key={key(x)}><label class="tick line"><input type="checkbox" checked={on.includes(key(x))} onChange={() => setOn(on.includes(key(x)) ? on.filter((y) => y !== key(x)) : [...on, key(x)])} /><span class="grow"><b>{fmtWeekday(x.s.day)} {fmtDay(x.s.day, t)}, {fmtTime(x.s.time)}</b><small>{of.length > 1 ? `${x.p.name}, ` : ''}{showDose(x.s.step.amount, x.p.unit)}</small></span></label></li>)}</ul>
+      {on.length > 0 && <fieldset><legend>If you skipped {on.length === 1 ? 'it' : 'them'}, why? You can leave this out</legend><div class="chips">{REASONS.map((r) => <button type="button" key={r} class={`chip${why === r ? ' on' : ''}`} aria-pressed={why === r} onClick={() => setWhy(why === r ? '' : r)}>{r}</button>)}</div></fieldset>}
       {!list.length && <p class="empty">Every planned dose has an answer.</p>}
     </Sheet>
   );

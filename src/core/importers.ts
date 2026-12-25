@@ -163,7 +163,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     if (!ex) {
       // a "plank tap" is counted in reps, whatever its name says
       const told = kindCol >= 0 ? (r[kindCol] ?? '') : '', share = shareCol >= 0 ? parseNum(r[shareCol] ?? '') : null;
-      const guess = guessKind(exName), g = ['weight', 'bodyweight', 'assisted', 'time'].includes(told) ? { kind: told as Exercise['kind'], ...(share !== null ? { share } : {}) } : bare ? { kind: 'time' as const } : guess.kind === 'time' ? { kind: 'bodyweight' as const, share: 0.6 } : guess;
+      const guess = guessKind(exName), g = ['weight', 'bodyweight', 'assisted', 'time'].includes(told) ? { kind: told as Exercise['kind'], ...(share !== null ? { share } : {}) } : bare && !missed ? { kind: 'time' as const } : guess.kind === 'time' ? { kind: 'bodyweight' as const, share: 0.6 } : guess;
       ex = { id: slug(exName), name: exName, area: 'Other', ...g, updatedAt: stampMs };
       pool.push(ex);
       res.newExercises.push(ex);

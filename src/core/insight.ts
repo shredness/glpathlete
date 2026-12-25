@@ -194,16 +194,14 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
   const out: { step: Step; from: Day; to: Day; off?: boolean }[] = merged.filter((m) => m.to >= m.from);
   const after = successor(d, p), offTo = after && after.from <= o.asOf ? addDays(after.from, -1) : o.asOf;
   if (p.endDate && p.endDate < offTo && out.length) out.push({ step: out.at(-1)!.step, from: addDays(p.endDate, 1), to: offTo, off: true });
-  const real = weighIns(d.body), tr = trend(real);
+  const real = weighIns(d.body);
   const turns = o.strength.lifts.flatMap((l) => { const x = l.verdict === 'below' ? turned(d, o, l.exercise.id) : null; return x ? [{ exercise: l.exercise, day: x.since }] : []; });
   return out.map((m, i, all) => {
     const days = daysBetween(m.from, m.to) + 1;
-    const a = trendOn(tr, m.from);
-    const lastIn = tr.filter((x) => x.day > addDays(m.from, 6) && x.day <= m.to).at(-1);
-    const late = trendOn(tr, m.to), b = late ?? lastIn?.kg ?? null, kgTo = late === null && lastIn ? lastIn.day : null;
-    // two readings a week apart on this dose, or the line is only drawn through it from outside
-    const on = real.filter((x) => x.day >= addDays(m.from, -3) && x.day <= m.to), weighed = on.length >= 2 && daysBetween(on[0].day, on.at(-1)!.day) >= 6;
-    const kg = a !== null && b !== null && days >= 7 && weighed ? b - a : null;
+    // only what the scale said while on it: a line carried over from the dose before would share out the loss between them
+    const on = real.filter((x) => x.day >= addDays(m.from, -3) && x.day <= addDays(m.to, 3)), fit = trend(on), span = on.length > 1 ? daysBetween(on[0].day, on.at(-1)!.day) : 0;
+    const kg = days >= 7 && span >= 6 ? fit.at(-1)!.kg - fit[0].kg : null;
+    const kgTo = kg !== null && daysBetween(on.at(-1)!.day, m.to) > 10 ? on.at(-1)!.day : null;
     const body = d.body.filter((x) => !x.deleted && x.id >= m.from && x.id <= m.to);
     const eff: Record<string, number> = {};
     for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff[k] = (eff[k] ?? 0) + 1;
@@ -213,7 +211,7 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
     const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!), beats = body.filter((x) => x.pulse).map((x) => x.pulse!);
     return {
       step: m.step, from: m.from, to: m.to, days, current, first, ...(m.off ? { off: true } : {}),
-      kg, kgTo, alone, pctPerWeek: kg !== null && a ? ((kg / a) * 100 * 7) / (kgTo ? daysBetween(m.from, kgTo) : days) : null,
+      kg, kgTo, alone, pctPerWeek: kg !== null ? ((kg / fit[0].kg) * 100 * 7) / span : null,
       strength: days >= 14 && lifts.length >= 2 ? median(lifts.map((x) => x.ratio)) : null, lifts,
       left: turns.filter((x) => x.day >= m.from && x.day <= m.to).map((x) => ({ ...x, into: daysBetween(m.from, x.day) })),
       done: [...o.map.values()].filter((ss) => ss.some((s) => !s.easy && s.day >= m.from && s.day > addDays(upTo, -14) && s.day <= upTo)).length,
