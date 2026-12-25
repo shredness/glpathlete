@@ -4,7 +4,7 @@ import { guessKind, matchExercise } from './exercises';
 import type { BodyDay, Entry, Exercise, Workout } from './types';
 import { parseNum, toKg } from './units';
 
-export type ImportKind = 'hevy' | 'strong' | 'weights' | 'unknown';
+export type ImportKind = 'hevy' | 'strong' | 'ours' | 'weights' | 'unknown';
 export interface ImportResult {
   kind: ImportKind;
   workouts: Workout[];
@@ -18,24 +18,41 @@ export interface ImportResult {
 }
 
 const key = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-const MON: Record<string, string> = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+// month names as the English, German, Dutch, French, Spanish, Italian and Portuguese apps write them
+const MON: [RegExp, string][] = [[/^(jan|ene|gen)/, '01'], [/^(feb|fev)/, '02'], [/^(mar|mrt|maa)/, '03'], [/^(apr|avr|abr)/, '04'], [/^(may|mai|mei|mag)/, '05'], [/^(jun|juin|giu)/, '06'], [/^(jul|juil|lug)/, '07'], [/^(aug|aou|ago)/, '08'], [/^(sep|set)/, '09'], [/^(oct|okt|ott|out)/, '10'], [/^nov/, '11'], [/^(dec|dez|dic)/, '12']];
+const month = (w: string) => { const t = w.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''); return MON.find(([re]) => re.test(t))?.[1] ?? null; };
 const p2 = (s: string | number) => String(s).padStart(2, '0');
 
 /** Reads the date styles Hevy, Strong and spreadsheets write. Null when it is ambiguous or unreadable. */
-export function readStamp(s: string): string | null {
+export function readStamp(s: string, order?: 'dmy' | 'mdy' | null): string | null {
   const t = s.trim();
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/.exec(t);
+  const clock = /[T ,](\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp])?\.?[Mm]?/.exec(t);
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
   let day: string | null = null;
-  let hm = '';
-  if (m) { day = `${m[1]}-${p2(m[2])}-${p2(m[3])}`; hm = m[4] ? `${p2(m[4])}:${m[5]}` : ''; }
-  else if ((m = /^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})(?:,? (\d{1,2}):(\d{2}))?/.exec(t)) && MON[m[2].toLowerCase()]) {
-    day = `${m[3]}-${MON[m[2].toLowerCase()]}-${p2(m[1])}`; hm = m[4] ? `${p2(m[4])}:${m[5]}` : '';
-  } else if ((m = /^([A-Za-z]{3})[a-z]* (\d{1,2}),? (\d{4})(?:,? (\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?)?/.exec(t)) && MON[m[1].toLowerCase()]) {
-    day = `${m[3]}-${MON[m[1].toLowerCase()]}-${p2(m[2])}`;
-    if (m[4]) { let h = Number(m[4]); if (m[6]) h = (h % 12) + (/p/i.test(m[6]) ? 12 : 0); hm = `${p2(h)}:${m[5]}`; }
-  }
+  if (m) day = `${m[1]}-${p2(m[2])}-${p2(m[3])}`;
+  else if ((m = /^(\d{1,2})\.? (?:de )?(\p{L}{3,})\.? (?:de )?(\d{4})/u.exec(t)) && month(m[2])) day = `${m[3]}-${month(m[2])}-${p2(m[1])}`;
+  else if ((m = /^(\p{L}{3,})\.? (\d{1,2}),? (\d{4})/u.exec(t)) && month(m[1])) day = `${m[3]}-${month(m[1])}-${p2(m[2])}`;
+  else if ((m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(t))) day = `${m[3]}-${p2(m[2])}-${p2(m[1])}`;
+  else if (order && (m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t))) day = order === 'dmy' ? `${m[3]}-${p2(m[2])}-${p2(m[1])}` : `${m[3]}-${p2(m[1])}-${p2(m[2])}`;
   if (!day || !isDay(day)) return null;
-  return `${day}T${hm || '12:00'}`;
+  let hm = '12:00';
+  if (clock) { let h = Number(clock[1]); if (clock[3]) h = (h % 12) + (/p/i.test(clock[3]) ? 12 : 0); if (h > 23 || Number(clock[2]) > 59) return null; hm = `${p2(h)}:${clock[2]}`; }
+  return `${day}T${hm}`;
+}
+/** 03/04 could be either way round. A file with a 25/04 or a 04/25 somewhere in it says which. */
+export function slashOrder(dates: string[]): 'dmy' | 'mdy' | null {
+  let dmy = false, mdy = false;
+  for (const s of dates) { const m = /^\s*(\d{1,2})\/(\d{1,2})\/\d{4}/.exec(s); if (m) { if (Number(m[1]) > 12) dmy = true; if (Number(m[2]) > 12) mdy = true; } }
+  return dmy === mdy ? null : dmy ? 'dmy' : 'mdy';
+}
+/** "100", "-20", "100 kg", "1.234,5". Empty is no weight; null is something that could not be read. */
+export function readWeight(s: string): { v: number; unit: 'kg' | 'lb' | null } | null {
+  const m = /^([-−+]?)\s*([\d.,\s]+?)\s*(kgs?|lbs?)?\.?$/i.exec(s.trim());
+  if (!s.trim()) return { v: 0, unit: null };
+  if (!m) return null;
+  const digits = /^\d{1,3}(\.\d{3})+,\d+$/.test(m[2]) ? m[2].replace(/\./g, '').replace(',', '.') : m[2];
+  const v = parseNum(digits);
+  return v === null ? null : { v: m[1] === '-' || m[1] === '−' ? -v : v, unit: m[3] ? (/^k/i.test(m[3]) ? 'kg' : 'lb') : null };
 }
 /** Stable id, so importing the same file twice changes nothing. */
 const hash = (s: string) => {
@@ -61,12 +78,13 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     res.kind = 'weights';
     const u = /kg/.test(head[w]) ? 'kg' : /lb|pound/.test(head[w]) ? 'lb' : null;
     res.needsUnit = !u;
+    const order = slashOrder(rows.slice(1).map((r) => r[d] ?? ''));
     const seen = new Map<string, BodyDay>();
     rows.slice(1).forEach((r, i) => {
-      const at = readStamp(r[d] ?? ''); const v = parseNum((r[w] ?? '').replace(/[a-z ]+$/i, ''));
+      const at = readStamp(r[d] ?? '', order); const got = readWeight(r[w] ?? ''), v = got?.v ?? null;
       if (!at) return void res.skipped.push({ row: i + 2, why: 'Date not understood' });
       if (v === null || v <= 0) return void res.skipped.push({ row: i + 2, why: 'No weight' });
-      const kg = toKg(v, u ?? unit);
+      const kg = toKg(v, got!.unit ?? u ?? unit);
       if (kg < 25 || kg > 400) return void res.skipped.push({ row: i + 2, why: 'Weight out of range' });
       const day = at.slice(0, 10);
       seen.set(day, { id: day, kg, updatedAt: stampMs });
@@ -75,8 +93,8 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     return res;
   }
 
-  const hevy = col('exercise_title') >= 0;
-  res.kind = hevy ? 'hevy' : 'strong';
+  const hevy = col('exercise_title') >= 0, ours = col('reps_left') >= 0 && col('weight_kg') >= 0;
+  res.kind = ours ? 'ours' : hevy ? 'hevy' : 'strong';
   const dCol = col('start_time', 'date', 'workout_date');
   const endCol = col('end_time');
   const nameCol = col('title', 'workout_name', 'workout');
@@ -87,10 +105,13 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
   const noteCol = col('description', 'workout_notes');
   const headUnit = wCol >= 0 ? (/kg/.test(head[wCol]) ? 'kg' : /lb/.test(head[wCol]) ? 'lb' : null) : null;
   res.needsUnit = !headUnit && wuCol < 0;
+  const timeCol = ours ? col('time') : -1, warmCol = col('warm_up'), easyCol = ours ? col('easy') : -1, leftCol = ours ? col('reps_left') : -1;
+  const order = slashOrder(rows.slice(1).map((r) => r[dCol] ?? ''));
   const pool = [...have];
   const by = new Map<string, Workout>();
   rows.slice(1).forEach((r, i) => {
-    const at = readStamp(r[dCol] ?? '');
+    const when = `${r[dCol] ?? ''}${timeCol >= 0 ? ` ${r[timeCol]}` : ''}`;
+    const at = readStamp(when, order);
     const exName = (r[exCol] ?? '').trim();
     if (!at) return void res.skipped.push({ row: i + 2, why: 'Date not understood' });
     if (!exName) return void res.skipped.push({ row: i + 2, why: 'No exercise name' });
@@ -99,7 +120,8 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     const reps = parseNum(r[repCol] ?? '');
     if (reps === null || reps < 1) return void res.skipped.push({ row: i + 2, why: 'No reps (timed or distance set)' });
     const rowUnit = wuCol >= 0 ? (/kg/i.test(r[wuCol] ?? '') ? 'kg' : 'lb') : headUnit ?? unit;
-    const w = wCol >= 0 ? parseNum(r[wCol] ?? '') ?? 0 : 0;
+    const got = wCol >= 0 ? readWeight(r[wCol] ?? '') : { v: 0, unit: null };
+    if (!got) return void res.skipped.push({ row: i + 2, why: `Weight not understood: ${r[wCol]}` });
     let ex = matchExercise(exName, pool);
     if (!ex) {
       const g = guessKind(exName);
@@ -107,20 +129,23 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
       pool.push(ex);
       res.newExercises.push(ex);
     }
+    if (got.v < 0 && ex.kind !== 'assisted') return void res.skipped.push({ row: i + 2, why: 'A weight below zero, on a lift that is not assisted' });
     const wName = (r[nameCol] ?? '').trim() || 'Workout';
-    const k = `${r[dCol]}|${wName}`;
+    const k = `${when}|${wName}`;
     let wo = by.get(k);
     if (!wo) {
-      const end = endCol >= 0 ? readStamp(r[endCol] ?? '') : null;
+      const end = endCol >= 0 ? readStamp(r[endCol] ?? '', order) : null;
       wo = { id: `imp-${hash(k)}`, name: wName, start: at, ...(end ? { end } : { end: at }), entries: [], source: res.kind, updatedAt: stampMs };
       const note = noteCol >= 0 ? (r[noteCol] ?? '').trim() : '';
       if (note) wo.note = note;
+      if (easyCol >= 0 && r[easyCol] === 'yes') wo.easy = true;
       by.set(k, wo);
     }
     let en: Entry | undefined = wo.entries.find((e) => e.exerciseId === ex!.id);
     if (!en) { en = { exerciseId: ex.id, sets: [] }; wo.entries.push(en); }
     const rpe = rpeCol >= 0 ? parseNum(r[rpeCol] ?? '') : null;
-    en.sets.push({ kg: toKg(Math.abs(w), rowUnit), reps: Math.round(reps), done: true, ...(rpe !== null && rpe >= 5 && rpe <= 10 ? { rir: 10 - rpe } : {}), ...(/^w/.test(type) ? { warm: true } : {}) });
+    const rir = leftCol >= 0 ? parseNum(r[leftCol] ?? '') : null;
+    en.sets.push({ kg: toKg(Math.abs(got.v), got.unit ?? rowUnit), reps: Math.round(reps), done: true, ...(rpe !== null && rpe >= 5 && rpe <= 10 ? { rir: 10 - rpe } : rir !== null ? { rir } : {}), ...(/^w/.test(type) || (warmCol >= 0 && r[warmCol] === 'yes') ? { warm: true } : {}) });
     res.sets++;
   });
   res.workouts = [...by.values()].sort((a, b) => a.start.localeCompare(b.start));

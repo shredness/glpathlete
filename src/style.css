@@ -324,3 +324,5 @@ dialog::backdrop { background: rgb(4 24 30 / .62); }
 .stack + .hint { margin-top: 10px; }
 .two + .hint { margin-top: 6px; }
 .shotweek + p { margin-top: 10px; }
+.check.inset { margin: 0 var(--gut) 10px; }
+.sheet .toasts { left: 0; bottom: calc(86px + env(safe-area-inset-bottom)); }

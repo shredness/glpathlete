@@ -3,7 +3,7 @@ import { BackupError, checkData, makeBackup, merge, readBackup } from '../../src
 import { parseCsv, toCsv } from '../../src/core/csv';
 import { empty } from '../../src/core/defaults';
 import { calendar, fold } from '../../src/core/ics';
-import { importCsv, readStamp } from '../../src/core/importers';
+import { importCsv, readStamp, readWeight, slashOrder } from '../../src/core/importers';
 import { sampleData } from '../../src/core/sample';
 import { restedSite } from '../../src/core/sites';
 
@@ -81,3 +81,41 @@ describe('calendar', () => {
   });
 });
 it('suggests the place rested longest', () => { expect(restedSite([], T)).toBe('belly-ll'); });
+
+describe('damaged and odd files', () => {
+  const break_ = (f: (d: any) => void) => { const d: any = structuredClone(sampleData(T)); f(d); return () => checkData(d); };
+  it('refuses nested damage that would crash a screen later', () => {
+    expect(break_(() => {})).not.toThrow();
+    for (const f of [
+      (d: any) => { d.protocols[0].steps = []; }, (d: any) => { d.protocols[0].steps[0].schedule.times = null; }, (d: any) => { d.doses[0].at = 'yesterday'; },
+      (d: any) => { d.doses[0].amount = '5'; }, (d: any) => { d.workouts[0].entries[0].sets[0].kg = null; }, (d: any) => { d.body[0].id = '2026-02-31'; },
+      (d: any) => { d.vials[0].mixedOn = 'soon'; }, (d: any) => { d.workouts[0].updatedAt = 'x'; },
+    ]) expect(break_(f)).toThrow(/damaged/);
+  });
+  it('drops settings it cannot use instead of taking them', () => {
+    const d: any = structuredClone(sampleData(T)); d.settings.startDay = 'nope'; d.settings.weightUnit = 5; d.settings.strange = true;
+    const s: any = checkData(d).settings; expect(s.startDay).toBeNull(); expect(typeof s.weightUnit).toBe('string'); expect(s.strange).toBeUndefined();
+  });
+  it('joins the two halves of a check-in made on two phones', () => {
+    const a = empty(), b = empty();
+    a.body = [{ id: T, kg: 90, updatedAt: 5 }]; b.body = [{ id: T, proteinG: 150, updatedAt: 9 }];
+    for (const m of [merge(a, b), merge(b, a)]) expect(m.data.body[0]).toMatchObject({ kg: 90, proteinG: 150 });
+  });
+  it('reads weights with signs, units and either decimal mark', () => {
+    expect(readWeight('-20')).toEqual({ v: -20, unit: null }); expect(readWeight('100 kg')).toEqual({ v: 100, unit: 'kg' }); expect(readWeight('225lbs')).toEqual({ v: 225, unit: 'lb' });
+    expect(readWeight('1.234,5')!.v).toBe(1234.5); expect(readWeight('72,5')!.v).toBe(72.5); expect(readWeight('')!.v).toBe(0); expect(readWeight('heavy')).toBeNull();
+  });
+  it('reads the dates of other languages, and slashes only once the order is clear', () => {
+    expect(readStamp('28.03.2025')).toBe('2025-03-28T12:00'); expect(readStamp('3 déc. 2025, 18:05')).toBe('2025-12-03T18:05'); expect(readStamp('12 März 2025, 07:00')).toBe('2025-03-12T07:00');
+    expect(slashOrder(['03/04/2025', '25/04/2025'])).toBe('dmy'); expect(slashOrder(['03/04/2025', '04/25/2025'])).toBe('mdy'); expect(slashOrder(['03/04/2025'])).toBeNull(); expect(slashOrder(['25/04/2025', '04/25/2025'])).toBeNull();
+  });
+  it('says which rows it had to leave out', () => {
+    const r = importCsv('title,start_time,exercise_title,set_type,weight_kg,reps\nA,"1 Mar 2026, 07:00",Squat (Barbell),normal,heavy,5\nA,"1 Mar 2026, 07:00",Squat (Barbell),normal,100,5', 'kg', empty().exercises, 1);
+    expect(r.sets).toBe(1); expect(r.skipped).toEqual([{ row: 2, why: 'Weight not understood: heavy' }]);
+  });
+  it('takes back its own workouts CSV', () => {
+    const r = importCsv('date,time,workout,easy,exercise,set,warm_up,weight_kg,reps,reps_left\n2026-03-01,07:15,Push,yes,Bench press,1,yes,40,8,\n2026-03-01,07:15,Push,yes,Bench press,2,,80,5,2', 'lb', empty().exercises, 1);
+    expect(r).toMatchObject({ kind: 'ours', needsUnit: false, sets: 2, newExercises: [] }); expect(r.workouts[0]).toMatchObject({ start: '2026-03-01T07:15', easy: true });
+    expect(r.workouts[0].entries[0].sets).toMatchObject([{ kg: 40, warm: true }, { kg: 80, reps: 5, rir: 2 }]);
+  });
+});

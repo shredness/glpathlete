@@ -14,7 +14,12 @@ export function watchForUpdates() {
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   }).catch(() => { /* no offline copy here, such as inside a preview frame; the app still works */ });
-  let once = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });
+  // only the tab that asked reloads itself; another one may have a half-filled form open
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (asked) location.reload(); });
 }
-export const applyUpdate = () => waiting.value?.postMessage('update');
+let asked = false;
+export function applyUpdate() {
+  if (asked || waiting.value?.state === 'activated') return location.reload();
+  asked = true;
+  waiting.value?.postMessage('update');
+}

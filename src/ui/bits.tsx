@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
+import { storage } from '../store';
 import { ambiguous, parseNum } from '../core/units';
 
 const PATHS: Record<string, string> = {
@@ -20,6 +21,11 @@ export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
 export function Sheet({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const touched = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  /** a stray tap outside or Escape must not throw away what was typed */
+  const leave = () => { if (touched.current) setLeaving(true); else onClose(); };
+  const mark = (e: Event) => { const t = e.target as HTMLElement; if (e.type === 'input' ? (t as HTMLInputElement).type !== 'search' : t.closest('[aria-pressed], .chip')) touched.current = true; };
   useEffect(() => {
     const el = ref.current!;
     const back = document.activeElement as HTMLElement | null;
@@ -27,12 +33,14 @@ export function Sheet({ title, onClose, children, foot, wide }: { title: string;
     return () => { if (el.open) el.close(); back?.focus?.(); };
   }, []);
   return (
-    <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); leave(); }} onMouseDown={(e) => { if (e.target === ref.current) leave(); }} onInput={mark} onClick={mark}>
       <div class="sheet-in">
         <header class="sheet-head"><h2 id={id} tabIndex={-1} autofocus>{title}</h2><button class="icon" type="button" aria-label="Close" onClick={onClose}><Icon n="x" /></button></header>
         <div class="sheet-body">{children}</div>
-        {foot && <footer class="sheet-foot">{foot}</footer>}
+        {storage.value === 'full' && <p class="check stop inset" role="alert">That was not saved. This device may be out of space. Free some, then try again.</p>}
+        {leaving ? <div class="sheet-foot" role="alertdialog" aria-label="Leave without saving?"><button type="button" class="btn ghost" onClick={onClose}>Leave without saving</button><button type="button" class="btn" onClick={() => setLeaving(false)}>Keep going</button></div> : foot && <footer class="sheet-foot">{foot}</footer>}
       </div>
+      <Toasts />
     </dialog>
   );
 }

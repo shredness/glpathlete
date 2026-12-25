@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals';
-const read = () => decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'today';
+const read = () => { const h = location.hash.replace(/^#\/?/, ''); try { return decodeURIComponent(h) || 'today'; } catch { return 'today'; } };
 export const route = signal(read());
 addEventListener('hashchange', () => { const n = read(); if (n !== route.value) { route.value = n; scrollTo(0, 0); } });
 export const page = computed(() => route.value.split('/')[0]);

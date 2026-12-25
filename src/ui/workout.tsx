@@ -5,21 +5,24 @@ import { AREAS } from '../core/exercises';
 import { against, isWork, records, sessionMap } from '../core/strength';
 import type { Entry, Exercise, LiftKind, Routine, Workout, WorkSet } from '../core/types';
 import { fromKg, showKg, toKg } from '../core/units';
-import { data, day, loadDraft, put, remove, saveDraft, settings, uid } from '../store';
+import { data, day, loadDraft, put, remove, saveDraft, settings, uid, whenDraftChanges } from '../store';
 import { ask, Field, Icon, Num, Seg, Sheet, Switch, toast } from './bits';
 import { go } from './route';
 
 export const draft = signal<Workout | null>(null);
 const rest = signal<{ until: number; total: number } | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
-export async function bootDraft() { draft.value = await loadDraft(); }
+let unsaved = false;
+const flush = () => { clearTimeout(timer); if (unsaved) { unsaved = false; void saveDraft(draft.value); } };
+export async function bootDraft() { draft.value = await loadDraft(); whenDraftChanges((w) => { clearTimeout(timer); unsaved = false; draft.value = w; }); }
 export function setDraft(w: Workout | null) {
   draft.value = w;
   clearTimeout(timer);
-  if (!w) void saveDraft(null); else timer = setTimeout(() => void saveDraft(draft.value), 250);
+  unsaved = true;
+  if (!w) flush(); else timer = setTimeout(flush, 60);
 }
-addEventListener('pagehide', () => { if (draft.value) void saveDraft(draft.value); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && draft.value) void saveDraft(draft.value); });
+addEventListener('pagehide', flush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
 export const exById = (id: string): Exercise => data.value.exercises.find((e) => e.id === id) ?? { id, name: 'Deleted exercise', area: 'Other', kind: 'weight', updatedAt: 0 };
 

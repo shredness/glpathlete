@@ -1,8 +1,8 @@
-import { render } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { render, type ComponentChildren } from 'preact';
+import { useEffect, useErrorBoundary } from 'preact/hooks';
 import './style.css';
-import { boot, eraseAll, ready, setSettings, settings, storage } from './store';
-import { ask, AskSheet, Icon, Toasts } from './ui/bits';
+import { boot, data, day, eraseAll, ready, setSettings, settings, storage } from './store';
+import { ask, AskSheet, download, Icon, Toasts } from './ui/bits';
 import { Peptides, ProtocolPage } from './ui/protocol';
 import { Progress } from './ui/progress';
 import { Report } from './ui/report';
@@ -17,6 +17,13 @@ import { applyUpdate, waiting, watchForUpdates } from './update';
 const TABS = [['today', 'Today', 'today'], ['train', 'Train', 'train'], ['peptides', 'Peptides', 'vial'], ['progress', 'Progress', 'progress'], ['you', 'You', 'you']] as const;
 const HOME: Record<string, string> = { workout: 'train', log: 'train', lift: 'progress', protocol: 'peptides', report: 'progress', method: 'you' };
 
+/** If a screen cannot be drawn, the data is still there: say so and hand it over. */
+function Guard({ children }: { children: ComponentChildren }) {
+  const [err, reset] = useErrorBoundary((e) => console.error(e));
+  if (!err) return <>{children}</>;
+  return <main><div class="pagetitle"><h1>This screen could not open</h1></div><p>Your log is still on this device. Save a copy of it, then try another screen.</p><div class="stack"><button type="button" class="btn" onClick={() => download(`glpathlete-rescue-${day.value}.json`, JSON.stringify({ app: 'glpathlete', format: 1, exportedAt: new Date().toISOString(), data: data.value }), 'application/json')}>Save a copy</button><button type="button" class="btn ghost" onClick={() => reset()}>Try again</button></div></main>;
+}
+
 function App() {
   const s = settings.value, pg = page.value;
   useEffect(() => { if (s.theme === 'auto') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = s.theme; }, [s.theme]);
@@ -28,10 +35,10 @@ function App() {
     <div class="shell">
       <nav aria-label="Main"><p class="brand">glpathlete</p>{TABS.map(([id, l, i]) => <button type="button" key={id} aria-current={tab === id || (id === 'today' && !TABS.some((x) => x[0] === tab)) ? 'page' : undefined} onClick={() => go(id)}><Icon n={i} size={24} /><span>{l}</span></button>)}</nav>
       <div class="page">
-        {s.sample && <div class="strip"><span>Sample data for an invented lifter.</span><button type="button" onClick={() => ask({ title: 'Start your own log?', body: 'The sample data goes. Nothing of yours is in it.', yes: 'Start fresh', run: async () => { setDraft(null); const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); go('today'); } })}>Start my own</button></div>}
+        {s.sample && <div class="strip"><span>Sample data for an invented lifter.</span><button type="button" onClick={() => ask({ title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { setDraft(null); const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); go('today'); } })}>Start my own</button></div>}
         {storage.value !== 'ok' && <div class="strip bad" role="alert"><span>{storage.value === 'full' ? 'The last change was not saved. This device may be out of space. Free some, then try again.' : 'This browser is not letting the app store anything. Entries vanish when you close it. A private window often does this.'}</span>{storage.value === 'full' && <button type="button" onClick={() => { storage.value = 'ok'; void setSettings({}); }}>Try again</button>}</div>}
         {waiting.value && !draft.value && <div class="strip"><span>A new version is ready.</span><button type="button" onClick={applyUpdate}>Update</button></div>}
-        {view}
+        <Guard key={pg}>{view}</Guard>
       </div>
       <AskSheet /><Toasts />
     </div>

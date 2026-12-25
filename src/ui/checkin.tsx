@@ -13,6 +13,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const cur = data.value.body.find((b) => b.id === d && !b.deleted);
   const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? (s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
   const [f, setF] = useState(init(cur));
+  const [from, setFrom] = useState(init(cur));
   const [sure, setSure] = useState(false);
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const kg = f.kg ? toKg(f.kg, s.weightUnit) : null;
@@ -22,17 +23,23 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75);
   async function submit() {
     if (odd || badFat || (jump && !sure)) return;
+    // only what was changed here is written, over the record as it is now: another tab may have added to it
+    const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
     const eff = Object.fromEntries(Object.entries(f.effects).filter(([, v]) => v > 0));
-    const answered = f.energy !== null || Object.keys(eff).length > 0 || cur?.effects;
-    const rec: BodyDay = {
-      id: d, updatedAt: 0, ...(kg ? { kg } : {}), ...(f.protein !== null ? { proteinG: f.protein } : {}), ...(f.energy !== null ? { energy: f.energy } : {}), ...(answered ? { effects: eff } : {}),
-      ...(f.waist ? { waistCm: s.lengthUnit === 'in' ? f.waist * CM_PER_IN : f.waist } : {}), ...(f.fat ? { fatPct: f.fat } : {}), ...(f.note.trim() ? { note: f.note.trim() } : {}),
-    };
+    const rec: BodyDay = { ...(data.value.body.find((b) => b.id === d && !b.deleted) ?? {}), id: d, updatedAt: 0 };
+    const write = <K extends keyof BodyDay>(k: K, v: BodyDay[K] | undefined | null) => { if (v === undefined || v === null || v === '') delete rec[k]; else rec[k] = v; };
+    if (!same('kg')) write('kg', kg);
+    if (!same('protein')) write('proteinG', f.protein);
+    if (!same('energy')) write('energy', f.energy);
+    if (!same('effects') || (!same('energy') && !rec.effects)) write('effects', eff);
+    if (!same('waist')) write('waistCm', f.waist && (s.lengthUnit === 'in' ? f.waist * CM_PER_IN : f.waist));
+    if (!same('fat')) write('fatPct', f.fat);
+    if (!same('note')) write('note', f.note.trim());
     const old = data.value.body.find((b) => b.id === d);
     if (await put('body', rec)) { toast('Check-in saved', () => put('body', old ?? { ...rec, deleted: true })); onClose(); }
   }
   return (
-    <Sheet title="Check in" onClose={onClose} foot={<button type="button" class="btn" disabled={!!jump && !sure} onClick={submit}>Save check-in</button>}>
+    <Sheet title={d === day.value ? 'Check in' : `Check in for ${relDay(d, day.value)}`} onClose={onClose} foot={<button type="button" class="btn" disabled={!!jump && !sure} onClick={submit}>Save check-in</button>}>
       <p class="hint">Fill in what you have. Nothing here is required.</p>
       <div class="two">
         <Field label="Weight" error={odd ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.kg} onChange={(v) => { set({ kg: v }); setSure(false); }} unit={s.weightUnit} big />}</Field>
@@ -48,7 +55,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
         <div class="two"><Field label="Waist">{(id) => <Num id={id} value={f.waist} onChange={(v) => set({ waist: v })} unit={s.lengthUnit} />}</Field>
           <Field label="Body fat" error={badFat ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.fat} onChange={(v) => set({ fat: v })} unit="%" />}</Field></div>
         <Field label="Note">{(id) => <textarea id={id} rows={2} value={f.note} onInput={(e) => set({ note: e.currentTarget.value })} />}</Field>
-        <Field label="Day">{(id) => <input id={id} type="date" max={day.value} value={d} onChange={(e) => { const v = e.currentTarget.value; if (!v || v > day.value) return; setD(v); setF(init(data.value.body.find((b) => b.id === v && !b.deleted))); }} />}</Field>
+        <Field label="Day">{(id) => <input id={id} type="date" max={day.value} value={d} onChange={(e) => { const v = e.currentTarget.value; if (!v || v > day.value) return; const b = init(data.value.body.find((x) => x.id === v && !x.deleted)); setD(v); setF(b); setFrom(b); setSure(false); }} />}</Field>
       </details>
     </Sheet>
   );

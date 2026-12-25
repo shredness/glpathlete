@@ -18,8 +18,14 @@ const serviceWorker = (): Plugin => ({
   },
 });
 
+/** The browser itself enforces that nothing is sent anywhere. Only in the build: the dev server needs more room. */
+const lockdown = (): Plugin => ({
+  name: 'csp', apply: 'build',
+  transformIndexHtml: () => [{ tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy', content: "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" } }],
+});
+
 export default defineConfig({
   base: './',
-  plugins: [preact(), serviceWorker()],
+  plugins: [preact(), serviceWorker(), lockdown()],
   build: { target: 'es2022', assetsInlineLimit: 0 },
 });

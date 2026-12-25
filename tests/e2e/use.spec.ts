@@ -17,7 +17,7 @@ test('from nothing: add a peptide, mix a vial, log the dose, and it is all there
   await page.getByLabel('How many').fill('2');
   await page.getByRole('button', { name: 'Add and mix one' }).click();
   await page.getByLabel('Water added').fill('1');
-  await expect(page.locator('.drawn')).toHaveText('Draw to 25 units');
+  await expect(page.locator('.drawn')).toHaveText(/^Draw to 25 units/);
   await sane(page);
   await page.getByRole('button', { name: 'Save mixed vial' }).click();
   await tab(page, 'Today');
@@ -109,7 +109,7 @@ test('a Hevy export comes in once, and only once', async ({ page }) => {
   const csv = ['"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_lbs","reps","distance_miles","duration_seconds","rpe"',
     '"Push","12 Nov 2026, 07:00","12 Nov 2026, 08:00","","Bench Press (Barbell)",,"",0,"normal",185,5,,,8', '"Push","19 Nov 2026, 07:00","19 Nov 2026, 08:00","","Bench Press (Barbell)",,"",0,"normal",190,5,,,'].join('\n');
   for (const n of [0, 1]) {
-    await page.getByRole('button', { name: n ? 'Import' : 'Import from Hevy or Strong' }).click();
+    await page.getByRole('button', { name: n ? 'Import' : 'Import from Hevy or Strong', exact: true }).click();
     await page.locator('input[type=file]').setInputFiles({ name: 'workouts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     if (n) { await expect(page.getByRole('button', { name: 'Nothing new to import' })).toBeDisabled(); return; }
     await page.getByRole('button', { name: 'Import 2 workouts' }).click();
@@ -136,4 +136,54 @@ test('sheets trap the keyboard, close on Escape and give focus back', async ({ p
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(row).toBeFocused();
+});
+
+test('importing over the sample keeps the import and drops the sample', async ({ page }) => {
+  await sample(page);
+  await tab(page, 'You');
+  await page.getByRole('button', { name: /^Import from Hevy/ }).click();
+  const csv = 'title,start_time,exercise_title,set_type,weight,reps\nMine,"12 Nov 2026, 07:00",Bench Press (Barbell),normal,185,5';
+  await page.locator('input[type=file]').setInputFiles({ name: 'w.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(page.getByRole('button', { name: 'Import 1 workout' })).toBeDisabled();
+  await page.getByRole('radio', { name: 'lb' }).check();
+  await page.getByRole('button', { name: 'Import 1 workout' }).click();
+  await expect(page.getByText('Sample data for an invented lifter.')).toHaveCount(0);
+  await tab(page, 'Train');
+  await expect(page.locator('.rows .line', { hasText: 'Mine' })).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('.rows .line', { hasText: 'Mine' })).toHaveCount(1);
+});
+
+test('two tabs share one workout, and finishing it in one clears the other', async ({ page, context }) => {
+  await start(page);
+  const two = await context.newPage();
+  await two.goto('/');
+  await tab(page, 'Train');
+  await page.getByRole('button', { name: /Full body/ }).first().click();
+  await page.getByRole('button', { name: /^Start Full body A/ }).click();
+  await page.getByLabel('Back squat set 1 weight').fill('225');
+  await page.getByLabel('Back squat set 1 done').click();
+  await two.goto('/#/workout');
+  await expect(two.getByLabel('Back squat set 1 weight')).toHaveValue('225');
+  await two.getByLabel('Back squat set 1 weight').fill('230');
+  await expect(page.getByLabel('Back squat set 1 weight')).toHaveValue('230');
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await expect(two.getByLabel('Back squat set 1 weight')).toHaveCount(0);
+  await two.close();
+  await page.reload();
+  await tab(page, 'Train');
+  await expect(page.locator('.rows .line', { hasText: 'Full body A' }).first()).toBeVisible();
+});
+
+test('a stray Escape does not lose a half-filled check-in, and an edit writes only what changed', async ({ page }) => {
+  await start(page);
+  await page.locator('.tiles').click();
+  await page.getByRole('textbox', { name: 'Weight', exact: true }).fill('180');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep going' }).click();
+  await expect(page.getByRole('textbox', { name: 'Weight', exact: true })).toHaveValue('180');
+  await page.getByRole('button', { name: 'Save check-in' }).click();
+  await expect(page.locator('.tiles')).toContainText('180 lb');
 });

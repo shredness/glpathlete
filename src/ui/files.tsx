@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { BackupError, makeBackup, readBackup } from '../core/backup';
 import { toCsv } from '../core/csv';
+import { empty } from '../core/defaults';
 import { fmtDay } from '../core/dates';
 import { calendar } from '../core/ics';
 import { importCsv, type ImportResult } from '../core/importers';
@@ -8,39 +9,47 @@ import { isRunning } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data, Workout } from '../core/types';
 import { num } from '../core/units';
-import { data, day, restore, save, setSettings, settings } from '../store';
+import { data, day, eraseAll, restore, save, setSettings, settings } from '../store';
 import { download, Field, Seg, Sheet, Switch, toast } from './bits';
-import { exById } from './workout';
+import { exById, setDraft } from './workout';
 
 export function ImportSheet({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('');
-  const [unit, setUnit] = useState(settings.value.weightUnit);
+  const [unit, setUnit] = useState<'lb' | 'kg' | ''>('');
   const [res, setRes] = useState<ImportResult | null>(null);
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(0);
   const run = (t: string, u: 'lb' | 'kg') => {
-    const r = importCsv(t, u, data.value.exercises, Date.now());
+    const r = importCsv(t, u, settings.value.sample ? empty().exercises : data.value.exercises, Date.now());
     if (r.kind === 'unknown') { setErr('This file has no columns this app knows. It reads Hevy and Strong exports, and any list with a date and a weight column.'); setRes(null); } else { setErr(''); setRes(r); }
   };
-  const have = new Set(data.value.workouts.filter((w) => !w.deleted).map((w) => w.id));
-  const fresh = res?.workouts.filter((w) => !have.has(w.id)) ?? [];
-  const oldDays = new Set(data.value.body.filter((b) => !b.deleted && b.kg).map((b) => b.id));
+  // the same workout can come back from another file, or from this app's own CSV
+  const sameAs = (w: Workout) => `${w.start}|${w.name}`;
+  const have = new Set(data.value.workouts.filter((w) => !w.deleted).flatMap((w) => [w.id, sameAs(w)]));
+  const fresh = settings.value.sample ? res?.workouts ?? [] : res?.workouts.filter((w) => !have.has(w.id) && !have.has(sameAs(w))) ?? [];
+  const oldDays = new Set(settings.value.sample ? [] : data.value.body.filter((b) => !b.deleted && b.kg).map((b) => b.id));
   const freshBody = res?.body.filter((b) => !oldDays.has(b.id)) ?? [];
   const n = fresh.length + freshBody.length;
   async function go() {
+    setBusy(n);
+    // the sample makes way first, or a real history would be thrown out with it later
+    if (settings.value.sample) { const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); setDraft(null); }
     const merged = freshBody.map((b) => ({ ...(data.value.body.find((x) => x.id === b.id && !x.deleted) ?? {}), ...b }));
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
     if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...merged.map((r) => ({ c: 'body' as const, r }))])) {
       onClose();
       const ids = [...fresh];
       toast(fresh.length ? `${fresh.length} workouts imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save(ids.map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : undefined);
-    }
+    } else setBusy(0);
   }
   return (
-    <Sheet title="Import" onClose={onClose} foot={res ? <button type="button" class="btn" disabled={!n} onClick={go}>{n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
+    <Sheet title="Import" onClose={onClose} foot={res ? <button type="button" class="btn" disabled={!n || !!busy || (res.needsUnit && !unit)} onClick={go}>{busy ? `Importing ${busy}` : n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
       <p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here. A plain list of dates and weights works too.</p>
-      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } const t = await f.text(); setText(t); run(t, unit); }} /></label>
+      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } const t = await f.text(); setText(t); run(t, unit || settings.value.weightUnit); }} /></label>
       {err && <p class="check stop">{err}</p>}
-      {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit} onChange={(v) => { setUnit(v); run(text, v); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
+      {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(text, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
+      {res && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
+      {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps/.test(x.why)) && <p class="check stop">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
       {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
         {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} exercises are new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}
         {res.skipped.length > 0 && <details><summary>{res.skipped.length} rows cannot be used</summary><ul>{res.skipped.slice(0, 30).map((s) => <li key={s.row}>Row {s.row}: {s.why}</li>)}</ul></details>}</div>}
@@ -82,7 +91,7 @@ export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?
   };
   return (
     <Sheet title="Restore or merge" onClose={onClose} foot={need ? <button type="button" class="btn" disabled={!pass || busy} onClick={() => run(text, pass)}>{busy ? 'Opening' : 'Open backup'}</button> : undefined}>
-      <p>What is already here stays. Where both have the same entry, the one edited last wins.</p>
+      <p>{settings.value.sample ? 'The sample data makes way for your backup.' : 'What is already here stays. Where both have the same entry, the one edited last wins.'}</p>
       <label class="btn ghost wide file">Choose a backup file<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; const t = await f.text(); setText(t); setNeed(false); void run(t, ''); }} /></label>
       {need && <Field label="Passphrase">{(id) => <input id={id} type="text" autocomplete="off" autocapitalize="none" spellcheck={false} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />}</Field>}
       {err && <p class="check stop">{err}</p>}
