@@ -449,3 +449,5 @@ dl.back dt { color: var(--soft); font-size: .9375rem; }
 .asked { display: flex; flex-wrap: wrap; gap: 0 20px; } .asked .link { min-height: 44px; }
 .two + .btn.wide { margin-top: 16px; }
 .chips.add4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 10px; } .add4 .chip { padding-inline: 4px; text-align: center; } .add4 + .hint { margin-top: 8px; }
+.told > * + * { margin-top: 10px; } .told .two { margin-top: 0; }
+details + .btn.file { margin-top: 14px; }

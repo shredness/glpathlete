@@ -47,11 +47,11 @@ function FromUnits({ unit, use }: { unit: DoseUnit; use: (v: number) => void }) 
   const [u, setU] = useState<number | null>(null), [mg, setMg] = useState<number | null>(null);
   const ok = !!u && u > 0 && u <= 300 && !!mg && mg > 0 && mg <= 200, v = ok ? convert((u! / 100) * mg!, 'mg', unit) : null, out = v === null ? null : Number(v.toPrecision(6));
   return (
-    <details><summary>I was told units, not {unit}</summary>
+    <details class="told"><summary>I was told units, not {unit}</summary>
       <div class="two"><Field label="Units">{(id) => <Num id={id} value={u} onChange={setU} />}</Field><Field label="mg in each mL">{(id) => <Num id={id} value={mg} onChange={setMg} />}</Field></div>
       <p class="hint">The strength is on the vial, as mg/mL. 100 units on an insulin syringe are 1 mL.</p>
       {out !== null && <p>{num(u!, 1)} units of {num(mg!, 2)} mg/mL is <b>{showDose(out, unit)}</b>.</p>}
-      {out !== null && <button type="button" class="btn ghost wide" onClick={() => use(out)}>Use {showDose(out, unit)}</button>}
+      {out !== null && <button type="button" class="btn ghost wide" onClick={(e) => { e.currentTarget.closest('details')!.open = false; use(out); }}>Use {showDose(out, unit)}</button>}
     </details>
   );
 }
