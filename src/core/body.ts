@@ -60,6 +60,7 @@ export const EFFECTS: { id: string; name: string; urgent?: boolean }[] = [
   { id: 'constipation', name: 'Constipation' },
   { id: 'diarrhea', name: 'Diarrhea', urgent: true },
   { id: 'reflux', name: 'Reflux' },
+  { id: 'little', name: 'Ate very little' },
   { id: 'fatigue', name: 'Fatigue' },
   { id: 'headache', name: 'Headache' },
   { id: 'dizzy', name: 'Dizziness' },

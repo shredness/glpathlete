@@ -154,20 +154,42 @@ export interface StepRow {
 }
 /** One row per dose: what weight, strength and side effects did while on it. */
 export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
+  let m = rowsOf.get(o);
+  if (!m) rowsOf.set(o, m = new Map());
+  const had = m.get(p);
+  if (had) return had;
+  const out = doseRows(d, p, o);
+  m.set(p, out);
+  return out;
+}
+/** Asked for by several screens and cards, and the slowest thing here after years of logging. */
+const rowsOf = new WeakMap<Overview, Map<Protocol, StepRow[]>>();
+/** Weeks without it, from a stop and a restart. Shorter ones are a missed dose, not a stretch of their own. */
+const breaks = (p: Protocol) => (p.pauses ?? []).filter((x) => daysBetween(x.from, x.to) >= 13);
+/** Another incretin drug that took over after this one was stopped: from then on the time is not "off" anything. */
+export function successor(d: Data, p: Protocol): { p: Protocol; from: Day } | null {
+  if (!p.endDate || !compound(p.compoundId)?.incretin) return null;
+  return d.protocols.filter((x) => x.id !== p.id && !x.deleted && x.steps.length && compound(x.compoundId)?.incretin).map((x) => ({ p: x, from: stepsTaken(d, x, '9998-12-31')[0]?.from ?? sortedSteps(x)[0].from })).filter((x) => x.from > addDays(p.steps[0].from, 1) && (!x.p.endDate || x.p.endDate > p.endDate!)).sort((a, b) => a.from.localeCompare(b.from))[0] ?? null;
+}
+function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
   const steps = stepsTaken(d, p, o.asOf);
   // consecutive steps at the same amount are one dose
-  const merged: { step: Step; from: Day; to: Day }[] = [];
+  const merged: { step: Step; from: Day; to: Day; off?: boolean }[] = [];
   steps.forEach(({ step: s, from }, i) => {
     const next = steps[i + 1];
     let to = next ? addDays(next.from, -1) : o.asOf;
     if (p.endDate && p.endDate < to) to = p.endDate;
+    // weeks off in the middle belong to no dose, and what follows is a new stretch even at the same amount
+    const gap = breaks(p).find((x) => x.to < from && (!i || x.from > steps[i - 1].from) && (!next || x.from < next.from)), before = merged.at(-1);
+    if (gap && before && !before.off) { before.to = addDays(gap.from, -1); merged.push({ step: before.step, from: gap.from, to: addDays(from, -1), off: true }); }
     const prev = merged.at(-1);
-    if (prev && prev.step.amount === s.amount) prev.to = to;
+    if (prev && !prev.off && prev.step.amount === s.amount) prev.to = to;
     else merged.push({ step: s, from, to });
   });
   // what happens after stopping is a question people ask, and none of the doses answers it
   const out: { step: Step; from: Day; to: Day; off?: boolean }[] = merged.filter((m) => m.to >= m.from);
-  if (p.endDate && p.endDate < o.asOf && out.length) out.push({ step: out.at(-1)!.step, from: addDays(p.endDate, 1), to: o.asOf, off: true });
+  const after = successor(d, p), offTo = after && after.from <= o.asOf ? addDays(after.from, -1) : o.asOf;
+  if (p.endDate && p.endDate < offTo && out.length) out.push({ step: out.at(-1)!.step, from: addDays(p.endDate, 1), to: offTo, off: true });
   const tr = trend(weighIns(d.body));
   const turns = o.strength.lifts.flatMap((l) => { const x = l.verdict === 'below' ? turned(d, o, l.exercise.id) : null; return x ? [{ exercise: l.exercise, day: x.since }] : []; });
   return out.map((m, i, all) => {
@@ -203,23 +225,27 @@ const NAMED = 0.92;
 export const fell = (xs: LiftChange[]) => xs.filter((x) => x.ratio <= NAMED).sort((a, b) => a.ratio - b.ratio);
 
 /** Two stretches of one lift, read as the best of the same number of sessions. Null under two on either side. */
-function change(a: Session[], b: Session[]): number | null {
+function change(a: Session[], b: Session[], kind: Exercise['kind']): number | null {
   if (a.length < 2 || b.length < 2) return null;
   const k = Math.min(a.length, b.length);
   const r = (f: 'best' | 'plain') => bestOf(b.map((s) => s[f].est), k) / bestOf(a.map((s) => s[f].est), k);
   const some = [...a, ...b].filter((s) => s.best.rir !== undefined).length;
   const out = some > 0 && some < a.length + b.length ? smaller(r('best'), r('plain')) : r('best');
-  return tooFar(top(a)!, top(b)!, out) ? null : out;
+  const x = top(a)!, y = top(b)!;
+  if (tooFar(x, y, out)) return null;
+  // as many reps with a lighter body is not a loss, here or anywhere else
+  const same = kind !== 'weight' && y.reps + (y.rir ?? 0) >= x.reps + (x.rir ?? 0) && (kind === 'assisted' ? y.kg <= x.kg + 0.01 : y.kg >= x.kg - 0.01);
+  return same ? Math.max(1, out) : out;
 }
 /** The two weeks before a step against its own last two weeks, lift by lift, so a change lands on the dose it happened on. */
 function around(d: Data, map: SessionMap, from: Day, to: Day): LiftChange[] {
   const out: LiftChange[] = [];
   for (const [id, all] of map) {
-    const hard = all.filter((s) => !s.easy);
+    const hard = all.filter((s) => !s.easy), ex = d.exercises.find((e) => e.id === id)!;
     const cut = (x: Day, y: Day) => hard.filter((s) => s.day >= x && s.day <= y);
     const prior = cut(addDays(from, -14), addDays(from, -1)), late = addDays(to, -13);
-    const ratio = change(prior, cut(late > from ? late : from, to));
-    if (ratio !== null) out.push({ exercise: d.exercises.find((e) => e.id === id)!, ratio, before: change(cut(addDays(from, -28), addDays(from, -15)), prior) });
+    const ratio = change(prior, cut(late > from ? late : from, to), ex.kind);
+    if (ratio !== null) out.push({ exercise: ex, ratio, before: change(cut(addDays(from, -28), addDays(from, -15)), prior, ex.kind) });
   }
   return out;
 }
@@ -250,7 +276,9 @@ export function turned(d: Data, o: Overview, id: string): Turn | null {
   const hard = all.filter((s) => !s.easy && s.day <= o.asOf && (ids.has(s.workoutId) || s.day > first.at(-1)!.day));
   let i = hard.length;
   // the same rules as the verdict: a day too far off in reps says nothing, and as many reps at a lighter body is no drop
-  const fell = (s: Session) => s.best.est < base.est * (1 - HOLD) && !tooFar(base, s.best, s.best.est / base.est) && !(s.best.bw !== null && s.best.kg >= base.kg && s.best.reps + (s.best.rir ?? 0) >= base.reps + (base.rir ?? 0));
+  // held against the middle of the first sessions: against their best, an ordinary low day already reads as the drop
+  const mid = median(first.map((s) => s.best.est))!;
+  const fell = (s: Session) => s.best.est < mid * (1 - HOLD) && !tooFar(base, s.best, s.best.est / mid) && !(s.best.bw !== null && s.best.kg >= base.kg && s.best.reps + (s.best.rir ?? 0) >= base.reps + (base.rir ?? 0));
   while (i > 0 && !ids.has(hard[i - 1].workoutId) && fell(hard[i - 1])) i--;
   const run = hard.slice(i);
   if (run.length < 2) return null;

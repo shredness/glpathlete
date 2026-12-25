@@ -78,6 +78,10 @@ async function readAll(): Promise<Data> {
   return d;
 }
 
+/** What this tab saved while the other tab's change was being read must not be laid over by that older reading. */
+let saves = 0;
+async function reread() { for (let i = 0; i < 5; i++) { const n = saves, d = await readAll(); if (n === saves) { data.value = d; return; } } }
+
 export async function boot() {
   // a database that never answers must not leave an empty screen, nor look like a new start
   const slow = setTimeout(() => { storage.value = 'unread'; ready.value = true; }, 5000);
@@ -95,7 +99,7 @@ export async function boot() {
   clearTimeout(slow);
   void askToKeep();
   ready.value = true;
-  channel?.addEventListener('message', async (e) => { if (e.data?.draft !== undefined) onDraft(e.data.draft); else if (had) { if (!db) db = await open(); data.value = await readAll(); } });
+  channel?.addEventListener('message', async (e) => { if (e.data?.draft !== undefined) onDraft(e.data.draft); else if (had) { if (!db) db = await open(); await reread(); } });
   const tick = () => { clock.value = tens(); if (day.value !== today()) day.value = today(); };
   setInterval(tick, 30_000);
   document.addEventListener('visibilitychange', tick);
@@ -136,8 +140,10 @@ export async function save(writes: Write[], patch?: Partial<Settings>): Promise<
   const first = before.settings.firstUse ?? (writes.length ? today() : null);
   const settings = patch || first !== before.settings.firstUse ? { ...before.settings, firstUse: first, ...patch, updatedAt: stamp } : undefined;
   data.value = { ...lay(before, w), settings: settings ?? before.settings };
+  saves++;
   try {
     await commit(w, settings);
+    saves++;
     if (writes.length && !before.settings.firstUse) void askToKeep();
     if (storage.value === 'full') storage.value = 'ok';
     return true;
@@ -151,11 +157,10 @@ export async function save(writes: Write[], patch?: Partial<Settings>): Promise<
 export const put = <C extends Collection>(c: C, r: Data[C][number]) => save([{ c, r } as Write]);
 export const setSettings = (p: Partial<Settings>) => save([], p);
 
-/** Deletes by marking, so the deletion also reaches a phone this one is merged into. Returns an undo. */
-export async function remove(c: Collection, id: string): Promise<() => Promise<boolean>> {
+/** Deletes by marking, so the deletion also reaches a phone this one is merged into. Returns an undo, or null when it could not be stored. */
+export async function remove(c: Collection, id: string): Promise<(() => Promise<boolean>) | null> {
   const r = (data.value[c] as Rec[]).find((x) => x.id === id);
-  if (!r) return async () => false;
-  await put(c, { ...r, deleted: true } as any);
+  if (!r || !(await put(c, { ...r, deleted: true } as any))) return null;
   return () => put(c, { ...r, deleted: false } as any);
 }
 

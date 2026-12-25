@@ -73,7 +73,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
         if (!isWork(s)) continue;
         if (bw === undefined) bw = weightOn(day, tr);
         const load = loadOf(s, ex, bw);
-        if (load === null) continue;
+        if (load === null || (ex.kind === 'weight' && !(load > 0))) continue;
         volume += load * s.reps; heavy = Math.max(heavy, load);
         const est = e1rm(load, s.reps, s.rir);
         if (est !== null && (!best || est > best.est)) best = { day, kg: s.kg, reps: s.reps, rir: s.rir, load, est, bw };
@@ -138,9 +138,10 @@ function startOf(all: Session[], start: Day): { sessions: Session[]; late: boole
   // where it stood
   const before = hard.filter((s) => s.day >= far && s.day <= hi);
   if (before.length >= 2) return { sessions: before.slice(-3), late: false };
-  // a lift picked up later starts from its own first two sessions
-  const after = hard.filter((s) => s.day >= lo);
-  return { sessions: after.slice(0, 2), late: true };
+  // a lift picked up later starts from its own first two sessions. One first done within two weeks of the start is not
+  // later: a split that comes round to it on day nine began with everything else
+  const after = hard.filter((s) => s.day >= lo), two = after.slice(0, 2);
+  return { sessions: two, late: !(two.length === 2 && two[0].day <= addDays(start, 14) && two[1].day <= addDays(start, 28)) };
 }
 
 /** What the best of k of these would be on average. Using every session makes it steadier than picking k. */
@@ -248,6 +249,16 @@ export function slipping(all: Session[], asOf: Day): { sessions: number; drop: n
   // one notch lighter for the same reps is the smallest change a stack or a dumbbell rack can make
   if (a.bw === null && b.kg - a.kg <= 2.51 && a.reps >= b.reps) return null;
   return left < 0.95 ? { sessions: 2, drop: 1 - left } : null;
+}
+
+/** Three hard sessions running, each under the one before, and the last well under the first: too steady to be wobble. */
+export function sliding(all: Session[], asOf: Day): { sessions: Session[]; drop: number } | null {
+  const hard = evenly(all.filter((s) => !s.easy && s.day <= asOf)), last = hard.slice(-4);
+  if (last.length < 4 || last.at(-1)!.day < addDays(asOf, -10) || last[0].day < addDays(asOf, -42)) return null;
+  const e = last.map((s) => s.best), drop = 1 - e[3].est / e[0].est;
+  if (e.some((b, i) => i > 0 && (b.est >= e[i - 1].est * 0.995 || b.load > e[i - 1].load + 0.01)) || drop < 0.05 || tooFar(e[0], e[3], 1 - drop)) return null;
+  if (e[3].bw !== null && e[3].kg >= e[0].kg - 0.01 && e[3].reps >= e[0].reps) return null;
+  return { sessions: last, drop };
 }
 
 export const median = (xs: number[]): number | null => {

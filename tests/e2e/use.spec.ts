@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 test('from nothing: add a peptide, mix a vial, log the dose, and it is all there after a reload', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Add a peptide' }).click();
+  await page.getByRole('button', { name: /^Add what you take/ }).click();
   await page.getByLabel('Search peptides').fill('tirz');
   await page.getByRole('button', { name: /^Tirzepatide/ }).click();
   await page.getByRole('button', { name: 'Add to my plan' }).click();
@@ -39,9 +39,9 @@ test('a tenfold slip is stopped until it is confirmed', async ({ page }) => {
   await page.locator('.duerow', { hasText: 'Tirzepatide' }).click();
   await page.getByLabel('Dose', { exact: true }).fill('75');
   await expect(page.locator('.check.stop').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Log without a site' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Log dose' })).toBeDisabled();
   await page.getByLabel('Dose', { exact: true }).fill('7.5');
-  await expect(page.getByRole('button', { name: 'Log without a site' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Log dose' })).toBeEnabled();
 });
 
 test('a workout survives closing the app, and finishes into the log', async ({ page }) => {
@@ -109,7 +109,7 @@ test('last time fills in the next time, and supersets, swaps and plates work', a
 
 test('a check-in saves what was filled in and warns about severe pain', async ({ page }) => {
   await start(page);
-  await page.locator('.tiles').click();
+  await page.getByRole('button', { name: /^(Check in|Weigh in)/ }).first().click();
   await page.getByRole('textbox', { name: 'Weight', exact: true }).fill('201.4');
   const pain = page.getByRole('button', { name: /^Stomach pain/ });
   await pain.click(); await pain.click(); await pain.click();
@@ -121,7 +121,7 @@ test('a check-in saves what was filled in and warns about severe pain', async ({
 
 test('a locked backup brings everything back after erasing', async ({ page }) => {
   await start(page);
-  await page.locator('.tiles').click();
+  await page.getByRole('button', { name: /^(Check in|Weigh in)/ }).first().click();
   await page.getByRole('textbox', { name: 'Weight', exact: true }).fill('180');
   await page.getByRole('button', { name: 'Save check-in' }).click();
   await tab(page, 'You');
@@ -163,7 +163,7 @@ test('opens with no connection after the first visit', async ({ page, context })
   await page.reload();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Doses' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Is your strength staying?' })).toBeVisible();
   await context.setOffline(false);
 });
 
@@ -218,7 +218,7 @@ test('two tabs share one workout, and finishing it in one clears the other', asy
 
 test('a stray Escape does not lose a half-filled check-in, and an edit writes only what changed', async ({ page }) => {
   await start(page);
-  await page.locator('.tiles').click();
+  await page.getByRole('button', { name: /^(Check in|Weigh in)/ }).first().click();
   await page.getByRole('textbox', { name: 'Weight', exact: true }).fill('180');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog')).toBeVisible();

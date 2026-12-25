@@ -11,6 +11,7 @@ const text = apple
   ? 'Safari clears a website’s data after seven days of use without a visit. Apps on the Home Screen are left alone. The installed app starts empty, so make a backup here first and restore it there: tap Share, then Add to Home Screen.'
   : 'This browser has not promised to keep your log if the device runs short of space. Install the app from the browser menu, and make a backup now and then.';
 export const KeepNote = () => (atRisk() ? <p class="note">{text}</p> : null);
-export const KeepCard = () => (atRisk() && !settings.value.dismissed.keep ? (
+export const keepShown = () => atRisk() && !settings.value.dismissed.keep;
+export const KeepCard = () => (keepShown() ? (
   <div class="notice todo" role="note"><Icon n="alert" /><div><h3>{apple ? 'Put this on your Home Screen' : 'Keep your log safe'}</h3><p>{text}</p>
     <div class="acts"><button type="button" class="link" onClick={() => go('you')}>Back up</button><button type="button" class="link quiet" onClick={() => setSettings({ dismissed: { ...settings.value.dismissed, keep: day.value } })}>Dismiss</button></div></div></div>) : null);

@@ -1,7 +1,7 @@
 import type { Compound } from './compounds';
 import { addHours, fmtDay, fmtTime, fmtWeekday, hoursBetween, offsetAt } from './dates';
 import { minGapHours } from './schedule';
-import type { BarrelId, Dose, DoseUnit, Protocol, Schedule, Stamp } from './types';
+import type { BarrelId, Dose, DoseUnit, Protocol, Route, Schedule, Stamp } from './types';
 import { convert, num, showDose, toMg } from './units';
 
 export interface Barrel { id: BarrelId; label: string; perMl: number; capacityMl: number; units: number; minor: number }
@@ -58,10 +58,11 @@ export function checkDraw(d: Draw, b: Barrel): Check[] {
  * For someone with no history to compare with. The limits sit far above anything on a label or in a published
  * trial, because they exist only to catch mg typed for mcg. They say nothing about what is a good dose.
  */
-export function checkSize(dose: number | null, unit: DoseUnit, c: Compound | null): Check | null {
+export function checkSize(dose: number | null, unit: DoseUnit, c: Compound | null, route?: Route): Check | null {
   const mg = dose ? toMg(dose, unit) : null;
   if (mg === null || !(mg > 0)) return null;
-  if (c?.farAbove && mg > c.farAbove) return { level: 'stop', text: `${showDose(dose!, unit)} of ${c.name.toLowerCase()} is far more than any dose on a label or in a published trial. Check mg against mcg, and the decimal point.` };
+  const top = (route === 'injection' && c?.farShot) || c?.farAbove;
+  if (c && top && mg > top) return { level: 'stop', text: `${showDose(dose!, unit)} of ${c.name.toLowerCase()} is more than any dose on a label or in a published trial. Were you told a number of units? Units on a syringe are not ${unit}. If not, check mg against mcg, and the decimal point.` };
   if (!c?.farAbove && mg > 50) return { level: 'stop', text: `${showDose(dose!, unit)} is very large for a peptide. Check mg against mcg, and the decimal point.` };
   if (mg < 0.001) return { level: 'care', text: `${showDose(dose!, unit)} is very small. Check mcg against mg.` };
   return null;

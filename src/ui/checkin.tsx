@@ -42,7 +42,9 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
     if (goal) await setSettings({ proteinGoal: goal });
     // only what was changed here is written, over the record as it is now: another tab may have added to it
     const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
-    const eff = Object.fromEntries(Object.entries(effects).filter(([, v]) => v > 0));
+    // one that was logged and taken back is kept as nought, so another copy of the day does not bring it back
+    const was = data.value.body.find((b) => b.id === d && !b.deleted)?.effects ?? {};
+    const eff = Object.fromEntries(Object.entries(effects).filter(([k, v]) => v > 0 || k in was));
     const rec: BodyDay = { ...(data.value.body.find((b) => b.id === d && !b.deleted) ?? {}), id: d, updatedAt: 0 };
     const write = <K extends keyof BodyDay>(k: K, v: BodyDay[K] | undefined | null) => { const gone = new Set(rec.cleared); if (v === undefined || v === null || v === '') { delete rec[k]; gone.add(k); } else { rec[k] = v; gone.delete(k); } if (gone.size) rec.cleared = [...gone]; else delete rec.cleared; };
     if (!same('kg')) write('kg', kg);

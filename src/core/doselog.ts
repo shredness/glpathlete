@@ -90,8 +90,11 @@ function stepsOf(xs: Got[], k: string): Step[] {
   const out: Step[] = [];
   starts.forEach((a, j) => {
     const run = xs.slice(a, starts[j + 1] ?? xs.length), from = run[0].at.slice(0, 10);
+    const all = run.length > 2 ? run : xs, sch = rhythm(all.map((x) => x.at));
+    // one amount in the morning and another at night is not one amount twice a day, and a plan that says so calls every second dose wrong
+    const mixed = sch.times.length > 1 && all.filter((x) => !near(x.v, run[0].v)).length > all.length / 4;
     if (out.at(-1)?.from === from) out.pop();
-    out.push({ id: `s${hash(k + from)}`, from, amount: run[0].v, schedule: rhythm((run.length > 2 ? run : xs).map((x) => x.at)) });
+    out.push({ id: `s${hash(k + from)}`, from, amount: run[0].v, schedule: mixed ? { ...sch, every: 'asNeeded', n: 1, days: [], times: [sch.times[0]] } : sch });
   });
   return out;
 }

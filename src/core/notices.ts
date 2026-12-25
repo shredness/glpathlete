@@ -3,7 +3,8 @@ import { effectName, rate, trend, weighIns } from './body';
 import { compound } from './compounds';
 import { byDose, doseCheck, fell, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
-import { lighterBody, reportLift, slipping, verdictOf, type LiftReport } from './strength';
+import { BIG } from './exercises';
+import { lighterBody, reportLift, sliding, slipping, verdictOf, type LiftReport } from './strength';
 import type { Data, Day, Protocol } from './types';
 import { holder, needsMix } from './portion';
 import { convert, fromKg, num, showDose, withKg } from './units';
@@ -29,7 +30,7 @@ const PROTEIN = { label: 'Clinical Nutrition ESPEN review, 2026', url: 'https://
 const LEAN = { label: 'Meta-analysis of 20 trials, 2026', url: 'https://doi.org/10.1111/dom.70666' };
 /** Losing faster than this share of bodyweight a week is worth a look when lifts are falling too. */
 export const FAST_LOSS = 1;
-const NEXT = ['Holding back on purpose? Mark those workouts easy, or log the reps you had to spare.', 'Changed how you do it, or coming back from a knock? Then the old number is not a fair target yet.', 'None of that? Show the line to your coach or whoever prescribes for you.'];
+export const NEXT = ['Holding back on purpose? Mark those workouts easy, or log the reps you had to spare.', 'Changed how you do it, or coming back from a knock? Then the old number is not a fair target yet.', 'None of that? Show the line to your coach or whoever prescribes for you.'];
 
 export function notices(d: Data, today: Day, given?: Overview | null): Notice[] {
   const out: Notice[] = [];
@@ -82,8 +83,21 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         list: ['Planned light? Mark those workouts easy and this goes away.', 'Rough week, poor sleep or little food? See if the next two sessions come back.', 'Still down after that? Raise it with your coach or whoever prescribes for you.'],
         because: 'Your best sets in the last two hard sessions of each lift, against the four weeks before.', source: LEAN, go: { label: 'See your lifts', to: 'progress' },
       });
-    } else if (o.weeks >= 6) {
-      const under = o.strength.lifts.filter((l) => l.verdict === 'below' && !lighterBody(l) && l.recentSessions >= 2 && l.ratio! < 0.95).sort((a, b) => a.ratio! - b.ratio!);
+    } else {
+      // one main lift walking down week after week is no wobble, and the best of 28 days would hide it for a month
+      const slid = o.strength.lifts.filter((l) => BIG.has(l.exercise.id)).map((l) => ({ l, s: sliding(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
+      if (slid) {
+        low.add(slid.l.exercise.id);
+        const w = slid.s!.sessions.map((x) => `${slid.l.exercise.kind === 'weight' ? `${withKg(x.best.kg, u)} × ` : ''}${x.best.reps}${slid.l.exercise.kind === 'weight' ? '' : ' reps'}`);
+        out.push({
+          id: `slide-${slid.l.exercise.id}-${slid.s!.sessions.at(-1)!.day}`, tone: 'look', lead: true, title: `${slid.l.exercise.name} has come down three sessions running`,
+          body: `${w.join(', then ')}. That is ${num(slid.s!.drop * 100, 0)}% in ${daysBetween(slid.s!.sessions[0].day, slid.s!.sessions[3].day)} days.`,
+          list: NEXT, because: 'Your best set in each of the last four hard sessions, each one under the one before.', go: { label: 'See the lift', to: `lift/${slid.l.exercise.id}` },
+        });
+      }
+    }
+    if (o.weeks >= 6 && !(slip.length >= 2 && slip.length >= hard.length / 3)) {
+      const under = o.strength.lifts.filter((l) => !out.some((n) => n.id.startsWith(`slide-${l.exercise.id}-`)) && l.verdict === 'below' && !lighterBody(l) && l.recentSessions >= 2 && l.ratio! < 0.95).sort((a, b) => a.ratio! - b.ratio!);
       const when = (l: LiftReport) => {
         const falls = steps.flatMap((x) => { const y = x.lifts.find((z) => z.exercise.id === l.exercise.id); return y && y.ratio <= 0.97 ? [{ at: x.off ? '' : showDose(x.step.amount, main!.unit), by: 1 - y.ratio }] : []; });
         // doses with too few sessions are not seen here, so the ones that are have to account for most of it
@@ -180,8 +194,8 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     if (dated && until < today) { /* said above */ }
     else if (s && s.daysLeft !== null && s.runsOut && s.daysLeft <= 14) {
       runs.push({
-        id: `out-${p.id}-${s.runsOut}`, tone: 'todo', title: dated ? `Your ${p.name} ${holder(p.route, v)} passes its date before ${s.doses === 0 ? 'your next dose' : 'it is used up'}` : s.doses === 0 ? `Not enough ${p.name} for your next dose` : `${p.name} runs out after ${s.doses} more ${s.doses === 1 ? 'dose' : 'doses'}`,
-        body: `${dated ? `There is ${showDose(Number(left(v, d.doses).toPrecision(3)), v.unit)} in it, good until ${fmtDay(until, today)}. ` : ''}The first dose you cannot cover is ${relDay(s.runsOut, today)}${relDay(s.runsOut, today) === fmtDay(s.runsOut, today) ? '' : `, ${fmtDay(s.runsOut)}`}.`,
+        id: `out-${p.id}-${s.runsOut}`, tone: 'todo', title: dated ? `Your ${p.name} ${holder(p.route, v)} expires on ${fmtDay(until, today)}${s.doses === 0 ? ', before your next dose' : ' with some left'}` : s.doses === 0 ? `Not enough ${p.name} for your next dose` : `${p.name} runs out after ${s.doses} more ${s.doses === 1 ? 'dose' : 'doses'}`,
+        body: `${dated ? `There is ${showDose(Number(left(v, d.doses).toPrecision(3)), v.unit)} in it. ` : ''}The first dose you cannot cover is ${relDay(s.runsOut, today)}${relDay(s.runsOut, today) === fmtDay(s.runsOut, today) ? '' : `, ${fmtDay(s.runsOut)}`}.`,
         because: dated ? 'The date it was opened and the days you gave it, against your planned doses.' : 'What is left in your vials, against your planned doses.', go: { label: 'Open vials', to: `protocol/${p.id}` },
       });
     } else if (!v && vialsFor(p, d.vials).some((x) => vialState(x) === 'sealed') && vialsFor(p, d.vials).some((x) => vialState(x) === 'open' && left(x, d.doses) <= 1e-9)) {

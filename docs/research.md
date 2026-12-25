@@ -106,8 +106,9 @@ People will not log the same session twice, so the training half has to hold up 
 - "I really like how I am able to add my own side effects" (Shotsy). A place to note injection sites and "side effects or results" (PepTracker, Aug 2025).
 - Burning, tingling or sore skin is missing from most lists. New Zealand's regulator describes it with semaglutide and tirzepatide, and asks prescribers to consider the drug as a cause ([Medsafe](https://medsafe.govt.nz/Profs/PUArticles/March2026/GLP-1-receptor-agonists-altered-skin-sensations.html), Mar 2026).
 - "if the increased resting heart rate thing is an issue for you" ([glp1forum](https://glp1forum.com/threads/tirzepatide-possibilities.18715/), Jun 2026).
+- Under-eating is the one athletes raise about training: people on tirzepatide who ride describe having to eat on purpose to finish a session ([TrainerRoad forum](https://www.trainerroad.com/forum/t/trainerroad-tirzepatide-n-1/100421?page=5), 2026), and [Outside](https://www.outsideonline.com/health/nutrition/how-to-fuel-hiking-on-glp-1/) covers it for hikers (Dec 2026). That it matters as much to lifters is my inference.
 
-**Built as:** a chip for skin, chips you name yourself, a tick on a dose when the spot reacted (counted by place and by vial), and a resting pulse that shows up beside each dose. No verdict on any of them.
+**Built as:** a chip for a day you ate very little, a chip for skin, chips you name yourself, a tick on a dose when the spot reacted (counted by place and by vial), and a resting pulse that shows up beside each dose. No verdict on any of them.
 
 ### 13. I do not live in a gym
 - One forum member's lifts "aren't in the gym" (May 2026); the Strongly reviewer above noticed it at a jar.

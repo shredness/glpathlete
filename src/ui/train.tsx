@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, weekday } from '../core/dates';
+import { trend, weighIns } from '../core/body';
+import { NEXT } from '../core/notices';
 import { STARTERS } from '../core/exercises';
-import { baseline, evenly, HOLD, isWork, lighterBody, reading, RECENT_DAYS, records, reportLift, sessionsOf, type LiftReport } from '../core/strength';
+import { baseline, evenly, HOLD, isWork, lighterBody, reading, RECENT_DAYS, records, reportLift, sessionsOf, weightOn, type LiftReport } from '../core/strength';
 import type { Entry, Routine, Workout, WorkSet } from '../core/types';
 import { num, showDose, showKg, withKg } from '../core/units';
 import { mainProtocol, turned, type Stretch, type Turn } from '../core/insight';
@@ -11,7 +13,7 @@ import { LineChart } from './charts';
 import { ImportSheet } from './files';
 import { doseBands } from './today';
 import { arg, go } from './route';
-import { draft, exById, ExercisePicker, nextRoutine, repeatWorkout, setDraft, setText, startWorkout } from './workout';
+import { draft, exById, ExercisePicker, justDone, nextRoutine, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
 export function Train() {
   const d = data.value;
@@ -31,7 +33,7 @@ export function Train() {
   for (const w of log.slice(0, shown)) { const k = weekOf(w.start.slice(0, 10)); if (weeks.at(-1)?.[0] === k) weeks.at(-1)![1].push(w); else weeks.push([k, [w]]); }
   return (
     <main>
-      <div class="pagetitle"><h1>Training</h1></div>
+      <div class="pagetitle"><h1>Train</h1></div>
       {draft.value && <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button>}
       <div class="cols">
         <section class="block"><div class="bh"><h2>Your workouts</h2><button type="button" class="link" onClick={() => setEdit('new')}>New</button></div>
@@ -42,7 +44,7 @@ export function Train() {
         </section>
         <section class="block"><div class="bh"><h2>Log</h2>{log.length > 0 && <button type="button" class="link" onClick={() => setImp(true)}>Import</button>}</div>
           {!log.length && <div class="empty"><p>Bring your history from Hevy or Strong and your strength line starts with it already drawn.</p><button type="button" class="btn ghost" onClick={() => setImp(true)}>Import from Hevy or Strong</button></div>}
-          {weeks.map(([k, ws]) => <div key={k} class="week"><h3>{k} <small>{ws.length} {ws.length === 1 ? 'workout' : 'workouts'}</small></h3><ul class="rows">{ws.map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, t)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}{w.entries.length > 3 ? `, and ${w.entries.length - 3} more` : ''}</small></span>{w.easy ? <span class="tag">Easy</span> : stars.get(w.id)?.length ? <span class="tag good"><Icon n="star" size={14} />{stars.get(w.id)!.length}<span class="sr"> {stars.get(w.id)!.length === 1 ? 'personal best' : 'personal bests'}</span></span> : null}<Icon n="next" size={18} /></button></li>)}</ul></div>)}
+          {weeks.map(([k, ws]) => <div key={k} class="week"><h3>{k} <small>{ws.length} {ws.length === 1 ? 'workout' : 'workouts'}</small></h3><ul class="rows">{ws.map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, t)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.slice(0, 2).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId)).replace(/ /g, '\u00a0')}` : ''}`; }).join(', ')}{w.entries.length > 2 ? `, and ${w.entries.length - 2} more` : ''}</small></span>{w.easy ? <span class="tag">Easy</span> : stars.get(w.id)?.length ? <span class="tag good"><Icon n="star" size={14} />{stars.get(w.id)!.length}<span class="sr"> {stars.get(w.id)!.length === 1 ? 'personal best' : 'personal bests'}</span></span> : null}<Icon n="next" size={18} /></button></li>)}</ul></div>)}
           {log.length > shown && <button type="button" class="btn ghost wide" onClick={() => setShown(shown + 40)}>Show older</button>}
         </section>
       </div>
@@ -67,7 +69,7 @@ function RoutineSheet({ r, onClose, order }: { r: Routine | null; onClose: () =>
   if (pick) return <ExercisePicker skip={f.items.map((i) => i.exerciseId)} onClose={() => setPick(false)} onPick={(id) => { setF({ ...f, items: [...f.items, { exerciseId: id, sets: 3, reps: 8 }] }); setPick(false); }} />;
   const item = (i: number, p: Partial<Routine['items'][number]>) => setF({ ...f, items: f.items.map((x, k) => (k === i ? { ...x, ...p } : x)) });
   return (
-    <Sheet title={r ? 'Edit workout' : 'New workout'} onClose={onClose} foot={<>{r && <button type="button" class="btn ghost" onClick={async () => { const u = await remove('routines', r.id); onClose(); toast('Workout deleted', u); }}>Delete</button>}<button type="button" class="btn" disabled={!f.name.trim() || !f.items.length} onClick={async () => { if (await put('routines', { ...f, name: f.name.trim(), items: f.items.map((i) => ({ ...i, sets: Math.min(20, Math.max(1, i.sets)), reps: Math.min(exById(i.exerciseId).kind === 'time' ? 3600 : 100, Math.max(1, i.reps)) })) })) { onClose(); toast('Workout saved'); } }}>Save</button></>}>
+    <Sheet title={r ? 'Edit workout' : 'New workout'} onClose={onClose} foot={<>{r && <button type="button" class="btn ghost" onClick={async () => { const u = await remove('routines', r.id); if (!u) return; onClose(); toast('Workout deleted', u); }}>Delete</button>}<button type="button" class="btn" disabled={!f.name.trim() || !f.items.length} onClick={async () => { if (await put('routines', { ...f, name: f.name.trim(), items: f.items.map((i) => ({ ...i, sets: Math.min(20, Math.max(1, i.sets)), reps: Math.min(exById(i.exerciseId).kind === 'time' ? 3600 : 100, Math.max(1, i.reps)) })) })) { onClose(); toast('Workout saved'); } }}>Save</button></>}>
       <Field label="Name">{(id) => <input id={id} value={f.name} placeholder="Upper, Leg day, Full body A" onInput={(e) => setF({ ...f, name: e.currentTarget.value })} />}</Field>
       <ul class="rows">{f.items.map((it, i) => { const n = exById(it.exerciseId).name; return <li key={it.exerciseId} class="ritem"><b>{n}</b><span class="rnum"><Num label={`${n} sets`} int value={it.sets} onChange={(v) => item(i, { sets: v ?? 1 })} unit="sets" /><Num label={`${n} reps`} int value={it.reps} onChange={(v) => item(i, { reps: v ?? 1 })} unit={exById(it.exerciseId).kind === 'time' ? 's' : 'reps'} />
         <button type="button" class="icon" disabled={i === 0} aria-label={`Move ${n} up`} onClick={() => { const a = [...f.items]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; /* a superset is the two places, not the lifts in them */ const links = f.items.map((x) => x.link); setF({ ...f, items: a.map((x, k) => ({ ...x, link: links[k] })) }); }}><Icon n="up" size={18} /></button><button type="button" class="icon" aria-label={`Remove ${n}`} onClick={() => setF({ ...f, items: f.items.map((x, k) => (k === i - 1 && !it.link ? { ...x, link: undefined } : x)).filter((_, k) => k !== i).map((x, k, a) => (k === a.length - 1 ? { ...x, link: undefined } : x)) })}><Icon n="x" size={18} /></button></span>{i < f.items.length - 1 && <label class="tick small"><input type="checkbox" checked={!!it.link} onChange={(ev) => item(i, { link: ev.currentTarget.checked || undefined })} />Superset with {exById(f.items[i + 1].exerciseId).name}</label>}</li>; })}</ul>
@@ -77,12 +79,14 @@ function RoutineSheet({ r, onClose, order }: { r: Routine | null; onClose: () =>
   );
 }
 
+/** The column says "each", so a pair of dumbbells moved twice what is written. */
+const hands = (name: string) => (/dumbbell|\bdb\b/i.test(name) && !/one|single|goblet|pullover/i.test(name) ? 2 : 1);
 export function LogPage() {
   const w = data.value.workouts.find((x) => x.id === arg.value && !x.deleted);
   const u = settings.value.weightUnit;
   if (!w) return <main><p class="empty">That workout is no longer here.</p><button type="button" class="btn" onClick={() => go('train')}>Go to training</button></main>;
   const mins = w.end ? Math.round(((new Date(w.end).getTime() - new Date(w.start).getTime()) / 60000)) : 0;
-  const vol = w.entries.reduce((n, e) => n + (exById(e.exerciseId).kind === 'weight' ? e.sets.filter(isWork).reduce((m, s) => m + s.kg * s.reps, 0) : 0), 0);
+  const vol = w.entries.reduce((n, e) => n + (exById(e.exerciseId).kind === 'weight' ? e.sets.filter(isWork).reduce((m, s) => m + s.kg * s.reps, 0) * hands(exById(e.exerciseId).name) : 0), 0);
   const stars = !w.easy && view.value ? records(w, data.value.exercises, view.value.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id) : [];
   const tags = new Map<string, [string, string]>();
   if (!w.easy && view.value) for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
@@ -97,14 +101,33 @@ export function LogPage() {
   return (
     <main>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{fmtWeekday(w.start)} {fmtDay(w.start, day.value)}, {fmtTime(w.start)}{mins > 0 && mins < 600 ? `, ${mins} min` : ''}{vol ? `, ${Number(showKg(vol, u, 0).replace(/,/g, '')).toLocaleString('en-US')} ${u} lifted` : ''}</p></div></header>
+      {justDone.value === w.id && <Moment w={w} />}
       {w.easy && <p class="note">Easy session, left out of your strength line.</p>}
       {w.note && <p>{w.note}</p>}
-      {w.entries.map((e, i) => { const ex = exById(e.exerciseId); return <section class="block" key={i}><div class="bh"><h2>{ex.name}</h2><button type="button" class="link" onClick={() => go(`lift/${ex.id}`)}>History</button></div><p class="setline">{e.sets.map((s, j) => <span key={j} class={s.warm ? 'warm' : ''}>{setText(s, ex)}{(s.warm || s.drop || s.rir !== undefined) && <small>{[s.warm && 'warm-up', s.drop && 'drop', s.rir !== undefined && `${num(s.rir, 1)} spare`].filter(Boolean).join(', ')}</small>}</span>)}</p>{e.note && <p class="hint pre">{e.note}</p>}{w.entries.findIndex((x) => x.exerciseId === ex.id) !== i ? null : stars.includes(ex.id) ? <p><span class="tag good"><Icon n="star" size={14} />Best ever, that day</span></p> : tags.has(ex.id) ? <p><span class={`tag ${tags.get(ex.id)![1]}`}>{tags.get(ex.id)![0]}</span></p> : null}{e.link && w.entries[i + 1] && <p class="hint">Superset with {exById(w.entries[i + 1].exerciseId).name}.</p>}</section>; })}
+      {w.entries.map((e, i) => { const ex = exById(e.exerciseId); return <section class="block" key={i}><div class="bh"><h2>{ex.name}</h2><button type="button" class="link" onClick={() => go(`lift/${ex.id}`)}>History</button></div><p class="setline">{e.sets.map((s, j) => <span key={j} class={s.warm ? 'warm' : ''}>{setText(s, ex)}{(s.warm || s.drop || s.rir !== undefined) && <small>{[s.warm && 'warm-up', s.drop && 'drop', s.rir !== undefined && `${num(s.rir, 1)} spare`].filter(Boolean).join(', ')}</small>}</span>)}</p>{e.note && <p class="hint pre">{e.note}</p>}{w.entries.findIndex((x) => x.exerciseId === ex.id) !== i ? null : stars.includes(ex.id) ? <p><span class="tag good"><Icon n="star" size={14} />Personal best</span></p> : tags.has(ex.id) ? <p><span class={`tag ${tags.get(ex.id)![1]}`}>{tags.get(ex.id)![0]}</span></p> : null}{e.link && w.entries[i + 1] && <p class="hint">Superset with {exById(w.entries[i + 1].exerciseId).name}.</p>}</section>; })}
       <div class="stack">{w.start.slice(0, 10) === day.value && <button type="button" class="btn wide" onClick={() => go('today')}>Done</button>}<button type="button" class={`btn wide${w.start.slice(0, 10) === day.value ? ' ghost' : ''}`} onClick={() => repeatWorkout(w)}>Do this again</button>{!data.value.routines.some((r) => !r.deleted && r.name === w.name) && <button type="button" class="btn ghost wide" onClick={async () => { const r = routineFrom(w, data.value.routines.filter((x) => !x.deleted).length); if (r.items.length && await put('routines', r)) toast(`${r.name} added to your workouts`, () => remove('routines', r.id)); }}>Save as one of your workouts</button>}</div>
       <div class="stack row"><button type="button" class="btn ghost" onClick={() => edit(w)}>Edit</button></div>
-      <button type="button" class="link bad" onClick={async () => { const un = await remove('workouts', w.id); go('train'); toast('Workout deleted', un); }}>Delete this workout</button>
+      <button type="button" class="link bad" onClick={async () => { const un = await remove('workouts', w.id); if (!un) return; go('train'); toast('Workout deleted', un); }}>Delete this workout</button>
     </main>
   );
+}
+
+/** Said once, right after saving: the best thing this session showed, made only of sets that happened. */
+function Moment({ w }: { w: Workout }) {
+  const d = data.value, o = view.value, u = settings.value.weightUnit;
+  useEffect(() => () => { justDone.value = null; }, []);
+  if (!o || w.easy) return null;
+  const n = d.workouts.filter((x) => !x.deleted).length, ids = [...new Set(w.entries.map((e) => e.exerciseId))].filter((id) => o.map.get(id)?.some((s) => s.workoutId === w.id));
+  const rec = records(w, d.exercises, o.map).sort((a, b) => b.best.est / b.before - a.best.est / a.before)[0];
+  const tr = trend(weighIns(d.body)), kg = weightOn(w.start.slice(0, 10), tr), less = o.startKg && kg && w.start.slice(0, 10) > addDays(o.start, 7) && kg < o.startKg * 0.98 ? o.startKg - kg : null;
+  const reads = ids.flatMap((id) => { const all = o.map.get(id)!, r = reading(all.find((s) => s.workoutId === w.id)!, all, o.start); return r.word && r.word !== 'apart' ? [{ id, r }] : []; });
+  const ups = reads.filter((x) => x.r.word === 'up'), held = reads.filter((x) => x.r.word === 'held').length;
+  const size = less ? `, with ${withKg(less, u, 0)} less of you` : '';
+  const [big, small] = rec ? [`${setText(rec.best, rec.exercise, true)}`, `${rec.exercise.name}: ${rec.kind === 'pound for pound' ? 'your best yet for your size' : 'a personal best'}${size}.`]
+    : n === 1 ? ['Your first workout is in', `The next time you do ${ids.length === 1 ? 'this lift' : `these ${ids.length || ''} lifts`.replace('  ', ' ')} sets your starting point. Two more after that draw your strength line.`]
+    : ups.length ? [`${ups.length} ${ups.length === 1 ? 'lift' : 'lifts'} up`, `${ups.slice(0, 3).map((x) => exById(x.id).name).join(', ')}, against last time${size}.`]
+    : held && !reads.some((x) => x.r.under) ? ['Still there', `${held} ${held === 1 ? 'lift' : 'lifts'} level with last time${size}.`] : [`Workout ${n}`, 'Logged. Every session makes the line steadier.'];
+  return <section class="moment"><Icon n={rec ? 'star' : 'check'} size={26} /><div><h2>{big}</h2><p>{small}</p></div></section>;
 }
 
 export const VERDICT = { up: 'Up', holding: 'Holding', below: 'Under your start', unclear: 'Not enough yet' } as const;
@@ -151,7 +174,8 @@ function Turned({ x, name }: { x: Turn; name: string }) {
       <p>{x.last ? <>Last in your holding range on <b>{fmtDay(x.last, t)}</b>. </> : ''}Under it since <b>{fmtDay(x.since, t)}</b>, {x.sessions} hard sessions in a row.{x.dose && p ? ` You went ${x.dose.up ? 'up' : 'down'} to ${showDose(x.dose.amount, p.unit)} on ${fmtDay(x.dose.from, t)}.` : ''}</p>
       <table class="ba"><thead><tr><th scope="col"><span class="sr">What</span></th><th scope="col">4 weeks before</th><th scope="col">{x.after.days < 28 ? `${x.after.days} days since` : '4 weeks after'}</th></tr></thead><tbody>
         {['Bodyweight a week', 'Protein a day', `${name} sessions a week`, 'Days with stronger side effects'].map((l, i) => <tr key={l}><th scope="row">{l}</th><td>{a[i]}</td><td>{b[i]}</td></tr>)}</tbody></table>
-      <p class="hint">What was going on around then. It is timing, not proof of a cause.</p></section>
+      <p class="hint">What was going on around then. It is timing, not proof of a cause.</p>
+      <h3 class="sub">What to look at</h3><ul class="dots">{NEXT.map((l) => <li key={l}>{l}</li>)}</ul></section>
   );
 }
 /** A hold has seconds and nothing to estimate, so it gets a plain list with its longest first. */

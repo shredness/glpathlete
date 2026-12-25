@@ -5,7 +5,7 @@ addEventListener('hashchange', () => { if (sheets.length) return; const n = read
 export const page = computed(() => route.value.split('/')[0]);
 export const arg = computed(() => route.value.split('/').slice(1).join('/'));
 export function go(to: string) {
-  if (route.value === to) return;
+  if (route.value === to) { scrollTo(0, 0); return; }
   route.value = to;
   try { history.pushState(null, '', `#${to}`); } catch { /* a sandboxed preview may refuse */ }
   scrollTo(0, 0);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, relDay } from '../core/dates';
-import { APPROVAL_WORD, CHECKED, compound, PILL, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
+import { partsOf, APPROVAL_WORD, CHECKED, compound, PILL, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
 import { adherence, answered, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
@@ -53,6 +53,10 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
   const [from, setFrom] = useState<Day>(day.value);
   const [sch, setSch] = useState<Schedule>(blank());
   const [fill, setFill] = useState(true);
+  /** already on it for a while: most people began lower than where they are now */
+  const [steady, setSteady] = useState<'yes' | 'no'>('yes');
+  const [early, setEarly] = useState<number | null>(null);
+  const [upOn, setUpOn] = useState<Day>('');
   const [notes, setNotes] = useState(edit?.notes ?? '');
   const [tried, setTried] = useState(false);
   const [sure, setSure] = useState(false);
@@ -74,16 +78,17 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
   }
   const schErr = validSchedule(sch);
   const color = edit?.color ?? [0, 1, 2, 3, 4, 5, 6].find((i) => !live.some((p) => p.color === i && isRunning(p, day.value))) ?? live.length % 7;
-  const make = (): Protocol => ({ ...edit, id: edit?.id ?? newId, updatedAt: 0, name: name.trim(), compoundId: picked.c?.id ?? null, route, unit, steps: edit?.steps ?? [{ id: uid(), from, amount: amount ?? 0, schedule: sch }], endDate: edit?.endDate ?? null, color, ...(notes.trim() ? { notes: notes.trim() } : {}) });
+  const rose = !edit && steady === 'no' && from < day.value, badRise = rose && !(early && early > 0 && upOn > from && upOn <= day.value);
+  const make = (): Protocol => ({ ...edit, id: edit?.id ?? newId, updatedAt: 0, name: name.trim(), compoundId: picked.c?.id ?? null, route, unit, steps: edit?.steps ?? (rose && early && upOn ? [{ id: uid(), from, amount: early, schedule: sch }, { id: uid(), from: upOn, amount: amount ?? 0, schedule: sch }] : [{ id: uid(), from, amount: amount ?? 0, schedule: sch }]), endDate: edit?.endDate ?? null, color, ...(notes.trim() ? { notes: notes.trim() } : {}) });
   const past = !edit && from < day.value && !schErr && sch.every !== 'asNeeded' ? slots(make(), from, addDays(day.value, -1)) : [];
   const cur = edit && stepNear(edit, day.value);
-  const size = edit ? (unit !== edit.unit ? checkSize(cur!.amount, unit, picked.c) : null) : checkSize(amount, unit, picked.c);
+  const size = edit ? (unit !== edit.unit ? checkSize(cur!.amount, unit, picked.c, route) : null) : checkSize(amount, unit, picked.c, route);
   const blocked = size?.level === 'stop' && !sure;
   const badAmt = !edit && !(amount && amount > 0);
   const used = edit && data.value.doses.some((x) => !x.deleted && x.protocolId === edit.id);
   async function submit() {
     setTried(true);
-    if (busy || blocked || !name.trim() || badAmt || (!edit && schErr)) return;
+    if (busy || blocked || !name.trim() || badAmt || badRise || (!edit && schErr)) return;
     setBusy(true);
     const p = make();
     const old: Dose[] = fill ? past.map((s) => ({ id: uid(), updatedAt: 0, protocolId: p.id, slot: s.key, at: `${s.day}T${s.time}`, status: 'taken', amount: s.step.amount, unit, note: FILLED })) : [];
@@ -101,14 +106,16 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
         <div class="two"><Field label="Dose each time" error={tried && badAmt ? 'Enter the dose.' : null}>{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={(v) => { setAmount(v); setSure(false); }} big />}</Field>
           <Seg label="Unit" value={unit} onChange={(v) => { setUnit(v); setSure(false); }} options={UNITS} /></div>
         {size && <SizeCheck c={size} sure={sure} set={setSure} />}
-        <p class="hint">The dose you and your prescriber settled on. glpathlete does not suggest one.</p>
+        <p class="hint">The dose you and your prescriber settled on. glpathlete does not suggest one.{route === 'injection' ? ` Were you told a number of units? That is the line on the syringe, not ${unit}. The ${unit} is on the label or the prescription.` : ''}</p>
         {!picked.c && <p class="hint">For a blend, use the amount of the compound you dose by. You can list the rest on the vial.</p>}
         <ScheduleFields s={sch} set={setSch} />
         {tried && schErr && <p class="check stop" role="alert">{schErr}</p>}
         <Field label="Starting" hint={from < day.value ? undefined : 'If you already take it, set the day you began.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" value={from} onChange={(e) => e.currentTarget.value && setFrom(e.currentTarget.value)} />}</Field>
-        {past.length > 0 && <Switch label={`Log the ${past.length} ${past.length === 1 ? 'dose' : 'doses'} since then as taken`} hint="At this amount. If your dose changed on the way, add the changes afterwards and correct any that differ." on={fill} onChange={setFill} />}
+        {past.length > 1 && <Seg show label="Has it been the same dose the whole time?" value={steady} onChange={setSteady} options={[{ v: 'yes', l: 'Yes' }, { v: 'no', l: 'No, it changed' }]} />}
+        {rose && past.length > 1 && <><div class="two"><Field label="It began at" error={tried && !(early && early > 0) ? 'Enter the first dose.' : null}>{(id, h) => <Num id={id} describedBy={h} value={early} onChange={setEarly} unit={unit} />}</Field><Field label={`${amount ? showDose(amount, unit) : 'The dose now'} since`} error={tried && !(upOn > from && upOn <= day.value) ? 'Pick a day after the start.' : null}>{(id, h) => <input id={id} aria-describedby={h} type="date" min={from} max={day.value} value={upOn} onChange={(e) => setUpOn(e.currentTarget.value)} />}</Field></div><p class="hint">More than one change? Add the others on its page afterwards, under Change dose.</p></>}
+        {past.length > 0 && <Switch label={`Log the ${past.length} ${past.length === 1 ? 'dose' : 'doses'} since then as taken`} hint={rose ? 'At the amounts above. Correct any that differ afterwards.' : 'At this amount. Correct any that differ afterwards.'} on={fill} onChange={setFill} />}
       </>}
-      {picked.c && !edit && <><h3 class="sub">Check these with your prescriber</h3><Facts c={picked.c} brief /></>}
+      {!edit && (picked.c ? <><h3 class="sub">Check these with your prescriber</h3><Facts c={picked.c} brief /></> : partsOf(name).map((x) => <div key={x.id}><h3 class="sub">{x.name}, by its name part of this</h3><Facts c={x} brief /></div>))}
       {edit && <Field label="Unit" hint={used ? 'Fixed once doses are logged, so old entries keep their meaning.' : undefined}>{(id, h) => <select id={id} aria-describedby={h} disabled={!!used} value={unit} onChange={(e) => { setUnit(e.currentTarget.value as DoseUnit); setSure(false); }}>{UNITS.map((u) => <option key={u.v}>{u.v}</option>)}</select>}</Field>}
       {edit && unit !== edit.unit && <p class="check care" role="status">The number stays: {showDose(cur!.amount, edit.unit)} becomes {showDose(cur!.amount, unit)}. If the dose itself is right, change it under Change dose instead.</p>}
       {edit && size && <SizeCheck c={size} sure={sure} set={setSure} />}
@@ -154,7 +161,7 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const plan2: Protocol = { ...p, steps: [...p.steps.filter((x) => x.id !== next.id).map((x) => (moved.has(x.id) ? { ...x, from: moved.get(x.id)! } : x)), next].sort((a, b) => a.from.localeCompare(b.from)) };
   const fill = start < t && amount ? d.doses.filter((x) => inside(x, start) && x.note === FILLED && x.status === 'taken' && x.amount !== amount) : [];
   const x = amount && prev ? amount / prev.amount : 1;
-  const size: Check | null = checkSize(amount, p.unit, c) ?? (x >= 5 ? { level: 'stop', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check mg against mcg, and the decimal point.` } : x >= 2.5 ? { level: 'care', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check it against what was prescribed.` } : null);
+  const size: Check | null = checkSize(amount, p.unit, c, p.route) ?? (x >= 5 ? { level: 'stop', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check mg against mcg, and the decimal point.` } : x >= 2.5 ? { level: 'care', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check it against what was prescribed.` } : null);
   const blocked = size?.level === 'stop' && !sure;
   const up = !!prev && !!amount && amount > prev.amount;
   const ok = !!amount && amount > 0 && !err;
@@ -189,8 +196,9 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
 /** Coming back after a stop: what happens to the cycle and to the changes that were still planned. */
 /** Stopping is often noted days after the last dose, so it asks for the day and starts from what the log says. */
 function StopSheet({ p, onClose }: { p: Protocol; onClose: () => void }) {
-  const t = day.value, last = lastTaken(p, data.value.doses)?.at.slice(0, 10), first = sortedSteps(p)[0].from, min = last ?? (first < t ? first : t);
-  const [end, setEnd] = useState(last ?? t);
+  const t = day.value, lastD = lastTaken(p, data.value.doses), last = lastD?.at.slice(0, 10), first = sortedSteps(p)[0].from, min = last ?? (first < t ? first : t);
+  // a dose taken the evening before its day belongs to that day, and so to the step that began with it
+  const [end, setEnd] = useState(lastD?.slot && lastD.slot.slice(0, 10) > last! && lastD.slot.slice(0, 10) <= t ? lastD.slot.slice(0, 10) : last ?? t);
   const bad = !end || end < min || end > t;
   const ahead = sortedSteps(p).filter((x) => x.from > t).length;
   return (
@@ -201,8 +209,8 @@ function StopSheet({ p, onClose }: { p: Protocol; onClose: () => void }) {
   );
 }
 function RestartSheet({ p, onClose }: { p: Protocol; onClose: () => void }) {
-  const t = day.value, s = stepNear(p, t), lt = lastTaken(p, data.value.doses);
-  const ahead = sortedSteps(p).filter((x) => x.from > p.endDate!);
+  const t = day.value, lt = lastTaken(p, data.value.doses), meantDay = lt?.slot?.slice(0, 10), s = meantDay && meantDay > p.endDate! ? stepOn({ ...p, endDate: null }, meantDay) ?? stepNear(p, t) : stepNear(p, t);
+  const ahead = sortedSteps(p).filter((x) => x.from > p.endDate! && x.id !== s.id);
   const to = (x: Step) => addDays(first, Math.max(1, Math.ceil(daysBetween(addDays(p.endDate!, 1), x.from) / 7)) * 7);
   const [cycle, setCycle] = useState<'new' | 'old'>('new');
   const [keep, setKeep] = useState(true);
@@ -382,7 +390,7 @@ function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Vial; onCl
           {f.expiresOn && <button type="button" class="link" onClick={() => set({ expiresOn: null })}>Clear expiry</button>}
           {form !== 'pen' && <fieldset><legend>Also in the {word}</legend><p class="hint">The amount above is what your dose counts. Each part here is shown beside a dose in proportion.</p>{(f.blend ?? []).map((x, i) => <div class="blend" key={i}><input aria-label={`Blend part ${i + 1}`} placeholder="Name" value={x.name} onInput={(e) => set({ blend: f.blend!.map((y, k) => (k === i ? { ...y, name: e.currentTarget.value } : y)) })} /><Num label={`Blend part ${i + 1} amount`} unit="mg" value={x.amount || null} onChange={(v) => set({ blend: f.blend!.map((y, k) => (k === i ? { ...y, amount: v ?? 0 } : y)) })} /><button type="button" class="icon" aria-label={`Remove part ${i + 1}`} onClick={() => set({ blend: f.blend!.filter((_, k) => k !== i) })}><Icon n="x" size={16} /></button></div>)}<button type="button" class="link" onClick={() => set({ blend: [...(f.blend ?? []), { name: '', amount: 0, unit: 'mg' }] })}>Add a part</button></fieldset>}
         </details>
-        {vial && <button type="button" class="link bad" onClick={async () => { const u = await remove('vials', vial.id); onClose(); toast('Deleted', u); }}>Delete {single ? 'these pens' : `this ${word}`}</button>}
+        {vial && <button type="button" class="link bad" onClick={async () => { const u = await remove('vials', vial.id); if (!u) return; onClose(); toast('Deleted', u); }}>Delete {single ? 'these pens' : `this ${word}`}</button>}
       </>}
     </Sheet>
   );
@@ -505,9 +513,10 @@ export function ProtocolPage() {
           {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.{a.missed > 0 && live && <> <button type="button" class="link" onClick={() => setGaps(true)}>Fill in the gaps</button></>}</p>}
         </section>
         {(curve || c) && <section class="block"><div class="bh"><h2>Estimated level</h2></div>
-          {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. It is an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}
+          {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. This is an estimate for an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}
         </section>}
         {p.route === 'injection' && mine.some((x) => x.site) && <section class="block"><div class="bh"><h2>Sites</h2></div><Reacted p={p} /><SiteMap doses={d.doses.filter((x) => d.protocols.some((q) => q.id === x.protocolId && q.route === 'injection'))} /></section>}
+        {!c && partsOf(p.name).map((x) => <section key={x.id} class="block"><div class="bh"><h2>About {x.name}</h2></div><Facts c={x} /></section>)}
         {c && <section class="block"><div class="bh"><h2>About {c.name}</h2></div><Facts c={c} /></section>}
       </div>
       <div class="stack">{!live ? null : p.endDate ? <button type="button" class="btn ghost wide" onClick={() => put('protocols', { ...p, endDate: null })}>Keep taking it</button> : <button type="button" class="btn ghost wide" onClick={() => setEnding(true)}>Stop taking it</button>}
@@ -533,7 +542,7 @@ export function Peptides() {
   return (
     <main>
       <div class="pagetitle"><h1>Peptides</h1><button type="button" class="btn small" onClick={() => setAdd(true)}><Icon n="plus" size={18} />Add</button></div>
-      {!live.length && <div class="empty"><p>Nothing in your plan yet. Add what you take, how much and how often.</p><p class="hint">{COMPOUNDS.length} compounds are described here, and you can add any other by name.</p></div>}
+      {!live.length && <div class="empty"><p>Nothing in your plan yet. Add what you take, how much and how often.</p><p class="hint">Pick from {COMPOUNDS.length}, or type any name.</p></div>}
       <ul class="shelf">{live.map((p) => {
         const s = stepNear(p, t), v = currentVial(p, d.vials, d.doses), l = v ? left(v, d.doses) : 0, sup = supply(p, d.vials, d.doses, t);
         const n = nextSlot(p, t, new Set(answered(p, d.doses, t, addDays(t, 60)).keys()));

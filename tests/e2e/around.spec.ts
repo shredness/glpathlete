@@ -32,7 +32,7 @@ test('a spot that reacted is noted after the dose and counted by place', async (
 
 test('a side effect named once is there to tap from then on, beside pulse and simple tests', async ({ page }) => {
   await seed(page, '2026-12-25T10:00:00', { body: [{ id: '2026-12-01', updatedAt: 1, chair: 12, effects: { 'own:Cold hands': 1 } }] });
-  await page.getByRole('button', { name: /^Check in/ }).click();
+  await page.getByRole('button', { name: /^(Check in|Weigh in)/ }).first().click();
   await page.getByRole('button', { name: 'Cold hands: None' }).click();
   await page.getByRole('button', { name: 'Something else' }).click();
   await page.getByLabel('What was it?').fill('nausea'); await page.getByRole('button', { name: 'Add it' }).click();
@@ -84,7 +84,7 @@ test('stopping asks for the last day and starts from the last logged dose', asyn
 test('the rested spot can be logged in one tap, and the keyboard can take it back', async ({ page }) => {
   await seed(page, '2026-12-25T10:00:00', { protocols: [protocol([['2026-12-11', 2.5]])], doses: [dose('2026-12-11T08:00', 2.5, { site: 'thigh-l' }), dose('2026-12-18T08:00', 2.5, { site: 'thigh-l' })] });
   await page.getByRole('button', { name: /Log this dose/ }).click();
-  await page.getByRole('button', { name: /^Log, / }).click();
+  await page.getByRole('button', { name: 'Log dose' }).click();
   await expect(page.locator('.duerow small').first()).not.toContainText('left thigh');
   await page.keyboard.press('Control+z');
   await expect(page.getByRole('button', { name: /Log this dose/ })).toBeVisible();

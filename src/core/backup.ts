@@ -97,6 +97,7 @@ export function checkData(d: unknown): Data {
 export const settle = (d: Data, at = Date.now()) => COLLECTIONS.flatMap((c) => (d[c] as Rec[]).filter((r) => (r.updatedAt ?? 0) > at + 86_400_000).map((r) => ({ c, r: { ...r, updatedAt: at } })));
 
 export interface MergeCount { added: number; updated: number }
+const sorted = (x: any): any => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x);
 /** Newer copy of each record wins. Nothing on this device is lost unless the file holds a later edit of it. */
 export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>>; count: MergeCount } {
   const data = { ...mine };
@@ -114,8 +115,14 @@ export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; 
       if (c === 'body' && cur && !cur.deleted && !r.deleted) {
         // weight on one phone and protein on the other are the same day: keep both
         const both: any = newer ? { ...cur, ...r } : { ...r, ...cur }, last: any = newer ? r : cur;
+        const old: any = newer ? cur : r;
+        // side effects are joined one by one: a morning on one phone and an evening on the other are one day
+        if (old.effects && last.effects) both.effects = { ...old.effects, ...last.effects };
         for (const k of last.cleared ?? []) if (last[k] === undefined) delete both[k];
-        if (!newer && Object.keys(both).every((k) => k === 'cleared' || k in cur)) continue;
+        // what was taken out stays out, whichever copy says so, unless it has been filled in again
+        const gone = [...new Set([...(old.cleared ?? []), ...(last.cleared ?? [])])].filter((k) => both[k] === undefined);
+        if (gone.length) both.cleared = gone; else delete both.cleared;
+        if (!newer && JSON.stringify(sorted(both)) === JSON.stringify(sorted(cur))) continue;
         count.updated++; m.set(r.id, both); ch.push(both);
         continue;
       }

@@ -21,6 +21,8 @@ export interface Compound {
   route?: Route;
   /** mg; only for catching unit slips, never shown */
   farAbove?: number;
+  /** the same for an injection, where the tablets of the same drug run far higher */
+  farShot?: number;
   /** hours the US label wants between two doses */
   minGapH?: number;
   /** whose label says so, when it is not the one named as the source */
@@ -56,7 +58,7 @@ export const COMPOUNDS: Compound[] = [
   {
     id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP‑1 agonist, usually weekly.',
     approval: 'approved', approvalNote: 'FDA approved (Wegovy, Ozempic). Compounded versions are not.',
-    farAbove: 60, minGapH: 48, gapSource: { label: 'Ozempic label', url: OZEMPIC }, incretin: true, warns: [THYROID, NO_PAIR],
+    farAbove: 60, farShot: 7.5, minGapH: 48, gapSource: { label: 'Ozempic label', url: OZEMPIC }, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 168, tmax: 48, halfLifeNote: 'About a week, from the Wegovy label. Peak one to three days after a shot.', source: { label: 'Wegovy label', url: WEGOVY },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
     late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Wegovy label', url: WEGOVY },
@@ -64,7 +66,7 @@ export const COMPOUNDS: Compound[] = [
   {
     id: 'tirzepatide', name: 'Tirzepatide', aka: ['Zepbound', 'Mounjaro', 'tirz'], what: 'GIP and GLP‑1 agonist, usually weekly.',
     approval: 'approved', approvalNote: 'FDA approved (Zepbound, Mounjaro). Compounded versions are not.',
-    farAbove: 30, minGapH: 72, incretin: true, warns: [THYROID, PILL, NO_PAIR],
+    farAbove: 30, farShot: 15.5, minGapH: 72, incretin: true, warns: [THYROID, PILL, NO_PAIR],
     halfLife: 130, tmax: 24, halfLifeNote: 'About 5 to 6 days, from the Zepbound label. Peak about a day after a shot.', source: { label: 'Zepbound label', url: ZEPBOUND },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
     late: { text: 'Take a missed dose within 4 days (96 hours). After that, skip it and take the next one on its usual day. Keep at least 3 days (72 hours) between doses.', within: 96, label: 'Zepbound label', url: ZEPBOUND },
@@ -72,7 +74,7 @@ export const COMPOUNDS: Compound[] = [
   {
     id: 'retatrutide', name: 'Retatrutide', aka: ['reta', 'LY3437943'], what: 'GIP, GLP‑1 and glucagon agonist in phase 3 trials, usually weekly.',
     approval: 'investigational', approvalNote: 'Not approved anywhere. Outside a trial there is no approved product to compare a vial with.',
-    farAbove: 25, incretin: true,
+    farAbove: 15, incretin: true,
     halfLife: 144, tmax: 30, halfLifeNote: 'About 6 days, from the phase 1b study. Peak half a day to two days after a shot.', source: { label: 'Urva 2022, phase 1b', url: 'https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(22)02033-5/abstract' },
     sport: 'unapproved', sportNote: S0,
   },
@@ -190,13 +192,20 @@ export const COMPOUNDS: Compound[] = [
   },
 ];
 export const compound = (id: string | null): Compound | null => (id ? COMPOUNDS.find((c) => c.id === id) ?? null : null);
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** A whole name, already flattened, among the words of a longer one. */
+const inside = (long: string, name: string) => { const ws = long.toLowerCase().split(/[^a-z0-9-]+/).map(flat).filter(Boolean); return ws.length > 1 && ws.some((w, i) => w === name || (w + (ws[i + 1] ?? '')) === name || (name.startsWith(w) && w.length >= 3 && /^\d*$/.test(name.slice(w.length)))); };
+/** The known compounds a blend's own name gives away. A bare CJC stands for the kind without DAC, which is what blends use. */
+export const partsOf = (name: string) => COMPOUNDS.filter((c) => c.id !== 'cjc-1295-dac' || /\bdac\b/i.test(name)).filter((c) => [c.name, ...c.aka].some((n) => inside(name, flat(n))) || (c.id === 'cjc-1295' && /\bcjc\b/i.test(name) && !/\bdac\b/i.test(name) && name.trim().split(/[^a-z0-9-]+/i).length > 1));
 export function findCompounds(q: string): Compound[] {
   const t = q.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!t) return COMPOUNDS;
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   const score = (c: Compound) => {
     const names = [c.name, ...c.aka].map(norm);
-    return names.some((n) => n.startsWith(t)) ? 0 : names.some((n) => n.includes(t)) ? 1 : 2;
+    // "cjc ipamorelin" is two of these in one vial: both are found
+    const parts = names.some((n) => inside(q, n)) || partsOf(q).includes(c);
+    return names.some((n) => n.startsWith(t)) ? 0 : names.some((n) => n.includes(t)) || parts ? 1 : 2;
   };
   return COMPOUNDS.map((c) => [score(c), c] as const).filter(([s]) => s < 2).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 }
