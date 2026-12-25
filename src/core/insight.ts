@@ -56,6 +56,18 @@ export function overview(d: Data, asOf: Day): Overview | null {
   };
 }
 
+/**
+ * After weeks off, the last 28 days are empty and every lift would read as unknown. What they stood at when training
+ * stopped is still true of that day, so it is worked out for that day and shown with its date.
+ */
+export function lastTrained(d: Data, o: Overview | null): Overview | null {
+  if (!o || o.strength.lifts.some((l) => l.recentSessions > 0)) return null;
+  const last = [...o.map.values()].flatMap((ss) => ss.filter((s) => !s.easy && s.day <= o.asOf).map((s) => s.day)).sort().at(-1);
+  if (!last || last <= o.start || daysBetween(last, o.asOf) < RECENT_DAYS) return null;
+  const strength = strengthIndex(d.exercises.filter((e) => !e.deleted), o.map, o.start, last);
+  return strength.ratio === null ? null : { ...o, asOf: last, strength };
+}
+
 /** Weekly points for the main chart, both lines as a share of the start. */
 const kept = <T,>(run: (d: Data, o: Overview) => T) => { const m = new WeakMap<Overview, T>(); return (d: Data, o: Overview): T => { if (!m.has(o)) m.set(o, run(d, o)); return m.get(o)!; }; };
 /** Worked out once for each overview, since several screens ask for it. */
@@ -135,6 +147,10 @@ export interface StepRow {
   pulse: number | null;
   /** the time since it was stopped, against the last two weeks on it */
   off?: boolean;
+  /** lifts that went under their range for good while on it, and how many days in that was */
+  left: { exercise: Exercise; day: Day; into: number }[];
+  /** lifts done in its last two weeks, whether or not there was enough before it to compare them with */
+  done: number;
 }
 /** One row per dose: what weight, strength and side effects did while on it. */
 export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
@@ -153,6 +169,7 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
   const out: { step: Step; from: Day; to: Day; off?: boolean }[] = merged.filter((m) => m.to >= m.from);
   if (p.endDate && p.endDate < o.asOf && out.length) out.push({ step: out.at(-1)!.step, from: addDays(p.endDate, 1), to: o.asOf, off: true });
   const tr = trend(weighIns(d.body));
+  const turns = o.strength.lifts.flatMap((l) => { const x = l.verdict === 'below' ? turned(d, o, l.exercise.id) : null; return x ? [{ exercise: l.exercise, day: x.since }] : []; });
   return out.map((m, i, all) => {
     const days = daysBetween(m.from, m.to) + 1;
     const a = trendOn(tr, m.from);
@@ -169,6 +186,8 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
       step: m.step, from: m.from, to: m.to, days, current: i === all.length - 1 && !p.endDate, ...(m.off ? { off: true } : {}),
       kg, kgTo, alone, pctPerWeek: kg !== null && a ? ((kg / a) * 100 * 7) / (kgTo ? daysBetween(m.from, kgTo) : days) : null,
       strength: days >= 14 && lifts.length >= 2 ? median(lifts.map((x) => x.ratio)) : null, lifts,
+      left: turns.filter((x) => x.day >= m.from && x.day <= m.to).map((x) => ({ ...x, into: daysBetween(m.from, x.day) })),
+      done: [...o.map.values()].filter((ss) => ss.some((s) => !s.easy && s.day >= m.from && s.day > addDays(m.to, -14) && s.day <= m.to)).length,
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),
       protein: prot.length >= 5 ? prot.reduce((x, y) => x + y, 0) / prot.length : null,

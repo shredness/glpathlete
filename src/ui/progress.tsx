@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { effectName, rate, trend, weighIns } from '../core/body';
 import { addDays, fmtDay } from '../core/dates';
-import { byDose, fell, gapSeries, mainProtocol, SHOT_MIN, shotWeek, thenAndNow } from '../core/insight';
+import { byDose, fell, gapSeries, lastTrained, mainProtocol, SHOT_MIN, shotWeek, thenAndNow } from '../core/insight';
 import { isRunning } from '../core/schedule';
 import { lighterBody, RECENT_DAYS, verdictOf, type LiftReport } from '../core/strength';
 import { fromKg, num, showDose, withKg } from '../core/units';
@@ -30,13 +30,14 @@ export function Progress() {
   const [allKept, setKept] = useState(false);
   const rows = useMemo(() => (o && p ? byDose(d, p, o) : []), [d, o, p]);
   const sw = useMemo(() => (o && p ? shotWeek(d, p, o.map, t) : null), [d, o, p, t]);
-  const tn = useMemo(() => (o ? thenAndNow(d, o) : []), [d, o]);
+  const rested = useMemo(() => lastTrained(d, o), [d, o]), lo = rested ?? o;
+  const tn = useMemo(() => (lo ? thenAndNow(d, lo) : []), [d, lo]);
   const pts = weighIns(d.body), r = rate(pts, t);
   // a link can name the part it means
   useEffect(() => { if (arg.value) document.getElementById(arg.value)?.scrollIntoView(); }, [arg.value]);
   const begun = drawable(o, o && gapSeries(d, o));
   const choices = d.protocols.filter((x) => !x.deleted);
-  const lifts = o?.strength.lifts ?? [];
+  const lifts = lo?.strength.lifts ?? [];
   const known = lifts.filter((l) => l.verdict !== 'unclear').sort((a, b) => a.ratio! - b.ratio!), unknown = lifts.filter((l) => l.verdict === 'unclear');
   const maxDev = Math.max(0.1, ...known.map((l) => Math.abs(l.ratio! - 1)));
   const lastFrom = pts.length && pts[0].day < addDays(t, -400) ? addDays(t, -400) : undefined;
@@ -47,15 +48,17 @@ export function Progress() {
       <Hero tall />
       {(begun || rows.length > 0) && <section class="block"><div class="bh"><h2>While on each dose</h2>{choices.length > 1 && <select aria-label="Compare by" class="small" value={p?.id} onChange={(e) => setSettings({ mainProtocolId: e.currentTarget.value })}>{choices.map((c) => <option key={c.id} value={c.id}>{c.name}{isRunning(c, t) ? '' : ' (stopped)'}</option>)}</select>}</div>
         {!rows.length ? <p class="empty">Add a peptide with its doses, and each one gets a row: what your weight, your lifts and your side effects did while you were on it.</p> : (<>
+          {p?.endDate === t && <p class="note">Your last day on {p.name} is today. From here, your lifts and weight get a row of their own, held against your last two weeks on it.</p>}
           <ol class="doses">{[...rows].reverse().map((x) => { const names = fell(x.lifts); return <li key={`${x.step.id}${x.off ? '-off' : ''}`} class={x.current || x.off ? 'now' : ''}>
             <h3>{x.off ? `Since stopping ${p!.name}` : showDose(x.step.amount, p!.unit)} <small>{x.current ? 'now, ' : ''}{x.days < 14 ? `${x.days} ${x.days === 1 ? 'day' : 'days'}` : `${num(x.days / 7, 0)} weeks`} from {fmtDay(x.from, t)}</small></h3>
             <dl>
-              <div><dt>Strength</dt><dd class={x.strength === null ? '' : verdictOf(x.strength) === 'below' ? 'below' : 'held'}>{x.strength === null ? (x.alone && !x.lifts.length && x.days >= 14 ? '–' : x.days < 14 ? 'Too early' : 'Too few') : verdictOf(x.strength) === 'holding' ? 'Held' : pct(x.strength)}<small>{x.strength !== null ? (x.alone && !x.off ? 'against its first two weeks' : `${x.lifts.length} lifts compared`) : x.days < 14 && (x.current || x.off) ? `ready ${fmtDay(addDays(x.from, 13), t)}` : x.alone ? (x.current && x.days < 28 && rows[0] === x ? `ready ${fmtDay(addDays(x.from, 27), t)}` : 'no lifting before it to compare with') : x.lifts.length ? 'one lift done often enough' : 'no lift twice on both sides'}</small></dd></div>
+              <div><dt>Strength</dt><dd class={x.strength === null ? '' : verdictOf(x.strength) === 'below' ? 'below' : 'held'}>{x.strength === null ? (x.alone && !x.lifts.length && x.days >= 14 ? '–' : x.days < 14 ? 'Too early' : 'Too few') : verdictOf(x.strength) === 'holding' ? 'Held' : pct(x.strength)}<small>{x.strength !== null ? (x.alone && !x.off ? 'against its first two weeks' : `${x.done > x.lifts.length ? `${x.lifts.length} of ${x.done}` : x.lifts.length} lifts compared`) : x.days < 14 && (x.current || x.off) ? `ready ${fmtDay(addDays(x.from, 13), t)}` : x.alone ? (x.current && x.days < 28 && rows[0] === x ? `ready ${fmtDay(addDays(x.from, 27), t)}` : 'no lifting before it to compare with') : x.lifts.length ? 'one lift done often enough' : 'no lift twice on both sides'}</small></dd></div>
               <div><dt>Weight</dt><dd>{x.kg === null ? '–' : `${x.kg > 0 ? '+' : '−'}${withKg(Math.abs(x.kg), u)}`}{x.pctPerWeek !== null && <small>{num(Math.abs(x.pctPerWeek), 1)}% a week{x.kgTo ? `, to ${fmtDay(x.kgTo, t)}` : ''}</small>}</dd></div>
               <div><dt>Protein</dt><dd>{x.protein === null ? '–' : `${num(x.protein, 0)} g`}<small>{x.protein === null ? 'not logged' : 'a day'}</small></dd></div>
               {x.pulse !== null && <div><dt>Resting pulse</dt><dd>{num(x.pulse, 0)}<small>on average</small></dd></div>}
             </dl>
             {names.length > 0 && <p>{x.strength !== null && verdictOf(x.strength) !== 'below' ? 'But ' : ''}{names.slice(0, 4).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio) * 100, 0)}%${l.before !== null && l.before <= 0.97 ? ' (already falling before it)' : ''}`).join(', ')}{names.length > 4 ? `, and ${names.length - 4} more` : ''}.</p>}
+            {x.left.length > 0 && <p>{x.left.slice(0, 3).map((l, i) => <>{i > 0 && ' '}<button type="button" class="link" onClick={() => go(`lift/${l.exercise.id}`)}>{l.exercise.name}</button> went under its start range on {fmtDay(l.day, t)}, {l.into === 0 ? 'the first day' : `${l.into} ${l.into === 1 ? 'day' : 'days'} into`} {x.off ? 'being off it' : 'this dose'}.</>)}</p>}
             {x.effects.length > 0 && <p class="hint">{x.effects.map((e) => `${effectName(e.id)}, ${e.days} ${e.days === 1 ? 'day' : 'days'}`).join('. ')}.</p>}
           </li>; })}</ol>
           <p class="hint">What happened while you were on each dose, which is not the same as the dose causing it.</p><details><summary>How each figure is worked out</summary><p class="hint">Training, food and time changed too. Strength compares the last two weeks on a dose with the two weeks before it, for lifts done at least twice in both. If you began lifting with your first dose, that one is held against its own first two weeks. A lift is named when it fell 8% or more, because less than that can be chance. Side effects count days logged as moderate or severe.{rows.some((x) => x.off) ? ' The time since you stopped is held against your last two weeks on it.' : ''}</p></details></>)}
@@ -65,12 +68,13 @@ export function Progress() {
         {tn.length > 3 && <button type="button" class="link" aria-expanded={allKept} onClick={() => setKept(!allKept)}>{allKept ? 'Show fewer' : `Show all ${tn.length}`}</button>}
         <p class="hint">Sets you matched or beat with less of you to do it. Both really happened: nothing here is estimated.</p></section>}
       <div class="cols">
-        {lifts.length > 0 && <section class="block" id="lifts"><div class="bh"><h2>Your lifts</h2></div>
+        {lifts.length > 0 && <section class="block" id="lifts"><div class="bh"><h2>{rested ? `Your lifts on ${fmtDay(rested.asOf, t)}` : 'Your lifts'}</h2></div>
+          {rested && <p class="hint">The last day you trained. This is where they stood then, and it moves again after two sessions.</p>}
           <ul class="lifts">{known.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><span class="lname"><b>{l.exercise.name}</b><small>{explain(l)}</small></span>
             <span class={`dev ${tone(l)}`} aria-hidden="true"><i style={l.ratio! >= 1 ? { left: '50%', width: `${((l.ratio! - 1) / maxDev) * 50}%` } : { right: '50%', width: `${((1 - l.ratio!) / maxDev) * 50}%` }} /></span>
             <span class={`lv ${tone(l)}`}><b>{lighterBody(l) ? (repsUp(l) > 0 ? `+${repsUp(l)} ${repsUp(l) === 1 ? 'rep' : 'reps'}` : 'Same reps') : pct(l.ratio!)}</b><small>{lighterBody(l) ? 'with less of you' : verdictText(l)}</small></span></button></li>)}</ul>
           {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}
-          {known.length > 0 && <p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Lowest first, because that is where to look.</p>}
+          {known.length > 0 && <p class="hint">Your best of {rested ? `the ${RECENT_DAYS} days before that` : `the last ${RECENT_DAYS} days`} against your first weeks. Lowest first, because that is where to look.</p>}
         </section>}
         {p && sw && <section class="block"><div class="bh"><h2>Days after your shot</h2></div>
           <div class="shotweek">{sw.days.map((x) => { const top = Math.max(0.03, ...sw.days.map((y) => Math.abs((y.score ?? 1) - 1))); const v = (x.score ?? 1) - 1; return <div key={x.day} class={x.score === null ? 'none' : ''}><span class="up">{x.score !== null && v >= 0 && <i style={{ height: `${(v / top) * 100}%` }} />}</span><span class="down">{x.score !== null && v < 0 && <i style={{ height: `${(-v / top) * 100}%` }} />}</span><b>{x.day === 0 ? 'Shot' : `+${x.day}`}</b><small>{x.score !== null ? pct(x.score) : `${x.sessions} of ${SHOT_MIN}`}</small><em>{[1.5, 0.7, 0.15].map((v) => <i key={v} class={x.felt !== null && x.felt > v ? 'on' : ''} />)}</em><span class="sr">{x.felt === null ? '' : `, side effects ${x.felt > 1.5 ? 'strong' : x.felt > 0.7 ? 'moderate' : x.felt > 0.15 ? 'mild' : 'none'}`}</span></div>; })}</div>

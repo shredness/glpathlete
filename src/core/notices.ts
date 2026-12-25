@@ -1,7 +1,7 @@
 import { addDays, daysBetween, fmtDay, relDay } from './dates';
 import { effectName, rate, trend, weighIns } from './body';
 import { compound } from './compounds';
-import { byDose, doseCheck, mainProtocol, overview, thenAndNow, type Overview } from './insight';
+import { byDose, doseCheck, fell, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
 import { lighterBody, reportLift, slipping, verdictOf, type LiftReport } from './strength';
 import type { Data, Day, Protocol } from './types';
@@ -228,7 +228,19 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
 
   // 6. How the lifts took a new dose
   const p0 = mainProtocol(d), chk = o && p0 && isRunning(p0, today) ? doseCheck(d, p0, o) : null;
-  if (chk && p0) {
+  // the dose just left gets its summary while it is fresh, in place of a first-days card that has little to say yet
+  const doses = o && p0 && isRunning(p0, today) ? byDose(d, p0, o) : [], now = doses.at(-1), was = doses.at(-2);
+  const shut2 = p0 && now?.current && was && !was.off && now.days <= 7 && was.days >= 21 && was.kg !== null && was.step.amount !== now.step.amount;
+  if (shut2) {
+    const down = fell(was.lifts), n = was.lifts.length, w = num(was.days / 7, 0);
+    const kg = Math.abs(was.kg!) < 0.3 ? 'Weight steady' : `${withKg(Math.abs(was.kg!), d.settings.weightUnit)} ${was.kg! < 0 ? 'lighter' : 'heavier'}`;
+    out.push({
+      id: `chapter-${p0.id}-${was.from}`, tone: n > 1 && !down.length && !was.left.length ? 'good' : 'todo', title: `${w} weeks on ${showDose(was.step.amount, p0.unit)}: ${kg.replace(/^W/, 'w')}`,
+      body: `${n > 1 ? `${n} lifts compared, ${down.length ? `${down.length === 1 ? 'one' : down.length} fell 8% or more: ${down.slice(0, 3).map((x) => x.exercise.name.toLowerCase()).join(', ')}` : 'and none fell 8% or more'}. ` : ''}${was.left.length ? `${was.left[0].exercise.name} went under its starting range ${was.left[0].into} days in. ` : ''}How your lifts take ${showDose(now.step.amount, p0.unit)} shows after two weeks, on ${fmtDay(addDays(now.from, 13))}, if you do them twice each.`,
+      because: 'Your last two weeks on that dose against the two weeks before it, and your smoothed weight from its first day to its last.', go: { label: 'See each dose', to: 'progress' },
+    });
+  }
+  if (chk && p0 && !(shut2 && !chk.full)) {
     const amt = showDose(chk.amount, p0.unit), held = chk.lifts.filter((x) => verdictOf(x.ratio) !== 'below').length;
     const names = chk.down.map((x) => `${x.exercise.name.toLowerCase()} −${num((1 - x.ratio) * 100, 0)}%${x.before !== null && x.before <= 0.97 ? ', and it was already falling before' : ''}`).join('. ');
     const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase());

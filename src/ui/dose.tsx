@@ -133,10 +133,10 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const stop = (byTime && !sureTime) || (byNumber && !sure);
   const future = at > now();
 
-  async function submit() {
+  async function submit(site: string | undefined) {
     setTried(true);
     if (busy) return;
-    if (mode === 'taken' && !(amount && amount > 0)) return;
+    if (mode === 'taken' && !(amount && amount > 0)) { document.querySelector<HTMLInputElement>('dialog[open] .num.big input')?.focus(); return; }
     if (!at || future) return;
     if (stop) return;
     // a dose moved to another day answers whatever was planned around that day, not the one it was opened from
@@ -148,7 +148,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
       ...(mode === 'taken' ? { site, vialId, ...(reacted && p.route === 'injection' ? { reacted } : {}), ...(split ? { split } : {}) } : { reason: reason || undefined }), ...(note.trim() ? { note: note.trim() } : {}),
     };
     if (await put('doses', rec)) {
-      toast(mode === 'taken' ? `${p.name} logged` : `${p.name} skipped`, async () => { if (dose) await put('doses', dose); else await remove('doses', rec.id); });
+      toast(!dose ? (mode === 'taken' ? `${p.name} logged` : `${p.name} skipped`) : mode === 'taken' && (dose.status !== 'taken' || dose.amount !== rec.amount) ? `${fmtDay(at)} dose is now ${showDose(rec.amount, unit)}` : `${fmtDay(at)} dose changed`, async () => { if (dose) await put('doses', dose); else await remove('doses', rec.id); });
       onClose();
     } else setBusy(false);
   }
@@ -157,16 +157,19 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   return (
     <Sheet key="dose" title={dose ? `Edit ${p.name}` : p.name} onClose={onClose} foot={<>
       {dose && <button type="button" class="btn ghost" onClick={async () => { const undo = await remove('doses', dose.id); onClose(); toast('Dose deleted', undo); }}>Delete</button>}
-      <button type="button" class="btn" onClick={submit} disabled={busy || stop}>{dose ? 'Save changes' : mode === 'taken' ? (rotates && !site ? 'Log without a site' : 'Log dose') : 'Log as skipped'}</button></>}>
+      {!dose && mode === 'taken' && rotates && !site ? <><button type="button" class="btn ghost" onClick={() => submit(undefined)} disabled={busy || stop}>Log without a site</button><button type="button" class="btn" onClick={() => submit(rested)} disabled={busy || stop}>Log, {siteName(rested).toLowerCase()}</button></>
+        : <button type="button" class="btn" onClick={() => submit(site)} disabled={busy || stop}>{dose ? 'Save changes' : mode === 'taken' ? 'Log dose' : 'Log as skipped'}</button>}</>}>
       <Seg label="What happened" value={mode} onChange={setMode} options={[{ v: 'taken', l: 'Taken' }, { v: 'skipped', l: 'Skipped' }]} />
       {late && slot && <div class="note"><p><b>{late.past ? `This is ${sayLate(late.hours)} late, past the label's limit, so the label says to skip it.` : `Planned for ${fmtWeekday(slot.day)} ${fmtDay(slot.day)}, ${fmtTime(slot.time)}.`}</b>{late.closes && !late.past && ` By the label, it can still be taken until ${fmtWeekday(late.closes.slice(0, 10))} ${fmtDay(late.closes)}, ${fmtTime(late.closes)}.`}{next && ` Next one: ${fmtWeekday(next.day)} ${fmtDay(next.day)}, as usual.`}</p>{label?.late && <p>The label: “{label.late.text}” <Link href={label.late.url}>{label.late.label}</Link></p>}{!label?.late && <p>There is no label text here to go by for this one. If you are unsure, ask before taking it late.</p>}</div>}
       {mode === 'taken' ? (<>
+        <div class="dosebox"><div>
         <Field label="Dose" error={tried && !(amount && amount > 0) ? 'Enter the dose you took.' : null}>{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={(v) => { setAmount(v); setSure(false); if (v && !dose && !chosen) setVialId(pickVial(p, d.vials, d.doses, v, day.value).vial?.id); }} unit={unit} big />}</Field>
         <Checks list={stops.length ? stops : settled ? [] : checks} />
         {byNumber && <label class="tick"><input type="checkbox" checked={sure} onChange={(e) => setSureN(e.currentTarget.checked)} /><span>I have checked the {word}{p.route === 'injection' && !vial?.pen ? ' and the syringe' : ''}, and this is right</span></label>}
         {byTime && <label class="tick"><input type="checkbox" checked={sureTime} onChange={(e) => setSureTime(e.currentTarget.checked)} /><span>I know this is sooner than it should be</span></label>}
+        </div>
         {dr && amount && !stop && <div class="drawbox"><p class="drawn"><b>{num(dr.units, 1)}</b> units<small> on a {barrelKind(b)} syringe</small></p><Syringe units={dr.units} barrelId={b.id} /><p class="hint">{sayDose(split ? amount - split.amount : amount, unit, dr, b)}</p>
-          {dr2 && split && <><p class="drawn">Then <b>{num(dr2.units, 1)}</b> units<small> from the other vial</small></p><Syringe units={dr2.units} barrelId={b.id} /><p class="hint">{sayDose(split.amount, unit, dr2, b)}. That makes {showDose(amount, unit)} in all.</p></>}</div>}
+          {dr2 && split && <><p class="drawn">Then <b>{num(dr2.units, 1)}</b> units<small> from the other vial</small></p><Syringe units={dr2.units} barrelId={b.id} /><p class="hint">{sayDose(split.amount, unit, dr2, b)}. That makes {showDose(amount, unit)} in all.</p></>}</div>}</div>
         {second && rest && <Switch label={`Take ${showDose(rest, unit)} of it from another vial`} hint={`This one has ${showDose(have!, vial!.unit)} left. The other: ${vialLabel(second)}.`} on={splitOn} onChange={(v) => { setSplitOn(v); setSure(false); }} />}
         {count && !stop && <div class="drawbox"><p class="drawn">{count.say ? <b>{count.say}</b> : <><b>{num(count.count, 2)}</b> {count.word}</>}</p><p class="hint">{showDose(amount!, unit)}{vial!.pen ? '' : vial!.each ? `, at ${showDose(vial!.each, vial!.unit)} each` : `, at ${num(vial!.sprayMl!, 3)} mL a spray`}</p></div>}
         {extra.length > 0 && <p class="hint">Along with it: {extra.map((x) => `${showDose(Number(x.amount.toPrecision(3)), x.unit)} ${x.name}`).join(', ')}.</p>}

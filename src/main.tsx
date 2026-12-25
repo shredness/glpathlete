@@ -2,7 +2,7 @@ import { render, type ComponentChildren } from 'preact';
 import { useEffect, useErrorBoundary, useRef } from 'preact/hooks';
 import './style.css';
 import { boot, data, day, eraseAll, ready, setSettings, settings, storage } from './store';
-import { ask, AskSheet, clearToasts, download, focusHead, Icon, Toasts } from './ui/bits';
+import { barHeight, ask, AskSheet, clearToasts, download, focusHead, Icon, Toasts } from './ui/bits';
 import { Peptides, ProtocolPage } from './ui/protocol';
 import { Progress } from './ui/progress';
 import { Report } from './ui/report';
@@ -52,7 +52,7 @@ function App() {
         {waiting.value && !draft.value && <div class="strip"><span>A new version is ready.</span><button type="button" onClick={applyUpdate}>Update</button></div>}
         <Guard key={pg}>{view}</Guard>
       </div>
-      {draft.value && pg !== 'workout' && <div class="restbar openbar"><button type="button" onClick={() => go('workout')}><span>{draft.value.name}<small>{(() => { const x = draft.value!.entries.flatMap((e) => e.sets); return `${x.filter((s) => s.done).length} of ${x.length} sets done`; })()}</small></span><b>Continue</b></button></div>}
+      {draft.value && pg !== 'workout' && <div ref={barHeight} class="restbar openbar"><button type="button" onClick={() => go('workout')}><span>{draft.value.name}<small>{(() => { const x = draft.value!.entries.flatMap((e) => e.sets); return `${x.filter((s) => s.done).length} of ${x.length} sets done`; })()}</small></span><b>Continue</b></button></div>}
       <AskSheet /><Toasts />
     </div>
   );

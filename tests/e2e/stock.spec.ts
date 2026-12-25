@@ -78,7 +78,7 @@ test('a whole-number field refuses three and a half', async ({ page }) => {
 test('restarting two days after the last weekly dose offers the old day', async ({ page }) => {
   await seed(page, '2026-12-16T08:30:00', { protocols: [protocol([['2026-12-14', 4]], { endDate: '2026-12-15' })], doses: [dose('2026-12-14T08:00', 4)] });
   await page.goto('/#protocol/p');
-  await page.getByRole('button', { name: 'Restart from today' }).click();
+  await page.getByRole('button', { name: 'Restart', exact: true }).click();
   await page.getByRole('button', { name: /^Restart Mon 21 Dec/ }).click();
   await expect(page.getByText(/Next dose Monday/)).toBeVisible();
 });

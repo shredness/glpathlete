@@ -84,7 +84,7 @@ test('capsules are counted as capsules', async ({ page }) => {
 test('a restart keeps the planned changes and begins a new cycle', async ({ page }) => {
   await seed(page, '2027-04-05T09:00:00', { protocols: [protocol([['2027-02-01', 4], ['2027-02-22', 6]], { endDate: '2027-02-16' })], doses: [dose('2027-02-15T08:00', 4)] });
   await page.goto('/#protocol/p');
-  await page.getByRole('button', { name: 'Restart from today' }).click();
+  await page.getByRole('button', { name: 'Restart', exact: true }).click();
   await expect(page.getByText('6 mg: 22 Feb becomes 12 Apr')).toBeVisible();
   await page.getByRole('button', { name: 'Restart today at 4 mg' }).click();
   await expect(page.locator('.steps li')).toHaveCount(3);

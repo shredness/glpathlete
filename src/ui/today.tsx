@@ -12,7 +12,7 @@ import { siteName } from '../core/sites';
 import type { Data } from '../core/types';
 import { convert, num, showDose, withKg } from '../core/units';
 import { clock, data, day, setSettings, settings, view } from '../store';
-import { Cap, Icon, Link } from './bits';
+import { Cap, Icon, Link, refocus } from './bits';
 import { GapChart } from './charts';
 import { CheckIn } from './checkin';
 import { DoseSheet, GapsSheet, LogAll, type DoseTarget } from './dose';
@@ -91,9 +91,9 @@ export function NoticeCard({ n }: { n: Notice }) {
   return (
     <div class={`notice ${n.tone}`} role={n.tone === 'urgent' ? 'alert' : 'note'}>
       <Icon n={n.tone === 'good' ? 'star' : n.tone === 'todo' ? 'clock' : 'alert'} />
-      <div><h3>{n.title}</h3><p>{n.body}</p>{n.list && <ul class="dots">{n.list.map((x) => <li key={x}>{x}</li>)}</ul>}
+      <div><h3>{n.title}</h3><p>{n.body}</p>{n.list && (n.lead ? <ul class="dots">{n.list.map((x) => <li key={x}>{x}</li>)}</ul> : <details><summary>What to look at</summary><ul class="dots">{n.list.map((x) => <li key={x}>{x}</li>)}</ul></details>)}
         <details><summary>Why am I seeing this?</summary><p>{n.because}{n.source && <> Source: <Link href={n.source.url}>{n.source.label}</Link>.</>}</p></details>
-        <div class="acts">{n.go && <button type="button" class="link" onClick={() => go(n.go!.to)}>{n.go.label}</button>}{n.tone !== 'urgent' && <button type="button" class="link quiet" onClick={() => setSettings({ dismissed: { ...settings.value.dismissed, [n.id]: day.value } })}>Dismiss</button>}</div></div>
+        <div class="acts">{n.go && <button type="button" class="link" onClick={() => go(n.go!.to)}>{n.go.label}</button>}{n.tone !== 'urgent' && <button type="button" class="link quiet" onClick={(e) => { refocus(e.currentTarget); void setSettings({ dismissed: { ...settings.value.dismissed, [n.id]: day.value } }); }}>Dismiss</button>}</div></div>
     </div>
   );
 }
@@ -140,6 +140,7 @@ export function Today() {
   const upcoming = running.map((p) => ({ p, n: nextSlot(p, addDays(t, 1), new Set(answered(p, d.doses, t, addDays(t, 60)).keys())) })).filter((x) => x.n).sort((a, b) => a.n!.day.localeCompare(b.n!.day))[0];
   const lastDone = d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start));
   const doneToday = lastDone.filter((w) => w.start.slice(0, 10) === t);
+  const away = lastDone.length ? daysBetween(lastDone[0].start.slice(0, 10), t) : 0;
   const nextR = nextRoutine();
   const mp = mainProtocol(d);
   const sw = useMemo(() => (view.value && mp ? shotWeek(d, mp, view.value.map, t) : null), [d, t]);
@@ -170,7 +171,7 @@ export function Today() {
         <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
           {draft.value ? <p class="empty">{draft.value.name} is open. It waits in the bar below until you finish it.</p> : (<>
             {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}
-            {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : <button type="button" class="btn wide" onClick={() => go('train')}>{lastDone.length ? 'Start a workout' : 'Set up your training'}</button>}{usual && <p class="hint">{usual}</p>}</>)}
+            {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : <button type="button" class="btn wide" onClick={() => go('train')}>{lastDone.length ? 'Start a workout' : 'Set up your training'}</button>}{usual && <p class="hint">{usual}</p>}{away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
         </section>
         <section class="block"><div class="bh"><h2>Check-in</h2></div>
           <button type="button" class="tiles" onClick={() => setCheck(true)}>

@@ -1,5 +1,5 @@
-import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { createContext, type ComponentChildren, type JSX } from 'preact';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { storage } from '../store';
 import { openSheet } from './route';
@@ -66,13 +66,15 @@ export function Sheet({ title, onClose, children, foot, wide, pin }: { title: st
   );
 }
 
+/** the field round it is showing an error */
+const Wrong = createContext(false);
 export function Field({ label, hint, error, children }: { label: string; hint?: ComponentChildren; error?: string | null; children: (id: string, describedBy?: string) => JSX.Element }) {
   const id = useId();
   const h = `${id}-h`;
   return (
     <div class="field">
       <label for={id}>{label}</label>
-      {children(id, hint || error ? h : undefined)}
+      <Wrong.Provider value={!!error}>{children(id, hint || error ? h : undefined)}</Wrong.Provider>
       {(error || hint) && <p id={h} class={error ? 'err' : 'hint'} role={error ? 'alert' : undefined}>{error || hint}</p>}
     </div>
   );
@@ -90,10 +92,10 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   const read = (t: string) => { const n = !int && ambiguous(t) ? null : parseNum(t); return int && n !== null && !Number.isInteger(n) ? null : n; };
   const part = !!int && !/^\d*$/.test(text.trim()) && parseNum(text) !== null;
   const bad = text.trim() !== '' && read(text) === null;
-  const uid = useId();
+  const uid = useId(), wrong = useContext(Wrong);
   return (
     <span class={`num${big ? ' big' : ''}${bad ? ' bad' : ''}`}>
-      <input id={id} aria-label={label} aria-invalid={bad || undefined} aria-describedby={[unit && `${uid}-u`, describedBy, bad && `${uid}-e`].filter(Boolean).join(' ') || undefined} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
+      <input id={id} aria-label={label} aria-invalid={bad || wrong || undefined} aria-describedby={[unit && `${uid}-u`, describedBy, bad && `${uid}-e`].filter(Boolean).join(' ') || undefined} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
         onFocus={(e) => e.currentTarget.select()} onBlur={onBlur} onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); e.currentTarget.blur(); onEnter(); } }}
         onInput={(e) => { const t = e.currentTarget.value; setText(t); const n = read(t); if (keep && n === null && t.trim()) return; own.current = n; onChange(n); }} />
       {unit && <span class="unit" id={`${uid}-u`}>{unit}</span>}
@@ -134,10 +136,27 @@ export const clearToasts = () => { toasts.value = toasts.value.filter((t) => t.u
 export const Toasts = ({ after = 0 }: { after?: number }) => (
   <div class="toasts" role="status" aria-live="polite">
     {toasts.value.filter((t) => t.id > after).map((t) => (
-      <div key={t.id} class={`toast${t.bad ? ' bad' : ''}`}><span>{t.text}</span>{t.undo && <button type="button" onClick={() => { t.undo!(); toasts.value = []; }}>Undo</button>}</div>
+      <div key={t.id} class={`toast${t.bad ? ' bad' : ''}`}><span>{t.text}</span>{t.undo && <button type="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={(e) => { t.undo!(); toasts.value = []; refocus(e.currentTarget); }}>Undo</button>}</div>
     ))}
   </div>
 );
+
+/** How tall the bar over the tabs is, for what has to sit above it. It grows with the person's text size. */
+let watch: ResizeObserver | undefined;
+export const barHeight = (el: HTMLElement | null) => {
+  if (!el) return;
+  watch?.disconnect();
+  watch = new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${el.offsetHeight}px`));
+  watch.observe(el);
+};
+/** The button that had the focus is gone with what it did: carry on from the title above it. */
+export const refocus = (from: Element) => { const d = from.closest('dialog'); setTimeout(() => { if (document.activeElement && document.activeElement !== document.body) return; if (d?.isConnected) d.querySelector<HTMLElement>('h2')?.focus(); else focusHead(); }, 60); };
+/** An Undo is far from where the keyboard is, and does not wait: the usual keys reach it from anywhere but a text field. */
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement).closest?.('input, textarea')) return;
+  const b = [...document.querySelectorAll<HTMLButtonElement>('.toast button')].at(-1);
+  if (b) { e.preventDefault(); b.click(); }
+});
 
 export interface Ask { title: string; body: string; yes: string; no?: string; danger?: boolean; run: () => unknown }
 export const asking = signal<Ask | null>(null);

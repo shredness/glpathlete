@@ -65,3 +65,37 @@ test('the lift that dropped says when, and the report leads with where things st
   await expect(page.locator('article li', { hasText: 'Bloods?' })).toBeVisible();
   await sane(page);
 });
+
+test('stopping asks for the last day and starts from the last logged dose', async ({ page }) => {
+  await seed(page, '2026-12-25T10:00:00', { protocols: [protocol([['2026-12-04', 2.5]])], doses: [dose('2026-12-04T08:00', 2.5), dose('2026-12-11T08:00', 2.5), dose('2026-12-18T08:00', 2.5)] });
+  await page.goto('/#protocol/p');
+  await page.getByRole('button', { name: 'Stop taking it' }).click();
+  await expect(page.getByLabel('Last day on it')).toHaveValue('2026-12-18');
+  await page.getByLabel('Last day on it').fill('2026-12-10');
+  await expect(page.getByText('You logged a dose on')).toBeVisible();
+  await page.getByLabel('Last day on it').fill('2026-12-18');
+  await page.locator('.sheet-foot .btn').click();
+  await expect(page.getByRole('button', { name: 'Restart' })).toBeVisible();
+  await tab(page, 'Today');
+  await expect(page.getByRole('button', { name: /Log this dose/ })).toHaveCount(0);
+  await sane(page);
+});
+
+test('the rested spot can be logged in one tap, and the keyboard can take it back', async ({ page }) => {
+  await seed(page, '2026-12-25T10:00:00', { protocols: [protocol([['2026-12-11', 2.5]])], doses: [dose('2026-12-11T08:00', 2.5, { site: 'thigh-l' }), dose('2026-12-18T08:00', 2.5, { site: 'thigh-l' })] });
+  await page.getByRole('button', { name: /Log this dose/ }).click();
+  await page.getByRole('button', { name: /^Log, / }).click();
+  await expect(page.locator('.duerow small').first()).not.toContainText('left thigh');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('button', { name: /Log this dose/ })).toBeVisible();
+  await expect(page.locator('main h1')).toBeFocused();
+});
+
+test('an empty dose is pointed at, not just refused', async ({ page }) => {
+  await seed(page, '2026-12-25T10:00:00', { protocols: [protocol([['2026-12-25', 2.5]])] });
+  await page.getByRole('button', { name: /Log this dose/ }).click();
+  await page.getByLabel('Dose', { exact: true }).fill('');
+  await page.getByRole('button', { name: 'Log dose' }).click();
+  await expect(page.getByLabel('Dose', { exact: true })).toBeFocused();
+  await expect(page.getByLabel('Dose', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+});

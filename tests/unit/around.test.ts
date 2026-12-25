@@ -3,7 +3,7 @@ import { checkData } from '../../src/core/backup';
 import { effectName, ownEffect, ownEffects } from '../../src/core/body';
 import { empty } from '../../src/core/defaults';
 import { addDays } from '../../src/core/dates';
-import { byDose, overview, turned } from '../../src/core/insight';
+import { byDose, lastTrained, overview, turned } from '../../src/core/insight';
 import { notices } from '../../src/core/notices';
 import { reactions } from '../../src/core/sites';
 import type { BodyDay, Data, Dose, Protocol, Workout } from '../../src/core/types';
@@ -77,4 +77,28 @@ it('keeps a side effect a person named under that name, and through a backup', (
   expect(effectName(k)).toBe('Cold hands'); expect(ownEffects(body)).toEqual([k]);
   expect(checkData({ ...empty(), body }).body[0]).toEqual(body[0]);
   expect(() => checkData({ ...empty(), body: [{ ...body[0], pulse: 'fast' as never }] })).toThrow();
+});
+
+describe('the dose a lift gave way on', () => {
+  it('is named on that dose with the day, and on no other', () => {
+    const d = log(), rows = byDose(d, d.protocols[0], overview(d, at(111))!);
+    expect(rows[0].left).toEqual([]);
+    expect(rows[1].left).toMatchObject([{ exercise: { id: 'bench' }, day: at(63), into: 7 }]);
+    expect(rows[1].done).toBe(2);
+  });
+  it('sums up the dose just left for its first week, then makes room', () => {
+    const on = (n: number) => notices(log(), at(n)).filter((x) => x.id.startsWith('chapter-'));
+    expect(on(58)).toHaveLength(1);
+    expect(on(58)[0].title).toMatch(/^8 weeks on 2\.5 mg: .* lighter$/);
+    expect(notices(log(), at(58)).some((x) => x.id.endsWith('-early'))).toBe(false);
+    expect(on(64)).toHaveLength(0);
+  });
+});
+
+it('keeps the last results through weeks without training, dated to the last day trained', () => {
+  const d = log(), last = at(108), o = overview(d, at(145))!;
+  expect(o.strength.ratio).toBeNull();
+  expect(lastTrained(d, o)).toMatchObject({ asOf: last });
+  expect(lastTrained(d, o)!.strength.ratio).not.toBeNull();
+  expect(lastTrained(d, overview(d, at(111))!)).toBeNull();
 });

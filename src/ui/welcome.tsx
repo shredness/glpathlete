@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { loadSample, setSettings } from '../store';
-import { Seg } from './bits';
+import { refocus, Seg } from './bits';
 import { ImportSheet, RestoreSheet } from './files';
 import { go } from './route';
 
@@ -18,7 +18,7 @@ export function Welcome() {
         <p><b>Free. No account. It all stays on this device.</b></p>
         <Seg label="Weights in" value={unit} onChange={setUnit} options={[{ v: 'lb', l: 'Pounds' }, { v: 'kg', l: 'Kilos' }]} />
         <button type="button" class="btn wide" onClick={async () => { await setSettings({ weightUnit: unit, lengthUnit: unit === 'lb' ? 'in' : 'cm', onboarded: true }); go('today'); }}>Start my log</button>
-        <button type="button" class="btn ghost wide" onClick={async () => { await loadSample(); await setSettings({ weightUnit: unit, lengthUnit: unit === 'lb' ? 'in' : 'cm' }); go('today'); }}>Look around with sample data</button>
+        <button type="button" class="btn ghost wide" onClick={async () => { await loadSample(); await setSettings({ weightUnit: unit, lengthUnit: unit === 'lb' ? 'in' : 'cm' }); go('today'); refocus(document.body); }}>Look around with sample data</button>
         <div class="wlinks"><button type="button" class="link" onClick={() => setImp(true)}>Import from Hevy or Strong</button><button type="button" class="link" onClick={() => setRestore(true)}>I have a backup file</button></div>
         <p class="hint">glpathlete records what you do: it does not recommend doses, and it is not medical advice. For adults.</p>
       </div>
