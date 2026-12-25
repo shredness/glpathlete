@@ -2,6 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { sayBreak } from './away';
 import { Icon } from './bits';
 import { addDays, fmtDay } from '../core/dates';
+import { arg } from './route';
 import { headline, recap, weeksOf } from '../core/recap';
 import { num, withKg } from '../core/units';
 import { USUAL_WEEKS, weekSets } from '../core/volume';
@@ -22,12 +23,13 @@ export function Week() {
 
 /** One finished week at a time. It says what happened, with no score to keep up. */
 export function WeekBack() {
-  const d = data.value, t = day.value, o = view.value, u = settings.value.weightUnit, span = useMemo(() => weeksOf(d, t), [d, t]), [back, setBack] = useState(0);
+  const d = data.value, t = day.value, o = view.value, u = settings.value.weightUnit, span = useMemo(() => weeksOf(d, t), [d, t]), [back, setBack] = useState(0), [open, setOpen] = useState(arg.value === 'week');
   const at = span && addDays(span.last, -7 * back), r = useMemo(() => (at ? recap(d, o, at) : null), [d, o, at]);
   if (!span || !at || !r) return null;
   const list = (xs: string[]) => xs.map((x, i) => (i ? x.toLowerCase() : x)).join(', ');
   const rows: [string, string][] = [];
   if (r.bests.length) rows.push(['Best yet', list(r.bests.map((x) => x.exercise.name))]);
+  if (r.heavy.length) rows.push(['Heaviest yet', list(r.heavy.map((x) => x.name))]);
   if (r.held.length) rows.push(['Held', list(r.held.map((x) => x.name))]);
   if (r.soft.length) rows.push(['A little under', list(r.soft.map((x) => x.name))]);
   if (r.under.length) rows.push(['Lower', list(r.under.map((x) => `${x.exercise.name} −${num((1 - x.ratio) * 100, 0)}%`))]);
@@ -36,11 +38,12 @@ export function WeekBack() {
   if (r.protein) rows.push(['Protein', `${num(r.protein.g, 0)} g a day, logged on ${r.protein.days} ${r.protein.days === 1 ? 'day' : 'days'}`]);
   if (r.effects.length) rows.push(['Side effects', r.effects.map((x) => `${x.name.toLowerCase()} on ${x.days} ${x.days === 1 ? 'day' : 'days'}`).join(', ')]);
   return (
-    <section class="block" id="week"><div class="bh"><h2>{back ? 'Week of ' : 'Last week, from '}{fmtDay(at, t)}</h2><span class="steps"><button type="button" class="icon" aria-label="The week before" disabled={at <= span.first} onClick={() => setBack(back + 1)}><Icon n="back" /></button><button type="button" class="icon" aria-label="The week after" disabled={!back} onClick={() => setBack(back - 1)}><Icon n="next" /></button></span></div>
+    <section class="block" id="week"><div class="bh"><h2>{back ? 'Week of ' : 'Last week, from '}{fmtDay(at, t)}</h2><span class="wknav"><button type="button" class="icon" aria-label="The week before" disabled={at <= span.first} onClick={() => setBack(back + 1)}><Icon n="back" /></button><button type="button" class="icon" aria-label="The week after" disabled={!back} onClick={() => setBack(back - 1)}><Icon n="next" /></button></span></div>
       <p class="lead" role="status">{headline(r)}{r.sets ? `. ${r.sets} working sets.` : '.'}</p>
       {r.off && <p class="hint">{sayBreak(r.off, t)}.</p>}
-      {rows.length > 0 && <dl class="back">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
-      {(r.held.length > 0 || r.soft.length > 0 || r.under.length > 0) && <details><summary>How lifts are read here</summary><p class="hint">The best of that week against the four weeks before it. Within 3% is held, up to 8% under is an ordinary week, and only more than that is called lower. One week is a small sample: the line above is the one to trust.</p></details>}
+      {rows.length > 0 && <button type="button" class="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'See the week'}</button>}
+      {open && rows.length > 0 && <dl class="back">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {open && (r.held.length > 0 || r.soft.length > 0 || r.under.length > 0) && <details><summary>How lifts are read here</summary><p class="hint">The best of that week against the four weeks before it. Within 3% is held, up to 8% under is an ordinary week, and only more than that is called lower. One week is a small sample: the line above is the one to trust.</p></details>}
     </section>
   );
 }

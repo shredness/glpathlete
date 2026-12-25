@@ -68,6 +68,8 @@ describe('the rule for adding weight', () => {
   it('is not met by one top single over lighter sets, or by a miss', () => {
     expect(aim([set(90, 8), set(80, 8), set(80, 8)])).toBeNull();
     expect(aim([set(80, 8), set(80, 0, { missed: true })])!.up).toBe(false);
+    // a heavy day of fives is not what a rule of six to eight is about
+    expect(aim([set(90, 5), set(90, 5)])).toBeNull();
   });
   it('takes help off an assisted lift, down to none', () => {
     const e = ex({ kind: 'assisted' });
@@ -124,5 +126,17 @@ describe('a look back at the week', () => {
   it('knows which full weeks there are', () => {
     expect(weeksOf({ ...empty(), workouts: base }, '2026-09-08')).toEqual({ first: T0, last: mon });
     expect(weeksOf({ ...empty(), workouts: [wo('2026-09-07', { bench: 1 })] }, '2026-09-08')).toBeNull();
+  });
+});
+
+describe('a step up in weight', () => {
+  it('is not called a fall for the reps it costs, and a real fall still is', async () => {
+    const { reading, sessionMap } = await import('../../src/core/strength');
+    const read = (kg: number, reps: number) => { const ws = [wo('2026-12-01', { bench: 80 }, 8), wo('2026-12-04', { bench: kg }, reps)], ex = empty().exercises, all = sessionMap(ex, ws, []).get('bench')!; return reading(all[1], all, null).word; };
+    expect(read(82.5, 5)).toBe('apart'); expect(read(82.5, 8)).toBe('up'); expect(read(75, 6)).toBe('under'); expect(read(80, 6)).toBe('under');
+  });
+  it('shows as the heaviest yet in the week it happened', () => {
+    const d: Data = { ...empty(), workouts: [...Array.from({ length: 6 }, (_, i) => wo(addDays('2026-08-10', i * 3), { bench: 80 }, 12)), wo('2026-09-02', { bench: 82.5 }, 8)] }, r = recap(d, overview(d, '2026-09-08'), '2026-08-31');
+    expect([...r.bests.map((x) => x.exercise.id), ...r.heavy.map((x) => x.id)]).toEqual(['bench']); expect(r.soft).toEqual([]); expect(r.under).toEqual([]);
   });
 });

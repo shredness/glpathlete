@@ -94,7 +94,7 @@ test('last time fills in the next time, and supersets, swaps and plates work', a
   await page.getByRole('button', { name: 'Move up' }).click();
   await expect(page.locator('.lift h2').first()).toHaveText('Lateral raise');
   await page.getByLabel('Bench press options').click();
-  await page.getByRole('button', { name: 'Do another exercise instead' }).click();
+  await page.getByRole('button', { name: 'Swap exercise' }).click();
   await page.getByLabel('Search exercises').fill('chest press');
   await page.getByRole('button', { name: /Machine chest press/ }).click();
   await expect(page.getByRole('heading', { name: 'Machine chest press' })).toBeVisible();

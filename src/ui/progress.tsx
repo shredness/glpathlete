@@ -39,6 +39,7 @@ export function Progress() {
   const d = data.value, t = day.value, o = view.value, u = settings.value.weightUnit;
   const p = mainProtocol(d);
   const [allLifts, setAll] = useState(false);
+  const [still_, setStill] = useState(false);
   const [allKept, setKept] = useState(false);
   const rows = useMemo(() => (o && p ? byDose(d, p, o) : []), [d, o, p]);
   const sw = useMemo(() => (o && p ? shotWeek(d, p, o.map, t) : null), [d, o, p, t]);
@@ -54,14 +55,24 @@ export function Progress() {
   /** the best of 28 days can hide the last one: say so when that was a long way under */
   const lately = (l: LiftReport) => { const all = lo!.map.get(l.exercise.id) ?? [], last = all.filter((s) => !s.easy && s.day <= lo!.asOf).at(-1), r = last && l.verdict !== 'below' ? reading(last, all, lo!.start) : null; return r?.under && r.under >= 0.05 ? `. Last session ${setText(last!.best, l.exercise, true)}, ${num(r.under * 100, 0)}% under` : ''; };
   const aside = (l: LiftReport) => { const b = offOn(d.breaks, t, l.exercise.id); return b?.lifts?.length ? `. Set aside since ${fmtDay(b.from, t)}` : ''; };
+  // the ones that moved are the news; the rest fold away once there are more than a few
+  const still = known.filter((l) => tone(l) === 'holding'), shown = still.length > 3 && !still_ ? known.filter((l) => tone(l) !== 'holding') : known;
   const maxDev = Math.max(0.1, ...known.map((l) => Math.abs(l.ratio! - 1)));
   const lastFrom = pts.length && pts[0].day < addDays(t, -400) ? addDays(t, -400) : undefined;
   const recentPts = lastFrom ? pts.filter((x) => x.day >= lastFrom) : pts;
   return (
     <main>
       <div class="pagetitle"><h1>Progress</h1><button type="button" class="link" onClick={() => go('report')}>Report for your clinician</button></div>
-      <Hero tall />
-      <WeekBack />
+      {begun ? <Hero tall /> : <section class="hero start"><svg class="dream" viewBox="0 0 340 74" aria-hidden="true"><path d="M0 22C60 20 90 26 150 21S270 17 340 14L340 62C280 58 220 48 150 38S50 26 0 22Z" /><path class="a" d="M0 22C60 20 90 26 150 21S270 17 340 14" /><path class="b" d="M0 22C50 26 80 28 150 38S280 58 340 62" /></svg><p>Your strength and your weight will be drawn here, from the same start. Under them: each lift against its first weeks, what happened on each dose, and a look back at every week.</p><button type="button" class="btn" onClick={() => go('today')}>See what is next on Today</button></section>}
+        {lifts.length > 0 && <section class="block" id="lifts"><div class="bh"><h2>{rested ? `Your lifts on ${fmtDay(rested.asOf, t)}` : 'Your lifts'}</h2></div>
+          {rested && <p class="hint">The last session that counts. This is where they stood then, and it moves again after two sessions.</p>}
+          <ul class="lifts">{shown.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><span class="lname"><b>{l.exercise.name}</b><small>{explain(l, true)}{lately(l)}{aside(l)}</small></span>
+            <span class={`dev ${tone(l)}`} aria-hidden="true">{Math.round((l.ratio! - 1) * 100) !== 0 && <i style={l.ratio! >= 1 ? { left: '50%', width: `${((l.ratio! - 1) / maxDev) * 50}%` } : { right: '50%', width: `${((1 - l.ratio!) / maxDev) * 50}%` }} />}</span>
+            <span class={`lv ${tone(l)}`}><b>{lighterBody(l) ? (l.light === 'near' ? 'About even' : repsUp(l) > 0 ? `+${repsUp(l)} ${repsUp(l) === 1 ? 'rep' : 'reps'}` : 'Same reps') : pct(l.ratio!)}</b><small>{lighterBody(l) ? 'with less of you' : verdictText(l)}</small></span></button></li>)}</ul>
+          {still.length > 3 && <button type="button" class="link" onClick={() => setStill(!still_)} aria-expanded={still_}>{still_ ? 'Show only what moved' : `${shown.length ? '' : 'All '}${still.length} holding`}</button>}{' '}
+          {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}
+          {known.length > 0 && <p class="hint">Your best of {rested ? `the ${RECENT_DAYS} days before that` : `the last ${RECENT_DAYS} days`} against your first weeks. Lowest first.</p>}
+        </section>}
       {(begun || rows.length > 0) && <section class="block"><div class="bh"><h2>While on each dose</h2>{choices.length > 1 && <select aria-label="Compare by" class="small" value={p?.id} onChange={(e) => setSettings({ mainProtocolId: e.currentTarget.value })}>{choices.map((c) => <option key={c.id} value={c.id}>{c.name}{isRunning(c, t) ? '' : ' (stopped)'}</option>)}</select>}</div>
         {!rows.length ? <p class="empty">Add a peptide with its doses, and each one gets a row: what your weight, your lifts and your side effects did while you were on it.</p> : (<>
           {p?.endDate === t && <p class="note">Your last day on {p.name} is today. From here, your lifts and weight get a row of their own, held against your last two weeks on it.</p>}
@@ -84,15 +95,8 @@ export function Progress() {
         <ul class="tn">{tn.slice(0, allKept ? 30 : 3).map((x) => { const say = (b: { kg: number; reps: number }) => setText(b, x.exercise, true); return <li key={x.exercise.id}><h3>{x.exercise.name}</h3><p><small>{fmtDay(x.then.day, t)}</small><b>{say(x.then)}</b><span>at {withKg(x.thenKg, u, 0)}</span></p><p class="is"><small>{fmtDay(x.now.day, t)}</small><b>{say(x.now)}</b><span>at {withKg(x.nowKg, u, 0)}</span></p></li>; })}</ul>
         {tn.length > 3 && <button type="button" class="link" aria-expanded={allKept} onClick={() => setKept(!allKept)}>{allKept ? 'Show fewer' : `Show all ${tn.length}`}</button>}
         <p class="hint">Sets you matched or beat with less of you to do it. Both sets happened, with a weigh-in within a week of each.</p></section>}
+      <WeekBack />
       <div class="cols">
-        {lifts.length > 0 && <section class="block" id="lifts"><div class="bh"><h2>{rested ? `Your lifts on ${fmtDay(rested.asOf, t)}` : 'Your lifts'}</h2></div>
-          {rested && <p class="hint">The last session that counts. This is where they stood then, and it moves again after two sessions.</p>}
-          <ul class="lifts">{known.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><span class="lname"><b>{l.exercise.name}</b><small>{explain(l)}{lately(l)}{aside(l)}</small></span>
-            <span class={`dev ${tone(l)}`} aria-hidden="true">{Math.round((l.ratio! - 1) * 100) !== 0 && <i style={l.ratio! >= 1 ? { left: '50%', width: `${((l.ratio! - 1) / maxDev) * 50}%` } : { right: '50%', width: `${((1 - l.ratio!) / maxDev) * 50}%` }} />}</span>
-            <span class={`lv ${tone(l)}`}><b>{lighterBody(l) ? (l.light === 'near' ? 'About even' : repsUp(l) > 0 ? `+${repsUp(l)} ${repsUp(l) === 1 ? 'rep' : 'reps'}` : 'Same reps') : pct(l.ratio!)}</b><small>{lighterBody(l) ? 'with less of you' : verdictText(l)}</small></span></button></li>)}</ul>
-          {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}
-          {known.length > 0 && <p class="hint">Your best of {rested ? `the ${RECENT_DAYS} days before that` : `the last ${RECENT_DAYS} days`} against your first weeks. Lowest first.</p>}
-        </section>}
         {p && sw && <section class="block"><div class="bh"><h2>Days after your shot</h2></div>
           <p>{sw.ready ? (sw.clear ? `You lift lightest ${sw.worst!.day === 0 ? 'on shot day' : sw.worst!.day === 1 ? 'the day after your shot' : `${sw.worst!.day} days after your shot`}: ${num(sw.spread * 100, 0)}% under ${sw.best!.day === 0 ? 'shot day' : sw.best!.day === 1 ? 'the day after it' : `day ${sw.best!.day}`}, your best.` : 'No day stands out beyond the usual ups and downs.')
             : sw.fixed ? 'Each of your lifts always falls on the same day after a shot, so there is nothing to compare it with. Swap two training days for a few weeks and this can tell you.' : `This needs ${SHOT_MIN} sessions on at least two different days after a shot.`}</p>

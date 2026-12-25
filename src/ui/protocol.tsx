@@ -491,7 +491,7 @@ export function ProtocolPage() {
   const [remind, setRemind] = useState(false);
   const [gaps, setGaps] = useState(false);
   const mixOrOpen = async (v: Vial) => { if (needsMix(p!.route, v)) setMix(v); else { if (await openIt(p!, v)) toast('Opened', () => put('vials', v)); } };
-  const [more, setMore] = useState(5);
+  const [more, setMore] = useState(3);
   const c = compound(p?.compoundId ?? null, p?.route);
   const mine = useMemo(() => (p ? d.doses.filter((x) => !x.deleted && x.protocolId === p.id).sort((a, b) => b.at.localeCompare(a.at)) : []), [d.doses, p?.id]);
   const curve = useMemo(() => {
@@ -519,19 +519,19 @@ export function ProtocolPage() {
           {sup && live && <p class="hint">{sup.runsOut ? (sup.doses ? `Enough for ${sup.doses} more ${sup.doses === 1 ? 'dose' : 'doses'}. The first one it cannot cover is ${fmtDay(sup.runsOut, t)}.${sup.wasted ? ' Some of what you have passes its date before then.' : ''}` : 'Not enough for the next dose.') : cur?.schedule.every === 'asNeeded' ? '' : 'Enough for more than a year.'}</p>}
           {vials.some((v) => vialState(v) === 'finished') && <details><summary>Finished</summary><ul class="rows">{vials.filter((v) => vialState(v) === 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => {}} />)}</ul></details>}
         </section>
+        {p.route === 'injection' && mine.some((x) => x.site) && <section class="block"><div class="bh"><h2>Sites</h2></div><Reacted p={p} /><SiteMap doses={d.doses.filter((x) => d.protocols.some((q) => q.id === x.protocolId && q.route === 'injection'))} /></section>}
+        {(curve || c) && <section class="block"><div class="bh"><h2>Estimated level</h2></div>
+          {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. This is an estimate for an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}
+        </section>}
+        <section class="block"><div class="bh"><h2>Doses over time</h2></div>
+          <ol class="steps">{steps.map((s, i) => <li key={s.id} class={s.from > t ? 'plan' : s.id === cur?.id ? 'now' : ''}><button type="button" class="line" onClick={() => setStep(s)}><span class="grow"><b>{showDose(s.amount, p.unit)}</b><small>{saySchedule(s.schedule)}{s.schedule.every !== 'asNeeded' ? `, ${sayTimes(s.schedule)}` : ''}</small></span><small>{s.from > t ? 'Planned ' : ''}{fmtDay(s.from, t)}{steps[i + 1] ? `, ${span(runDays(p, s.from, steps[i + 1].from))}` : ''}</small></button></li>)}</ol>
+          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.{a.filled > 0 ? ` ${a.filled} of them ${a.filled === 1 ? 'was' : 'were'} filled in at setup.` : ''}{a.missed > 0 && live && <> <button type="button" class="link" onClick={() => setGaps(true)}>Fill in the gaps</button></>}</p>}
+        </section>
         <section class="block"><div class="bh"><h2>Dose log</h2></div>
           {!mine.length && <p class="empty">No doses logged yet.</p>}
           <ul class="rows">{mine.slice(0, more).map((x) => <li key={x.id}><button type="button" class="line" onClick={() => setDose({ protocol: p, dose: x })}><span class="when"><b>{fmtDay(x.at)}</b><small>{fmtTime(x.at)}</small></span><span class="grow"><b>{x.status === 'taken' ? showDose(x.amount, x.unit) : 'Skipped'}</b><small>{[x.site && siteName(x.site), d.vials.find((v) => v.id === x.vialId)?.batch && `Batch ${d.vials.find((v) => v.id === x.vialId)!.batch}`, x.reason, x.note].filter(Boolean).join('. ')}</small></span></button></li>)}</ul>
           {mine.length > more && <button type="button" class="btn ghost wide" onClick={() => setMore(more + 40)}>Show older</button>}
         </section>
-        <section class="block"><div class="bh"><h2>Doses over time</h2></div>
-          <ol class="steps">{steps.map((s, i) => <li key={s.id} class={s.from > t ? 'plan' : s.id === cur?.id ? 'now' : ''}><button type="button" class="line" onClick={() => setStep(s)}><span class="grow"><b>{showDose(s.amount, p.unit)}</b><small>{saySchedule(s.schedule)}{s.schedule.every !== 'asNeeded' ? `, ${sayTimes(s.schedule)}` : ''}</small></span><small>{s.from > t ? 'Planned ' : ''}{fmtDay(s.from, t)}{steps[i + 1] ? `, ${span(runDays(p, s.from, steps[i + 1].from))}` : ''}</small></button></li>)}</ol>
-          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.{a.filled > 0 ? ` ${a.filled} of them ${a.filled === 1 ? 'was' : 'were'} filled in at setup.` : ''}{a.missed > 0 && live && <> <button type="button" class="link" onClick={() => setGaps(true)}>Fill in the gaps</button></>}</p>}
-        </section>
-        {(curve || c) && <section class="block"><div class="bh"><h2>Estimated level</h2></div>
-          {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. This is an estimate for an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}
-        </section>}
-        {p.route === 'injection' && mine.some((x) => x.site) && <section class="block"><div class="bh"><h2>Sites</h2></div><Reacted p={p} /><SiteMap doses={d.doses.filter((x) => d.protocols.some((q) => q.id === x.protocolId && q.route === 'injection'))} /></section>}
         {!c && partsOf(p.name).map((x) => <section key={x.id} class="block"><div class="bh"><h2>About {x.name}</h2></div><Facts c={x} /></section>)}
         {c && <section class="block"><div class="bh"><h2>About {c.name}</h2></div><Facts c={c} /></section>}
       </div>

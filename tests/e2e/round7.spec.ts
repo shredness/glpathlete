@@ -19,7 +19,7 @@ test('a finished workout opens on what it showed, and an undo does not lose it t
   await page.getByRole('button', { name: 'Finish workout' }).click(); await page.getByRole('button', { name: 'Save workout' }).click();
   await expect(page.locator('.moment')).toContainText('300 lb × 5'); await expect(page.locator('.moment')).toContainText('a personal best');
   await sane(page);
-  await page.getByRole('button', { name: 'Do this again' }).click();
+  await tab(page, 'Train'); await page.getByRole('button', { name: /^Start (Upper|Lower|Pull|Push|Full)/ }).first().click();
   await page.keyboard.press('Control+z');
   await tab(page, 'Train');
   await expect(page.locator('.rows .line', { hasText: '300' }).first()).toBeVisible();
@@ -49,6 +49,7 @@ test('someone already on it for weeks can say the dose changed on the way', asyn
   await page.getByLabel('It began at').fill('0.25'); await page.getByLabel('0.5 mg since').fill('2026-08-31');
   await page.getByRole('button', { name: 'Add to my plan' }).click();
   await expect(page.locator('.steps')).toContainText('0.25 mg'); await expect(page.locator('.steps')).toContainText('0.5 mg');
+  await page.getByRole('button', { name: 'Show older' }).click();
   await expect(page.locator('.rows', { hasText: '3 Aug' }).last()).toContainText('0.25 mg');
   await sane(page);
 });

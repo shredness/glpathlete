@@ -10,6 +10,7 @@ import { mondayOf } from './volume';
 export interface Recap {
   from: Day; to: Day; workouts: number; sets: number;
   bests: Record_[];
+  /** more on the bar than ever, for fewer reps */ heavy: Exercise[];
   /** lifts level with, or over, the four weeks before */ held: Exercise[];
   /** 8% or more under them: less than that is an ordinary week */ under: { exercise: Exercise; ratio: number }[];
   /** in between */ soft: Exercise[];
@@ -23,10 +24,11 @@ export function recap(d: Data, o: Overview | null, monday: Day): Recap {
   const ws = d.workouts.filter((w) => !w.deleted && within(w.start)), map = o?.map;
   const bests: Record_[] = [];
   for (const w of [...ws].sort((a, b) => b.start.localeCompare(a.start))) if (map) for (const r of records(w, d.exercises, map)) if (!bests.some((x) => x.exercise.id === r.exercise.id)) bests.push(r);
-  const held: Exercise[] = [], soft: Exercise[] = [], under: Recap['under'] = [];
+  const heavy: Exercise[] = [], held: Exercise[] = [], soft: Exercise[] = [], under: Recap['under'] = [];
   for (const ex of map ? d.exercises : []) {
     const all = (map!.get(ex.id) ?? []).filter((s) => !s.easy), me = all.filter((s) => s.day >= monday && s.day <= to), was = all.filter((s) => s.day < monday && s.day >= addDays(monday, -28));
     if (!me.length || was.length < 2 || bests.some((x) => x.exercise.id === ex.id)) continue;
+    if (ex.kind === 'weight' && Math.max(...me.map((s) => s.heavy)) > Math.max(...all.filter((s) => s.day < monday).map((s) => s.heavy)) + 0.01) { heavy.push(ex); continue; }
     const c = compare(was, me);
     if (!c) continue;
     if (verdictOf(c.ratio) !== 'below' || matched(c.base, c.now)) held.push(ex); else if (c.ratio > NAMED) soft.push(ex); else under.push({ exercise: ex, ratio: c.ratio });
@@ -39,7 +41,7 @@ export function recap(d: Data, o: Overview | null, monday: Day): Recap {
   const eff = new Map<string, number>();
   for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff.set(k, (eff.get(k) ?? 0) + 1);
   return {
-    from: monday, to, workouts: ws.length, sets: ws.flatMap((w) => w.entries.flatMap((e) => e.sets)).filter((s) => isWork(s) && !s.drop).length, bests, held, soft, under: under.sort((x, y) => x.ratio - y.ratio),
+    from: monday, to, workouts: ws.length, sets: ws.flatMap((w) => w.entries.flatMap((e) => e.sets)).filter((s) => isWork(s) && !s.drop).length, bests, heavy, held, soft, under: under.sort((x, y) => x.ratio - y.ratio),
     kg: a !== null && b !== null && near(addDays(monday, -1)) && near(to) ? b - a : null,
     protein: prot.length ? { g: prot.reduce((n, x) => n + x.proteinG!, 0) / prot.length, days: prot.length } : null,
     doses: plan.planned ? plan : null,
@@ -52,6 +54,7 @@ export function headline(r: Recap): string {
   if (!r.workouts) return r.off ? 'Time off' : 'No workouts logged';
   const n = `${r.workouts} ${r.workouts === 1 ? 'workout' : 'workouts'}`;
   if (r.bests.length) return `${n}, ${r.bests.length} ${r.bests.length === 1 ? 'personal best' : 'personal bests'}`;
+  if (r.heavy.length) return `${n}, ${r.heavy.length === 1 ? 'a new heaviest set' : `${r.heavy.length} new heaviest sets`}`;
   if (r.under.length) return `${n}, ${r.under.length === 1 ? 'one lift' : `${r.under.length} lifts`} lower than usual`;
   return r.held.length > 1 && !r.soft.length ? `${n}, level with the month before` : n;
 }

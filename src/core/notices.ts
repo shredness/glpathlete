@@ -6,7 +6,7 @@ import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
 import { headline, recap, weeksOf } from './recap';
 import { sayWhy, unsettled } from './breaks';
 import { BIG } from './exercises';
-import { lighterBody, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
+import { lighterBody, matched, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
 import type { Data, Day, Protocol, Settings, Vial } from './types';
 import { holder, holders, needsMix } from './portion';
 import { convert, fromKg, num, showDose, withKg } from './units';
@@ -300,7 +300,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       const was = reportLift(l.exercise, o.map.get(l.exercise.id)!, o.start, day);
       return was.verdict === 'below' && was.ratio! <= 0.95 && !lighterBody(was);
     })));
-    const kept = thenAndNow(d, o).filter((x) => !low.has(x.exercise.id)), tn = kept[Math.floor(daysBetween('2020-01-06', today) / 7) % Math.max(1, Math.min(3, kept.length))];
+    const kept = thenAndNow(d, o).filter((x) => { const last = (o.map.get(x.exercise.id) ?? []).filter((s) => !s.easy && s.day <= today).at(-1); return !low.has(x.exercise.id) && !!last && (last.day === x.now.day || matched(x.then, last.plain)); }), tn = kept[Math.floor(daysBetween('2020-01-06', today) / 7) % Math.max(1, Math.min(3, kept.length))];
     // a round number is passed once, so it is said once: for the week after the smoothed line first gets there
     const u0 = d.settings.weightUnit, unit = u0 === 'lb' ? 10 : 5, tr = trend(weighIns(d.body)).filter((x) => x.day >= o.start && x.day <= today), lost = (kg: number) => Math.floor(fromKg(o.startKg! - kg, u0) / unit + 1e-9) * unit;
     const mark = o.startKg && o.nowKg && !o.weighedFrom ? lost(o.nowKg) : 0, hit = mark > 0 ? tr.find((x) => lost(x.kg) >= mark) : undefined;

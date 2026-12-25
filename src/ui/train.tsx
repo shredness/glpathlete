@@ -122,7 +122,7 @@ export function LogPage() {
       {off ? <p class="note">Done during time off ({sayWhy(off)}), so it is left out of your strength line.</p> : w.easy && <p class="note">Easy session, left out of your strength line.</p>}
       {w.note && <p>{w.note}</p>}
       {w.entries.map((e, i) => { const ex = exById(e.exerciseId); return <section class="block" key={i}><div class="bh"><h2>{ex.name}</h2><button type="button" class="link" onClick={() => go(`lift/${ex.id}`)}>History</button></div><p class="setline">{e.sets.map((s, j) => <span key={j} class={s.warm ? 'warm' : ''}>{setText(s, ex)}{(s.warm || s.drop || s.rir !== undefined) && <small>{[s.warm && 'warm-up', s.drop && 'drop', s.rir !== undefined && `${num(s.rir, 1)} spare`].filter(Boolean).join(', ')}</small>}</span>)}</p>{!off && offOn(data.value.breaks, w.start.slice(0, 10), ex.id) && <p class="hint">Set aside that day, so left out of your strength line.</p>}{e.note && <p class="hint pre">{e.note}</p>}{w.entries.findIndex((x) => x.exerciseId === ex.id) !== i ? null : stars.includes(ex.id) ? <p><span class="tag good"><Icon n="star" size={14} />Personal best</span></p> : tags.has(ex.id) ? <p><span class={`tag ${tags.get(ex.id)![1]}`}>{tags.get(ex.id)![0]}</span></p> : null}{e.link && w.entries[i + 1] && <p class="hint">Superset with {exById(w.entries[i + 1].exerciseId).name}.</p>}</section>; })}
-      <div class="stack">{w.start.slice(0, 10) === day.value && <button type="button" class="btn wide" onClick={() => go('today')}>Done</button>}<button type="button" class={`btn wide${w.start.slice(0, 10) === day.value ? ' ghost' : ''}`} onClick={() => repeatWorkout(w)}>Do this again</button>{!data.value.routines.some((r) => !r.deleted && r.name === w.name) && <button type="button" class="btn ghost wide" onClick={async () => { const r = routineFrom(w, data.value.routines.filter((x) => !x.deleted).length); if (r.items.length && await put('routines', r)) toast(`${r.name} added to your workouts`, () => remove('routines', r.id)); }}>Save as one of your workouts</button>}</div>
+      <div class="stack">{w.start.slice(0, 10) === day.value && <button type="button" class="btn wide" onClick={() => go('today')}>Done</button>}{justDone.value !== w.id && <button type="button" class={`btn wide${w.start.slice(0, 10) === day.value ? ' ghost' : ''}`} onClick={() => repeatWorkout(w)}>Do this again</button>}{!data.value.routines.some((r) => !r.deleted && r.name === w.name) && <button type="button" class="btn ghost wide" onClick={async () => { const r = routineFrom(w, data.value.routines.filter((x) => !x.deleted).length); if (r.items.length && await put('routines', r)) toast(`${r.name} added to your workouts`, () => remove('routines', r.id)); }}>Save as one of your workouts</button>}</div>
       <div class="stack row"><button type="button" class="btn ghost" onClick={() => edit(w)}>Edit</button></div>
       <button type="button" class="link bad" onClick={async () => { const un = await remove('workouts', w.id); if (!un) return; go('train'); toast('Workout deleted', un); }}>Delete this workout</button>
     </main>
@@ -153,12 +153,14 @@ function Moment({ w }: { w: Workout }) {
 export const VERDICT = { up: 'Up', holding: 'Holding', below: 'Under your start', unclear: 'Not enough yet' } as const;
 export const verdictText = (l: LiftReport) => (l.verdict === 'below' && l.light === 'near' ? 'About the same, lighter body' : lighterBody(l) ? `${l.now!.reps + (l.now!.rir ?? 0) > l.base!.reps + (l.base!.rir ?? 0) ? 'More' : 'Same'} reps, lighter body` : l.since && l.verdict === 'below' ? 'Under its start' : VERDICT[l.verdict]);
 export const tone = (l: LiftReport) => (lighterBody(l) ? 'holding' : l.verdict);
-export function explain(l: LiftReport): string {
+export function explain(l: LiftReport, short = false): string {
   const u = settings.value.weightUnit, bw = l.exercise.kind !== 'weight';
   // the load a bodyweight lift moved includes the body, so say what the body weighed
   const s = (b: LiftReport['base']) => (b ? bw ? `${l.exercise.kind === 'assisted' ? `${showKg(b.kg, u)} ${u} of help, ` : b.kg ? `+${showKg(b.kg, u)} ${u}, ` : ''}${b.reps} reps${b.rir ? ` with ${num(b.rir, 0)} to spare` : ''}${b.bw ? ` at ${withKg(b.bw, u, 0)}` : ''}` : `${showKg(b.kg, u)} ${u} × ${b.reps}${b.rir ? ` with ${num(b.rir, 0)} to spare` : ''}` : '');
   if (l.why) return l.why;
-  return `${s(l.base)} then, ${s(l.now)} now${l.since ? `. ${l.earlier ? 'Measured from' : 'First logged'} ${fmtDay(l.since, day.value)}` : ''}`;
+  const at = l.now && daysBetween(l.now.day, day.value) > 10 ? `on ${fmtDay(l.now.day, day.value)}` : 'now';
+  if (short && !bw) return `${showKg(l.base!.kg, u)} × ${l.base!.reps} then, ${showKg(l.now!.kg, u)} × ${l.now!.reps} ${u} ${at}`;
+  return `${s(l.base)} then, ${s(l.now)} ${at}${l.since ? `. ${l.earlier ? 'Measured from' : 'First logged'} ${fmtDay(l.since, day.value)}` : ''}`;
 }
 export function LiftPage() {
   const d = data.value, u = settings.value.weightUnit, o = view.value, ex = exById(arg.value);

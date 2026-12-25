@@ -135,6 +135,8 @@ export interface Reading {
   /** how far this session is under where the lift started, when that is too much to be a day's wobble */
   under: number | null;
 }
+/** More weight for fewer reps is not called a fall until the estimate is down by more than this. */
+export const STEP_UP = 0.92;
 /** One session beside the one before it. On the same weight the reps settle it: the body's own weight, and the cap on long sets, cannot. */
 function beside(prev: Session, me: Session, ratio: number): NonNullable<Reading['word']> {
   const [a, b] = evenly([prev, me]).map((s) => s.best);
@@ -144,6 +146,8 @@ function beside(prev: Session, me: Session, ratio: number): NonNullable<Reading[
     return (1 + eff(b) / 30) / (1 + eff(a) / 30) >= 0.97 ? 'held' : 'under';
   }
   if (tooFar(a, b, ratio)) return 'apart';
+  // going up in weight costs reps, and the formula reads that as a small fall that nobody had
+  if (b.load > a.load * 1.001 && eff(b) < eff(a) && ratio < 0.97 && ratio >= STEP_UP) return 'apart';
   // a lighter body makes the same help or the same belt read lower than it was
   const steady = Math.max(ratio, a.bw && b.bw && b.bw < a.bw ? atBody(b, a.bw).est / a.est : 0);
   return ratio > 1.01 ? 'up' : steady >= 0.97 || matched(a, b) ? 'held' : 'under';

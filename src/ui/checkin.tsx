@@ -45,7 +45,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   async function submit() {
     // one typed and not yet added counts: it is on the screen, so it is meant
     const effects = withOwn();
-    if (odd || badFat || badLean || badPulse || badChair || badGrip || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
+    if (odd || (f.protein ?? 0) > 600 || badFat || badLean || badPulse || badChair || badGrip || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
     if (goal) await setSettings({ proteinGoal: goal });
     // only what was changed here is written, over the record as it is now: another tab may have added to it
     const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
@@ -76,7 +76,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
                 const typed = Object.fromEntries(Object.entries(f).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(from[k as keyof typeof f]))); setD(v); setF({ ...b, ...typed }); setFrom(b); setSure(false); }} />}</Field>}
       <div class="two">
         <Field label="Weight" error={odd ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.kg} onChange={(v) => { set({ kg: v }); setSure(false); }} unit={s.weightUnit} big />}</Field>
-        <Field label="Protein so far">{(id) => <Num id={id} value={f.protein} onChange={(v) => set({ protein: v })} unit="g" big int />}</Field>
+        <Field label="Protein so far" error={(f.protein ?? 0) > 600 ? 'Over 600 g. Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.protein} onChange={(v) => set({ protein: v })} unit="g" big int />}</Field>
       </div>
       <div class="chips" role="group" aria-label="Add protein to today">{[10, 20, 30, 40].map((n) => <button key={n} type="button" class="chip" onClick={() => set({ protein: (f.protein ?? 0) + n })}>+{n} g<span class="sr"> of protein</span></button>)}</div>
       {s.proteinGoal ? <p class="hint">Your protein target is {s.proteinGoal} g a day.</p> : goal === undefined ? <button type="button" class="link" onClick={() => setGoal(null)}>Set a daily protein target</button> : <Field label="Protein target" hint={<>Yours to set. A 2026 review for people on these drugs suggests 1.2 to 1.6 g per kg of bodyweight a day, unless you have kidney disease. <Link href="https://doi.org/10.1016/j.clnesp.2026.103305">Source</Link></>} error={goal !== null && (goal < 20 || goal > 400) ? 'Between 20 and 400 g.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={goal} onChange={setGoal} unit="g" />}</Field>}
