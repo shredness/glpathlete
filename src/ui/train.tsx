@@ -1,5 +1,6 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, weekday } from '../core/dates';
+import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, now, weekday } from '../core/dates';
 import { trend, weighIns } from '../core/body';
 import { NEXT } from '../core/notices';
 import { STARTERS } from '../core/exercises';
@@ -13,7 +14,7 @@ import { LineChart } from './charts';
 import { ImportSheet } from './files';
 import { doseBands } from './today';
 import { arg, go } from './route';
-import { draft, exById, ExercisePicker, justDone, nextRoutine, repeatWorkout, setDraft, setText, startWorkout } from './workout';
+import { draft, exById, ExercisePicker, justDone, nextRoutine, pastWorkout, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
 export function Train() {
   const d = data.value;
@@ -22,7 +23,8 @@ export function Train() {
   const [shown, setShown] = useState(20);
   const routines = d.routines.filter((r) => !r.deleted).sort((a, b) => a.order - b.order);
   const log = useMemo(() => d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start)), [d.workouts]);
-  const next = nextRoutine()?.id;
+  const next = nextRoutine()?.id, last = !draft.value && log.length && !routines.some((r) => r.name === log[0].name) ? log[0] : null;
+  const [past, setPast] = useState(false);
   const stars = useMemo(() => new Map(view.value ? log.slice(0, shown).filter((w) => !w.easy).map((w) => [w.id, records(w, d.exercises, view.value!.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id)]) : []), [log, shown]);
   // titles that came in with an import, or that keep coming back, and are not among your workouts yet
   const known = new Set(routines.map((r) => r.name.toLowerCase()));
@@ -38,22 +40,33 @@ export function Train() {
       <div class="cols">
         <section class="block"><div class="bh"><h2>Your workouts</h2><button type="button" class="link" onClick={() => setEdit('new')}>New</button></div>
           {routines.length > 0 && <ul class="rows">{routines.map((r) => <li key={r.id} class="line"><button type="button" class="grow plain" onClick={() => setEdit(r)}><b>{r.name}</b><small>{r.items.map((i) => exById(i.exerciseId).name).join(', ')}</small></button><button type="button" class={`btn small${r.id === next ? '' : ' ghost'}`} onClick={() => startWorkout(r)}>Start<span class="sr"> {r.name}</span></button></li>)}</ul>}
-          {!routines.length && <div class="starters"><p>Pick a starting point and change it as you like, or build your own.</p>{STARTERS.map((s) => <button type="button" key={s.name} class="line boxed" onClick={async () => { if (await save(s.routines.map((r, i) => ({ c: 'routines' as const, r: { ...r, id: uid(), order: i, updatedAt: 0 } })))) toast(`${s.name} added`); }}><span class="grow"><b>{s.name}</b><small>{s.blurb}. {s.routines.map((r) => r.name).join(', ')}.</small></span><Icon n="plus" size={18} /></button>)}</div>}
+          {last && <button type="button" class="btn wide" onClick={() => repeatWorkout(last)}>Repeat last: {liftNames(last)}</button>}
+          {!routines.length && <Starters shut={log.length > 0}>{STARTERS.map((s) => <button type="button" key={s.name} class="line boxed" onClick={async () => { if (await save(s.routines.map((r, i) => ({ c: 'routines' as const, r: { ...r, id: uid(), order: i, updatedAt: 0 } })))) toast(`${s.name} added`); }}><span class="grow"><b>{s.name}</b><small>{s.blurb}. {s.routines.map((r) => r.name).join(', ')}.</small></span><Icon n="plus" size={18} /></button>)}</Starters>}
           {titles.length > 0 && <div class="note"><p>From your log: {titles.map(([n]) => n).join(', ')}. Keep {titles.length === 1 ? 'it' : 'them'} here to start with your last numbers filled in.</p><button type="button" class="link" onClick={async () => { const rs = titles.map(([, ws], i) => routineFrom(ws[0], routines.length + i)); if (await save(rs.map((r) => ({ c: 'routines' as const, r })))) toast(`${rs.length} ${rs.length === 1 ? 'workout' : 'workouts'} added`, () => save(rs.map((r) => ({ c: 'routines' as const, r: { ...r, deleted: true } })))); }}>Add {titles.length === 1 ? 'it' : `all ${titles.length}`}</button></div>}
           <button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button>
         </section>
         <section class="block"><div class="bh"><h2>Log</h2>{log.length > 0 && <button type="button" class="link" onClick={() => setImp(true)}>Import</button>}</div>
+          <button type="button" class="link" onClick={() => setPast(true)}>Add a past workout</button>
           {!log.length && <div class="empty"><p>Bring your history from Hevy or Strong and your strength line starts with it already drawn.</p><button type="button" class="btn ghost" onClick={() => setImp(true)}>Import from Hevy or Strong</button></div>}
           {weeks.map(([k, ws]) => <div key={k} class="week"><h3>{k} <small>{ws.length} {ws.length === 1 ? 'workout' : 'workouts'}</small></h3><ul class="rows">{ws.map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, t)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.slice(0, 2).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId)).replace(/ /g, '\u00a0')}` : ''}`; }).join(', ')}{w.entries.length > 2 ? `, and ${w.entries.length - 2} more` : ''}</small></span>{w.easy ? <span class="tag">Easy</span> : stars.get(w.id)?.length ? <span class="tag good"><Icon n="star" size={14} />{stars.get(w.id)!.length}<span class="sr"> {stars.get(w.id)!.length === 1 ? 'personal best' : 'personal bests'}</span></span> : null}<Icon n="next" size={18} /></button></li>)}</ul></div>)}
           {log.length > shown && <button type="button" class="btn ghost wide" onClick={() => setShown(shown + 40)}>Show older</button>}
         </section>
       </div>
       {edit && <RoutineSheet r={edit === 'new' ? null : edit} onClose={() => setEdit(null)} order={routines.length} />}
+      {past && <PastSheet onClose={() => setPast(false)} />}
       {imp && <ImportSheet onClose={() => setImp(false)} />}
     </main>
   );
 }
 
+/** Ready-made plans are the way in for someone new, and in the way of someone who has their own. */
+const Starters = ({ shut, children }: { shut: boolean; children: ComponentChildren }) => { const all = <div class="starters"><p>Pick a starting point and change it as you like, or build your own.</p>{children}</div>; return shut ? <details><summary>Ready-made plans</summary>{all}</details> : all; };
+/** What a workout was, said by its lifts. */
+export const liftNames = (w: Workout) => { const xs = [...new Set(w.entries.map((e) => exById(e.exerciseId).name))]; return `${xs.slice(0, 2).join(', ')}${xs.length > 2 ? ` and ${xs.length - 2} more` : ''}`; };
+function PastSheet({ onClose }: { onClose: () => void }) {
+  const [at, setAt] = useState(`${addDays(day.value, -1)}T18:00`), ok = !!at && at <= now() && at >= '1990';
+  return <Sheet title="Add a past workout" onClose={onClose} foot={<button type="button" class="btn" disabled={!ok} onClick={() => { onClose(); pastWorkout(at); }}>Choose the lifts</button>}><p>Pick when it was, then add the lifts and sets you remember. The rest timer stays off.</p><Field label="When" error={at && at > now() ? 'That is still to come.' : null}>{(id) => <input id={id} type="datetime-local" max={now()} value={at} onChange={(e) => setAt(e.currentTarget.value.slice(0, 16))} />}</Field></Sheet>;
+}
 /** The heaviest set by what it points to; plain order for lifts without a one-rep max. */
 export const topSet = (e: Entry): WorkSet | null => e.sets.filter(isWork).reduce<WorkSet | null>((m, s) => (!m || s.kg * (1 + s.reps / 30) > m.kg * (1 + m.reps / 30) || (s.kg === m.kg && s.reps > m.reps) ? s : m), null);
 const routineFrom = (w: Workout, order: number): Routine => {
@@ -85,7 +98,7 @@ export function LogPage() {
   const w = data.value.workouts.find((x) => x.id === arg.value && !x.deleted);
   const u = settings.value.weightUnit;
   if (!w) return <main><p class="empty">That workout is no longer here.</p><button type="button" class="btn" onClick={() => go('train')}>Go to training</button></main>;
-  const mins = w.end ? Math.round(((new Date(w.end).getTime() - new Date(w.start).getTime()) / 60000)) : 0;
+  const mins = w.mins ?? (w.end ? Math.round(((new Date(w.end).getTime() - new Date(w.start).getTime()) / 60000)) : 0);
   const vol = w.entries.reduce((n, e) => n + (exById(e.exerciseId).kind === 'weight' ? e.sets.filter(isWork).reduce((m, s) => m + s.kg * s.reps, 0) * hands(exById(e.exerciseId).name) : 0), 0);
   const stars = !w.easy && view.value ? records(w, data.value.exercises, view.value.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id) : [];
   const tags = new Map<string, [string, string]>();
@@ -134,7 +147,7 @@ function Moment({ w }: { w: Workout }) {
 }
 
 export const VERDICT = { up: 'Up', holding: 'Holding', below: 'Under your start', unclear: 'Not enough yet' } as const;
-export const verdictText = (l: LiftReport) => (lighterBody(l) ? `${l.now!.reps + (l.now!.rir ?? 0) > l.base!.reps + (l.base!.rir ?? 0) ? 'More' : 'Same'} reps, lighter body` : l.since && l.verdict === 'below' ? 'Under its start' : VERDICT[l.verdict]);
+export const verdictText = (l: LiftReport) => (l.verdict === 'below' && l.light === 'near' ? 'About the same, lighter body' : lighterBody(l) ? `${l.now!.reps + (l.now!.rir ?? 0) > l.base!.reps + (l.base!.rir ?? 0) ? 'More' : 'Same'} reps, lighter body` : l.since && l.verdict === 'below' ? 'Under its start' : VERDICT[l.verdict]);
 export const tone = (l: LiftReport) => (lighterBody(l) ? 'holding' : l.verdict);
 export function explain(l: LiftReport): string {
   const u = settings.value.weightUnit, bw = l.exercise.kind !== 'weight';

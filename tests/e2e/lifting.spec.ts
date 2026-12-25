@@ -41,7 +41,7 @@ test('training at home without a scale still logs, and says what a weigh-in woul
   await page.getByRole('button', { name: /^Start Home A/ }).click();
   await page.getByLabel('Bodyweight squat set 1 done').click();
   await page.getByRole('button', { name: 'Finish workout' }).click();
-  await expect(page.getByRole('heading', { name: 'That is your starting point' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your first workout' })).toBeVisible();
   await expect(page.getByText('A weigh-in lets it count')).toBeVisible();
   await sane(page);
 });

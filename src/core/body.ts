@@ -88,3 +88,16 @@ export function measured(body: BodyDay[], asOf: Day): Measured[] {
     return [{ key, ...(by ? { by } : {}), first: at(xs[0]), last: xs.length > 1 ? at(xs.at(-1)!) : null }];
   });
 }
+
+/** What a file knows about a day that the log does not. What is logged stays, and a scan is taken whole or not at all, so one machine's number never sits under another's name. Null when there is nothing to add. */
+export function addTo(was: BodyDay, add: BodyDay): BodyDay | null {
+  const scanned = !!(was.fatPct || was.leanKg), out: any = { ...was };
+  let n = 0;
+  for (const [k, v] of Object.entries(add)) {
+    if (k === 'id' || k === 'updatedAt' || (was as any)[k] !== undefined || (scanned && ['fatPct', 'leanKg', 'scan'].includes(k))) continue;
+    out[k] = v; n++;
+  }
+  if (!n) return null;
+  if (out.cleared) { out.cleared = out.cleared.filter((k: string) => out[k] === undefined); if (!out.cleared.length) delete out.cleared; }
+  return out;
+}

@@ -8,11 +8,10 @@ import { CHECKED, USADA } from '../core/compounds';
 import type { BarrelId, Data, Protocol } from '../core/types';
 import { showDose } from '../core/units';
 import { data, day, eraseAll, loadSample, save, setSettings, settings, storage, type Write } from '../store';
-import { ask, Field, Icon, Link, Num, Seg, Switch, toast } from './bits';
+import { ask, Field, Icon, Link, Num, Seg, Switch, toast , KEPT } from './bits';
 import { BackupSheet, CalendarSheet, exportCsv, ImportSheet, MoveSheet, RestoreSheet } from './files';
 import { KeepNote } from './keep';
 import { go } from './route';
-import { setDraft } from './workout';
 import pkg from '../../package.json';
 
 /** A deletion is a mark, so for a while after the Undo is gone there is still a way back. */
@@ -32,6 +31,7 @@ function deletedLately(d: Data): { name: string; sub: string; at: number; w: Wri
 }
 export function You() {
   const s = settings.value, d = data.value;
+  const [many, setMany] = useState(40);
   const [open, setOpen] = useState<'backup' | 'restore' | 'calendar' | 'import' | 'move' | null>(null);
   const start = startDay(d);
   const close = () => setOpen(null);
@@ -43,7 +43,7 @@ export function You() {
       <div class="cols">
         <section class="block"><h2>Your data</h2><p class="hint">Everything stays on this device. There is no account, so a backup is yours to make.</p><KeepNote />
           <ul class="rows">{!s.sample && <Row t="Back up" sub={s.lastBackup ? `Last one ${relDay(s.lastBackup, day.value)}` : 'No backup yet'} onClick={() => setOpen('backup')} />}{!s.sample && <Row t="Move to a new phone" sub="Two steps, with one file" onClick={() => setOpen('move')} />}<Row t="Restore or merge a backup" onClick={() => setOpen('restore')} /><Row t="Import workouts, weights or doses" sub="From Hevy, Strong, a dose tracker or a spreadsheet" onClick={() => setOpen('import')} /><Row t="Reminders in your calendar" sub="They fire even with the app closed" onClick={() => setOpen('calendar')} /></ul>
-          {gone.length > 0 && <details><summary>Recently deleted</summary><p class="hint">From the last 30 days, on this device.</p><ul class="rows">{gone.slice(0, 40).map((x) => <li key={x.w[0].c + x.w[0].r.id} class="line"><span class="grow"><b>{x.name}</b><small>{x.sub}</small></span><button type="button" class="btn small ghost" onClick={async () => { if (await save(x.w.map((y) => ({ ...y, r: { ...y.r, deleted: false } }) as Write))) toast(`${x.name} is back`); }}>Restore<span class="sr"> {x.name}, {x.sub}</span></button></li>)}</ul></details>}
+          {gone.length > 0 && <details><summary>Recently deleted</summary><p class="hint">From the last 30 days, on this device.</p><ul class="rows">{gone.slice(0, many).map((x) => <li key={x.w[0].c + x.w[0].r.id} class="line"><span class="grow"><b>{x.name}</b><small>{x.sub}</small></span><button type="button" class="btn small ghost" onClick={async () => { if (await save(x.w.map((y) => ({ ...y, r: { ...y.r, deleted: false } }) as Write))) toast(`${x.name} is back`); }}>Restore<span class="sr"> {x.name}, {x.sub}</span></button></li>)}</ul>{gone.length > many && <button type="button" class="link" onClick={() => setMany(many + 100)}>Show more, {gone.length - many} left</button>}</details>}
           <h3 class="sub">Spreadsheets</h3><div class="stack row wrap"><button type="button" class="btn ghost small" onClick={() => exportCsv('workouts')}>Workouts</button><button type="button" class="btn ghost small" onClick={() => exportCsv('doses')}>Doses</button><button type="button" class="btn ghost small" onClick={() => exportCsv('body')}>Check-ins</button></div>
         </section>
         <section class="block"><h2>Preferences</h2>
@@ -61,7 +61,7 @@ export function You() {
           </details>
         </section>
         <section class="block"><h2>About</h2><p>glpathlete records what you do. It does not recommend doses, and it is not medical advice.</p>
-          <ul class="rows"><Row t="How it works things out" sub="Every rule, limit and source" onClick={() => go('method')} />{!s.sample && !d.doses.length && !d.workouts.length && <Row t="Look around with sample data" onClick={() => ask({ title: 'Load sample data?', body: 'An invented lifter, 20 weeks in. You can clear it at any time.', yes: 'Load it', run: async () => { await loadSample(); go('today'); } })} />}<Row t={s.sample ? 'Clear the sample and start' : 'Erase everything'} onClick={() => ask(s.sample ? { title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { setDraft(null); await eraseAll(); go('today'); } } : { title: 'Erase everything?', body: 'Every dose, vial, workout and check-in on this device. Only a backup file could bring them back.', yes: 'Erase it all', danger: true, run: async () => { setDraft(null); await eraseAll(); toast('Everything erased'); go('today'); } })} /></ul>
+          <ul class="rows"><Row t="How it works things out" sub="Every rule, limit and source" onClick={() => go('method')} />{!s.sample && !d.doses.length && !d.workouts.length && <Row t="Look around with sample data" onClick={() => ask({ title: 'Load sample data?', body: 'An invented lifter, 20 weeks in. You can clear it at any time.', yes: 'Load it', run: async () => { if (await loadSample()) go('today'); else toast(KEPT); } })} />}<Row t={s.sample ? 'Clear the sample and start' : 'Erase everything'} onClick={() => ask(s.sample ? { title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { if (await eraseAll()) go('today'); else toast(KEPT); } } : { title: 'Erase everything?', body: 'Every dose, vial, workout and check-in on this device. Only a backup file could bring them back.', yes: 'Erase it all', danger: true, run: async () => { if (await eraseAll()) { toast('Everything erased'); go('today'); } else toast(KEPT); } })} /></ul>
           <p class="hint">Version {pkg.version}. {storage.value === 'memory' ? 'This browser is not letting the app store anything, so entries vanish when you close it.' : ''}</p>
         </section>
       </div>

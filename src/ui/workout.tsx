@@ -7,7 +7,7 @@ import { trend, weighIns } from '../core/body';
 import { e1rm, isWork, reading, records, sessionMap, weightOn } from '../core/strength';
 import type { Entry, Exercise, LiftKind, Routine, Workout, WorkSet } from '../core/types';
 import { fromKg, num, showKg, toKg, withKg } from '../core/units';
-import { data, day, loadDraft, put, remove, saveDraft, settings, uid, view, whenDraftChanges } from '../store';
+import { data, day, loadDraft, put, remove, saveDraft, setSettings, settings, uid, view, whenDraftChanges } from '../store';
 import { ask, barHeight, Field, Icon, Num, Seg, Sheet, Switch, toast } from './bits';
 import { go } from './route';
 
@@ -22,16 +22,18 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const show = (i: number, j: number) => requestAnimationFrame(() => document.querySelector(`[data-set='${i}-${j}']`)?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' }));
 let timer: ReturnType<typeof setTimeout> | undefined;
 let unsaved = false;
-const flush = () => { clearTimeout(timer); if (unsaved) { unsaved = false; void saveDraft(draft.value); } };
+const flush = async (): Promise<boolean> => { clearTimeout(timer); if (!unsaved) return true; unsaved = false; const ok = await saveDraft(draft.value); if (!ok) unsaved = true; return ok; };
+/** After a full device: the open workout goes first, and the warning stays until it is stored. */
+export const retrySave = async () => { if (await flush()) await setSettings({}); };
 export async function bootDraft() { draft.value = await loadDraft(); whenDraftChanges((w) => { clearTimeout(timer); unsaved = false; draft.value = w; }); }
 export function setDraft(w: Workout | null) {
   draft.value = w;
   clearTimeout(timer);
   unsaved = true;
-  if (!w) flush(); else timer = setTimeout(flush, 60);
+  if (!w) void flush(); else timer = setTimeout(() => void flush(), 60);
 }
-addEventListener('pagehide', flush);
-document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+addEventListener('pagehide', () => void flush());
+document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
 
 export const exById = (id: string): Exercise => data.value.exercises.find((e) => e.id === id) ?? { id, name: 'Deleted exercise', area: 'Other', kind: 'weight', updatedAt: 0 };
 
@@ -46,22 +48,24 @@ export function lastTime(id: string, before?: string): { day: string; entry: Ent
 /** The same, kept apart, for a lift that comes twice in one workout. */
 const lastEntries = (id: string): Entry[] => { const l = lastTime(id), w = l && data.value.workouts.filter((x) => !x.deleted && x.start.slice(0, 10) === l.day && x.entries.some((e) => e.exerciseId === id)).at(-1); return w?.entries.filter((e) => e.exerciseId === id) ?? []; };
 /** A lift ready to do: last time's warm-ups, weights and reps, set by set, with as many working sets as asked for. */
-function entryFor(id: string, sets?: number, reps = 5, nth?: number): Entry {
+function entryFor(id: string, sets?: number, reps = 0, nth?: number): Entry {
   const was = lastTime(id)?.entry.sets ?? [], own = nth === undefined ? undefined : lastEntries(id)[nth]?.sets.filter((s) => s.done && s.reps > 0), last = own?.length ? own : was, fresh = (s: WorkSet): WorkSet => ({ kg: s.kg, reps: s.reps, done: false, ...(s.drop ? { drop: true } : {}), ...(s.warm ? { warm: true } : {}) });
   const warm = last.filter((s) => s.warm).map(fresh);
   // a set and the drops taken straight after it go together, and only the set counts toward how many were asked for
   const work: WorkSet[][] = [];
   for (const s of last) if (!s.warm) { if (s.drop && work.length) work.at(-1)!.push(s); else work.push([s]); }
-  if (!work.length) return { exerciseId: id, sets: Array.from({ length: Math.max(1, sets ?? 3) }, () => ({ kg: 0, reps: sets === undefined && exById(id).kind === 'time' ? 30 : reps, done: false })) };
+  if (!work.length) return { exerciseId: id, sets: Array.from({ length: Math.max(1, sets ?? 3) }, () => ({ kg: 0, reps, done: false })) };
   return { exerciseId: id, sets: [...warm, ...Array.from({ length: Math.max(1, sets ?? work.length) }, (_, i) => (work[i] ?? [work.at(-1)![0]]).map(fresh)).flat()] };
 }
-const begin = (name: string, entries: () => Entry[]) => {
-  const go2 = () => { setDraft(null); setDraft({ id: uid(), updatedAt: 0, name, start: now(), entries: entries() }); go('workout'); };
+const begin = (name: string, entries: () => Entry[], start?: string) => {
+  const go2 = () => { setDraft(null); setDraft({ id: uid(), updatedAt: 0, name, ...(start ? { start, past: true } : { start: now(), begun: Date.now() }), entries: entries() }); go('workout'); };
   if (draft.value) ask({ title: 'You have a workout open', body: `${draft.value.name} has not been finished. Starting another throws it away.`, yes: 'Throw it away', danger: true, run: go2 }); else go2();
 };
 export const startWorkout = (r?: Routine) => begin(r?.name ?? 'Workout', () => r?.items.map((i) => ({ ...entryFor(i.exerciseId, i.sets, i.reps), ...(i.link ? { link: true } : {}) })) ?? []);
 /** The same lifts, set for set, with the latest numbers for each. */
-export const repeatWorkout = (w: Workout) => begin(w.name, () => w.entries.map((e, i) => ({ ...entryFor(e.exerciseId, e.sets.filter((s) => isWork(s) && !s.drop).length || undefined, 5, w.entries.filter((x) => x.exerciseId === e.exerciseId).length > 1 ? w.entries.slice(0, i).filter((x) => x.exerciseId === e.exerciseId).length : undefined), ...(e.link ? { link: true } : {}) })));
+export const repeatWorkout = (w: Workout) => begin(w.name, () => w.entries.map((e, i) => ({ ...entryFor(e.exerciseId, e.sets.filter((s) => isWork(s) && !s.drop).length || undefined, 0, w.entries.filter((x) => x.exerciseId === e.exerciseId).length > 1 ? w.entries.slice(0, i).filter((x) => x.exerciseId === e.exerciseId).length : undefined), ...(e.link ? { link: true } : {}) })));
+/** One done before today, written down now: no rest timer, and it is not called today's. */
+export const pastWorkout = (start: string) => begin('Workout', () => [], start);
 /** The one after the workout done last, going round. */
 export function nextRoutine(): Routine | null {
   const rs = data.value.routines.filter((r) => !r.deleted).sort((a, b) => a.order - b.order);
@@ -216,7 +220,9 @@ export function WorkoutPage() {
     // the next sets still showing last time's weight follow this one
     const was = lastTime(en.exerciseId)?.entry.sets.filter((x) => isWork(x) && !x.drop) ?? [], order = en.sets.filter((x) => !x.warm && !x.drop);
     const lastKg = (x: WorkSet) => (was.length ? was[Math.min(order.indexOf(x), was.length - 1)].kg : 0), moved = !s.warm && !s.drop && s.kg !== lastKg(s);
-    const sets = en.sets.map((x, k) => (k === j ? { ...x, done: !s.done } : !s.done && moved && k > j && !x.done && !x.warm && !x.drop && (!x.kg || (x.kg === lastKg(x) && lastKg(x) === lastKg(s))) ? { ...x, kg: s.kg } : x));
+    // and on a lift with nothing behind it, the reps still empty do too
+    const blank = (x: WorkSet) => !was.length && !x.reps && !x.done && !x.warm && !x.drop && !s.warm && !s.drop && s.reps > 0;
+    const sets = en.sets.map((x, k) => (!s.done && k > j && blank(x) ? { ...x, reps: s.reps, kg: x.kg || s.kg } : k === j ? { ...x, done: !s.done } : !s.done && moved && k > j && !x.done && !x.warm && !x.drop && (!x.kg || (x.kg === lastKg(x) && lastKg(x) === lastKg(s))) ? { ...x, kg: s.kg } : x));
     updEntry(i, { ...en, sets });
     if (s.done || saved) return;
     lastOn.value = i;
@@ -225,7 +231,7 @@ export function WorkoutPage() {
     const [a, b] = group(w.entries, i), n = sets.filter((x) => x.done && !x.warm).length;
     const partner = w.entries.slice(a, b + 1).some((e, k) => a + k !== i && e.sets.filter((x) => x.done && !x.warm).length < n && e.sets.some((x) => !x.done));
     if (partner) { const x = upNext(w.entries.map((e, k) => (k === i ? { ...e, sets } : e)), i); if (x) show(...x); }
-    const sec = ex.restSec ?? settings.value.restSec;
+    const sec = w.past ? 0 : ex.restSec ?? settings.value.restSec;
     if (sec > 0 && !partner && upNext(w.entries.map((e, k) => (k === i ? { ...e, sets } : e)), i) && !(sets[j + 1]?.drop && !sets[j + 1].done)) { wakeSound(); rest.value = { until: Date.now() + sec * 1000, total: sec }; }
   };
   const move = (i: number, by: number) => {
@@ -253,7 +259,7 @@ export function WorkoutPage() {
   const finish = () => { if (saved && doneN && !unticked(w)) void keep(tidy(w, saved, !!w.easy), w, saved); else setWrap(true); };
   return (
     <main class="lifting">
-      <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved ? fmtDay(w.start, day.value) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved || w.past ? fmtDay(w.start, day.value) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
       {w.easy && <p class="note">Easy session. It stays in your log and is left out of your strength line.</p>}
       {w.entries.map((e, i) => {
         const ex = exById(e.exerciseId), last = lastTime(e.exerciseId, w.start), timed = ex.kind === 'time';
@@ -318,7 +324,7 @@ export function WorkoutPage() {
       {details && (
         <Sheet title="Workout details" onClose={() => setDetails(false)} foot={<button type="button" class="btn" onClick={() => setDetails(false)}>Done</button>}>
           <Field label="Name">{(id) => <input id={id} value={w.name} onInput={(e) => upd({ name: e.currentTarget.value })} />}</Field>
-          <Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) upd({ start: v, ...(w.end ? { end: v > w.end ? v : w.end } : {}) }); }} />}</Field>
+          <Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) upd({ start: v, begun: undefined, mins: undefined, ...(w.end ? { end: v > w.end ? v : w.end } : {}) }); }} />}</Field>
           <Switch label="Easy session" hint="A planned light day, or one after a rough shot. Left out of your strength line." on={!!w.easy} onChange={(v) => upd({ easy: v || undefined })} />
           <Field label="Note">{(id) => <textarea id={id} rows={3} value={w.note ?? ''} onInput={(e) => upd({ note: e.currentTarget.value || undefined })} />}</Field>
           <button type="button" class="btn danger wide" onClick={() => { setDetails(false); ask({ title: saved ? 'Drop these changes?' : 'Throw this workout away?', body: saved ? 'The workout goes back to how it was saved.' : 'The sets you ticked will be gone.', yes: saved ? 'Drop changes' : 'Throw away', danger: true, run: () => { setDraft(null); rest.value = null; go('train'); } }); }}>{saved ? 'Drop changes' : 'Discard workout'}</button>
@@ -329,8 +335,15 @@ export function WorkoutPage() {
 }
 
 const unticked = (w: Workout) => w.entries.reduce((n, e) => n + e.sets.filter((s) => !s.done && s.reps > 0 && (s.kg > 0 || exById(e.exerciseId).kind !== 'weight')).length, 0);
+/** When it ended and how long it took. One left open overnight says neither. */
+const took = (begun: number | undefined, past: boolean | undefined, w: Workout, old?: Workout): Pick<Workout, 'end' | 'mins'> => {
+  if (old) return { end: w.end ?? old.end, mins: w.mins };
+  if (past || !begun) return { end: undefined };
+  const mins = Math.round((Date.now() - begun) / 60_000);
+  return mins < 0 || mins > 720 ? { end: undefined } : { end: now(), mins };
+};
 /** What goes into the log: the ticked sets, and no superset left pointing at a lift that is gone. */
-const tidy = (w: Workout, old: Workout | undefined, easy: boolean): Workout => ({ ...w, easy: easy || undefined, end: old?.end ?? (w.start.slice(0, 10) === day.value ? now() : undefined), entries: w.entries.map((e) => ({ ...e, note: e.note?.trim() || undefined, sets: e.sets.filter((s) => s.done && (s.reps > 0 || s.missed)) })).map((e, i, all) => (e.link && !all[i + 1]?.sets.length ? { ...e, link: undefined } : e)).filter((e) => e.sets.length) });
+const tidy = ({ begun, past, ...w }: Workout, old: Workout | undefined, easy: boolean): Workout => ({ ...w, easy: easy || undefined, ...took(begun, past, w, old), entries: w.entries.map((e) => ({ ...e, note: e.note?.trim() || undefined, sets: e.sets.filter((s) => s.done && (s.reps > 0 || s.missed)) })).map((e, i, all) => (e.link && !all[i + 1]?.sets.length ? { ...e, link: undefined } : e)).filter((e) => e.sets.length) });
 async function keep(clean: Workout, w: Workout, before: Workout | undefined, then?: () => void) {
   if (!(await put('workouts', clean))) return;
   setDraft(null); rest.value = null; if (!before) justDone.value = clean.id; then?.(); go(`log/${clean.id}`);
@@ -361,17 +374,17 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   const best = recs.filter((x) => x.kind !== 'pound for pound').length;
   // everything a long way down at once is a light day more often than a bad one
   const light = !easy && !old && lines.filter((l) => l.rd?.ratio).length > 0 && lines.every((l) => !l.rd?.ratio || l.rd.ratio <= 0.85);
-  const beat = best ? (best === 1 ? 'A personal best' : `${best} personal bests`) : old ? 'Save changes' : first ? 'That is your starting point' : tally ? (many('held') === read.length ? (lines.some((l) => l.rd?.under) ? 'Workout done' : 'Level with last time') : tally) : 'Workout done';
+  const beat = best ? (best === 1 ? 'A personal best' : `${best} personal bests`) : old ? 'Save changes' : first ? 'Your first workout' : tally ? (many('held') === read.length ? (lines.some((l) => l.rd?.under) ? 'Workout done' : 'Level with last time') : tally) : 'Workout done';
   return (
     <Sheet title={!lines.length ? 'Nothing ticked yet' : !clean.entries.some((e) => e.sets.some(isWork)) ? 'Only warm-ups ticked' : beat} onClose={onClose} foot={<button type="button" class="btn" disabled={!lines.length} onClick={() => keep(clean, w, old, onClose)}>Save workout</button>}>
       <ul class="rows">{lines.map(({ ex, me, rd, rec, hold }) => (
-        <li key={ex.id} class="line"><span class="grow"><b>{ex.name}</b><small>{me ? `${old ? 'Best set' : 'Today'} ${setText(me.best, ex, true)}` : hold ? `Longest ${setText(hold, ex, true)}` : ex.kind === 'weight' ? 'Warm-ups only' : 'Logged. A weigh-in lets it count'}{rd?.prev ? `. Last time ${setText(rd.prev.best, ex, true)}` : ''}{rd?.under && !easy ? `. ${old ? 'That' : 'Today’s'} set was ${num(rd.under * 100, 0)}% under your start` : rec?.kind === 'pound for pound' && rd?.word !== 'under' ? '. Your best yet for your size' : ''}</small></span>
+        <li key={ex.id} class="line"><span class="grow"><b>{ex.name}</b><small>{me ? `${old ? 'Best set' : clean.start.slice(0, 10) === day.value ? 'Today' : fmtDay(clean.start, day.value)} ${setText(me.best, ex, true)}` : hold ? `Longest ${setText(hold, ex, true)}` : ex.kind === 'weight' ? 'Warm-ups only' : 'Logged. A weigh-in lets it count'}{rd?.prev ? `. Last time ${setText(rd.prev.best, ex, true)}` : ''}{rd?.under && !easy ? `. That set was ${num(rd.under * 100, 0)}% under your start` : rec?.kind === 'pound for pound' && rd?.word !== 'under' ? '. Your best yet for your size' : ''}</small></span>
           {rd?.heaviest && rec?.kind !== 'strongest' && !easy ? <span class="tag good"><Icon n="star" size={14} />Heaviest yet</span> : rec && rec.kind !== 'pound for pound' ? <span class="tag good"><Icon n="star" size={14} />{rec.kind === 'strongest' ? 'Best ever' : 'Most for those reps'}</span> : !me ? null : !rd?.word ? <span class="tag">{(map.get(ex.id)?.length ?? 0) > 1 ? 'First in a while' : 'First one'}</span> : easy || rd.word === 'apart' ? null : <span class={`tag ${rd.word === 'under' || rd.under ? '' : 'held'}`}>{rd.word === 'up' ? 'Up' : rd.word === 'held' ? 'About the same' : 'Under last time'}</span>}</li>))}</ul>
       {kept.length > 0 && <p class="win"><Icon n="star" size={18} /><span>{kept.map((x) => `${x.name}: ${x.more > 0.4 ? `${withKg(x.more, u)} more than at your start` : x.reps > 0 ? `${x.reps} more ${x.reps === 1 ? 'rep' : 'reps'} than at your start` : 'level with your start'}`).join('. ')}. And there is {withKg(lighter!, u, 0)} less of you.</span></p>}
-      {!old && <details><summary>Did this at another time?</summary><Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) setDraft({ ...w, start: v }); }} />}</Field></details>}
+      {!old && <details><summary>Did this at another time?</summary><Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) setDraft({ ...w, start: v, begun: undefined }); }} />}</Field></details>}
       {light && <div class="note"><p>Much lighter than last time. If that was the plan, mark it easy and it stays out of your strength line.</p><button type="button" class="link" onClick={() => setEasy(true)}>It was planned, mark it easy</button></div>}
       {odd.length > 0 && <p class="check care" role="status">{odd.join(' ')} Check for a missing decimal point before you save.</p>}
-      {first && <p>Do these again next time. Your numbers will be waiting, and from then on each session is read against this one.</p>}
+      {first && <p>Do these again next time, with your numbers waiting. The first two sessions of a lift set its starting point.</p>}
       {ready > 0 && <div class="note"><p>{ready} filled-in {ready === 1 ? 'set is' : 'sets are'} not ticked, so {ready === 1 ? 'it' : 'they'} will not be saved.</p><button type="button" class="link" onClick={() => setDraft({ ...w, entries: w.entries.map((e) => ({ ...e, sets: e.sets.map((s) => (s.reps > 0 && (s.kg > 0 || exById(e.exerciseId).kind !== 'weight') ? { ...s, done: true } : s)) })) })}>I did {ready === 1 ? 'it' : 'them'}, tick {ready === 1 ? 'it' : 'them all'}</button></div>}
       <Switch label="Easy session" hint="A light day on purpose. Left out of your strength line." on={easy} onChange={setEasy} />
     </Sheet>

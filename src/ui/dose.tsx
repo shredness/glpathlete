@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { relDay, addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, hoursBetween, now, offsetAt } from '../core/dates';
+import { relDay, addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, hereAt, hoursBetween, now, offsetAt } from '../core/dates';
 import { compound } from '../core/compounds';
 import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkRestart, checkSize, lateness, sayDose, type Check } from '../core/mix';
 import { alongside, holder, needsMix, plan, portion, vialName } from '../core/portion';
@@ -8,7 +8,7 @@ import { reactions, restedSite, SITES, siteName, siteUse } from '../core/sites';
 import type { Dose, DoseUnit, Protocol, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
 import { goodUntil, left, penFits, pickVial, vialsFor, vialState } from '../core/vials';
-import { data, day, put, remove, save, settings, uid } from '../store';
+import { data, day, edit, put, remove, save, settings, uid } from '../store';
 import { Cap, Field, Link, Num, Seg, Sheet, Switch, toast } from './bits';
 import { MixSheet, openIt, VialSheet } from './protocol';
 
@@ -112,12 +112,14 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const count = vial && amount && (p.route !== 'injection' || vial.pen) ? portion(vial, amount, unit, p.route, b) : null;
   const dr = drawOf(vial, amount && split ? amount - split.amount : amount);
   const dr2 = split ? drawOf(second, split.amount) : null;
-  const same = kin(p, d.protocols), oneOf = lastTaken(p, others, at, same);
+  // a dose opened again keeps the zone it was logged in
+  const off = dose?.off !== undefined && at === dose.at ? dose.off : offsetAt(at), here = hereAt(at, off);
+  const same = kin(p, d.protocols), oneOf = lastTaken(p, others, here, same);
   // a morning entry and an evening entry of one daily drug are two planned doses, not one taken twice
   const often = (x: Protocol) => { const s = stepNear(x, at.slice(0, 10)).schedule; return s.every !== 'asNeeded' && gapHours(s) <= 48; };
   const planned = (x: Dose) => x.protocolId !== p.id && !!x.slot && often(p) && often(d.protocols.find((y) => y.id === x.protocolId)!);
-  const last = oneOf && planned(oneOf) ? lastTaken(p, others, at) : oneOf;
-  const checks: Check[] = mode === 'taken' && amount ? [checkSize(amount, unit, c, p.route) ?? checkJump(amount, unit, last, step?.amount ?? null), checkGap(p, at, others, step.schedule, c, same), checkRestart(at, last, c), ...(dr ? checkDraw(dr, b) : []), ...(dr2 ? checkDraw(dr2, b) : []), ...(count?.note ? [{ level: vial!.pen ? 'stop' as const : 'care' as const, text: count.note }] : [])].filter((x) => x !== null) : [];
+  const last = oneOf && planned(oneOf) ? lastTaken(p, others, here) : oneOf;
+  const checks: Check[] = mode === 'taken' && amount ? [checkSize(amount, unit, c, p.route) ?? checkJump(amount, unit, last, step?.amount ?? null), checkGap(p, at, others, step.schedule, c, same, off), checkRestart(at, last, c, off), ...(dr ? checkDraw(dr, b) : []), ...(dr2 ? checkDraw(dr2, b) : []), ...(count?.note ? [{ level: vial!.pen ? 'stop' as const : 'care' as const, text: count.note }] : [])].filter((x) => x !== null) : [];
   // drawing the whole dose by one vial's strength when part of it comes from elsewhere is a wrong dose
   if (short && !split && mode === 'taken') checks.push({ level: 'stop', text: `The log says only ${showDose(have!, vial!.unit)} is left in this ${word}, so it cannot give the whole dose. Another ${word} can be a different strength.` });
   for (const v of [vial, split && second]) {
@@ -146,10 +148,12 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
     const given = dose?.slot ?? slot?.key;
     setBusy(true);
     const rec: Dose = {
-      id: dose?.id ?? newId, updatedAt: 0, protocolId: p.id, at, slot: given && !moved ? given : matchSlot(p, others, at), status: mode, amount: amount ?? step?.amount ?? 0, unit, off: dose?.off !== undefined && at === dose.at ? dose.off : offsetAt(at),
+      id: dose?.id ?? newId, updatedAt: 0, protocolId: p.id, at, slot: given && !moved ? given : matchSlot(p, others, at), status: mode, amount: amount ?? step?.amount ?? 0, unit, off,
       ...(mode === 'taken' ? { site, vialId, ...(reacted && p.route === 'injection' ? { reacted } : {}), ...(split ? { split } : {}) } : { reason: reason || undefined }), ...(note.trim() ? { note: note.trim() } : {}),
     };
-    if (await put('doses', rec)) {
+    const ok = dose ? await edit('doses', dose, rec) : await put('doses', rec);
+    if (ok === null) { toast('This dose was deleted in another window, so nothing was saved'); onClose(); return; }
+    if (ok) {
       toast(!dose ? (mode === 'taken' ? `${p.name} logged` : `${p.name} skipped`) : mode === 'taken' && (dose.status !== 'taken' || dose.amount !== rec.amount) ? `${fmtDay(at)} dose is now ${showDose(rec.amount, unit)}` : `${fmtDay(at)} dose changed`, async () => { if (dose) await put('doses', dose); else await remove('doses', rec.id); });
       onClose();
     } else setBusy(false);

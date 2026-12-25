@@ -128,6 +128,11 @@ export interface Workout extends Rec {
   entries: Entry[];
   note?: string;
   source?: string;
+  /** how long it took, counted and not read off two clocks, which midnight and a time change upset */
+  mins?: number;
+  /** only while it is open: when it was started, ms, and whether it is being written down afterwards */
+  begun?: number;
+  past?: boolean;
 }
 
 /** A timed lift keeps its seconds where the others keep reps. It has no one-rep max, so it stays out of the strength line. */
@@ -173,6 +178,8 @@ export interface BodyDay extends Rec {
   note?: string;
   /** taken out on purpose, so merging an older copy of this day does not put them back */
   cleared?: string[];
+  /** when each thing here was last changed, ms, so two phones can be joined field by field */
+  when?: Record<string, number>;
 }
 
 export interface Settings extends Rec {

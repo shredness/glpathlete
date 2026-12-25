@@ -1,10 +1,11 @@
+import pkg from '../../package.json';
 import { isDay } from './dates';
 import { settings0 } from './defaults';
-import { COLLECTIONS, type Data, type Rec, type Settings } from './types';
+import { COLLECTIONS, type BodyDay, type Data, type Rec, type Settings } from './types';
 
 export const FORMAT = 1;
-interface Plain { app: 'glpathlete'; format: number; exportedAt: string; data: Data }
-interface Sealed { app: 'glpathlete'; format: number; exportedAt: string; sealed: { salt: string; iv: string; rounds: number; body: string } }
+interface Plain { app: 'glpathlete'; format: number; exportedAt: string; version?: string; data: Data }
+interface Sealed { app: 'glpathlete'; format: number; exportedAt: string; version?: string; sealed: { salt: string; iv: string; rounds: number; body: string } }
 
 const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const un64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -15,12 +16,12 @@ async function keyFrom(pass: string, salt: Uint8Array, rounds: number): Promise<
 }
 
 export async function makeBackup(data: Data, pass: string, at: string): Promise<string> {
-  const plain: Plain = { app: 'glpathlete', format: FORMAT, exportedAt: at, data };
+  const plain: Plain = { app: 'glpathlete', format: FORMAT, exportedAt: at, version: pkg.version, data };
   if (!pass) return JSON.stringify(plain);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFrom(pass, salt, ROUNDS), new TextEncoder().encode(JSON.stringify(data)));
-  const out: Sealed = { app: 'glpathlete', format: FORMAT, exportedAt: at, sealed: { salt: b64(salt), iv: b64(iv), rounds: ROUNDS, body: b64(new Uint8Array(body)) } };
+  const out: Sealed = { app: 'glpathlete', format: FORMAT, exportedAt: at, version: pkg.version, sealed: { salt: b64(salt), iv: b64(iv), rounds: ROUNDS, body: b64(new Uint8Array(body)) } };
   return JSON.stringify(out);
 }
 
@@ -29,7 +30,7 @@ export class BackupError extends Error {
 }
 export async function readBackup(text: string, pass: string): Promise<{ data: Data; exportedAt: string }> {
   let j: Partial<Plain & Sealed>;
-  try { j = JSON.parse(text); } catch { throw new BackupError('not-ours', 'This is not a glpathlete backup.'); }
+  try { j = JSON.parse(text); } catch { throw /^\s*\{\s*"app"\s*:\s*"glpathlete"/.test(text) ? new BackupError('damaged', 'This backup was cut short, so nothing was changed. Copy the file over again.') : new BackupError('not-ours', 'This is not a glpathlete backup.'); }
   if (!j || j.app !== 'glpathlete') throw new BackupError('not-ours', 'This is not a glpathlete backup.');
   if ((j.format ?? 0) > FORMAT) throw new BackupError('newer', 'This backup was made by a newer version. Update the app, then try again.');
   let data = j.data;
@@ -43,9 +44,11 @@ export async function readBackup(text: string, pass: string): Promise<{ data: Da
     } catch { throw new BackupError('bad-pass', 'That passphrase does not open this backup.'); }
     data = JSON.parse(new TextDecoder().decode(buf));
   }
-  return { data: checkData(data), exportedAt: j.exportedAt ?? '' };
+  // something this version does not know may only be newer than it is
+  try { return { data: checkData(data), exportedAt: j.exportedAt ?? '' }; } catch (e) { throw later(j.version, pkg.version) ? new BackupError('newer', 'This backup was made by a newer version. Update the app, then try again.') : e; }
 }
 
+const later = (a: unknown, b: string) => { const p = (x: string) => x.split('.').map(Number), [x, y] = [p(typeof a === 'string' ? a : '0'), p(b)]; for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 /** A year half typed, like 0202, is a real date and a thousand years of nothing. */
 export const startOk = (v: unknown) => v === null || (isDay(v) && v >= '1990-01-01');
 const okId = (r: unknown): r is Rec => !!r && typeof r === 'object' && Number.isFinite((r as Rec).updatedAt ?? 0) && typeof (r as Rec).id === 'string' && (r as Rec).id.length > 0 && (r as Rec).id.length < 200;
@@ -62,10 +65,10 @@ const SHAPE: Record<(typeof COLLECTIONS)[number], (r: any) => boolean> = {
     && opt(r.pauses, (p) => arr(p) && p.every((x: any) => x && dayOk(x.from) && dayOk(x.to))),
   doses: (r) => stamp(r.at) && text(r.protocolId) && n(r.amount) && unit(r.unit) && (r.status === 'taken' || r.status === 'skipped') && [r.slot, r.site, r.vialId, r.reason, r.note].every((v) => opt(v, text)) && opt(r.off, (v) => n(v, -900, 900)) && opt(r.reacted, (v) => typeof v === 'boolean') && opt(r.split, (x: any) => text(x.vialId) && n(x.amount)),
   vials: (r) => n(r.amount) && unit(r.unit) && text(r.protocolId) && n(r.lost, -1e7) && opt(r.waterMl, n) && [r.mixedOn, r.expiresOn, r.finishedOn].every((v) => opt(v, dayOk)) && dayOk(r.addedOn) && opt(r.useWithinDays, (v) => n(v, 0, 10_000)) && opt(r.cost, n) && opt(r.each, n) && opt(r.pen, (v) => v === 'single' || v === 'dial') && opt(r.batch, text) && opt(r.blend, (b) => arr(b) && b.every((x: any) => x && text(x.name) && n(x.amount))),
-  workouts: (r) => text(r.name) && stamp(r.start) && opt(r.end, stamp) && opt(r.note, text) && arr(r.entries) && r.entries.every((e: any) => e && text(e.exerciseId) && opt(e.note, text) && arr(e.sets) && e.sets.every((s: any) => s && n(s.kg, -1000) && n(s.reps) && typeof s.done === 'boolean' && opt(s.rir, (v) => n(v, 0, 20)))),
+  workouts: (r) => text(r.name) && stamp(r.start) && opt(r.end, stamp) && opt(r.mins, n) && opt(r.note, text) && arr(r.entries) && r.entries.every((e: any) => e && text(e.exerciseId) && opt(e.note, text) && arr(e.sets) && e.sets.every((s: any) => s && n(s.kg, -1000) && n(s.reps) && typeof s.done === 'boolean' && opt(s.rir, (v) => n(v, 0, 20)))),
   exercises: (r) => text(r.name) && text(r.area) && ['weight', 'bodyweight', 'assisted', 'time'].includes(r.kind) && opt(r.share, (v) => n(v, 0, 2)) && opt(r.barKg, (v) => n(v, 0, 100)) && opt(r.restSec, (v) => n(v, 0, 3600)),
   routines: (r) => text(r.name) && arr(r.items) && r.items.every((i: any) => i && text(i.exerciseId) && n(i.sets) && n(i.reps)),
-  body: (r) => dayOk(r.id) && opt(r.scan, (v) => ['dexa', 'bia', 'scale', 'other'].includes(v as string)) && [r.kg, r.waistCm, r.fatPct, r.leanKg, r.proteinG, r.energy, r.pulse, r.chair, r.gripKg].every((v) => opt(v, n)) && opt(r.note, text) && opt(r.effects, (e: any) => typeof e === 'object' && Object.values(e).every((v) => n(v, 0, 3))) && opt(r.cleared, (v) => arr(v) && v.every((x) => text(x, 40))),
+  body: (r) => dayOk(r.id) && opt(r.scan, (v) => ['dexa', 'bia', 'scale', 'other'].includes(v as string)) && [r.kg, r.waistCm, r.fatPct, r.leanKg, r.proteinG, r.energy, r.pulse, r.chair, r.gripKg].every((v) => opt(v, n)) && opt(r.note, text) && opt(r.effects, (e: any) => typeof e === 'object' && Object.values(e).every((v) => n(v, 0, 3))) && opt(r.when, (w: any) => typeof w === 'object' && !arr(w) && Object.values(w).every((v) => n(v, 0, 1e14))) && opt(r.cleared, (v) => arr(v) && v.every((x) => text(x, 40))),
 };
 /** A damaged record is refused along with the file, so a restore never half-works. Tombstones only need an id. */
 export function checkData(d: unknown): Data {
@@ -94,8 +97,42 @@ export function checkData(d: unknown): Data {
  * Records stamped more than a day ahead, from a time this phone's clock was fast, brought back to now. Left alone they
  * would count as the oldest copy in the next merge, and an old backup would bring back what was corrected or deleted since.
  */
-export const settle = (d: Data, at = Date.now()) => COLLECTIONS.flatMap((c) => (d[c] as Rec[]).filter((r) => (r.updatedAt ?? 0) > at + 86_400_000).map((r) => ({ c, r: { ...r, updatedAt: at } })));
+export const settle = (d: Data, at = Date.now()) => COLLECTIONS.flatMap((c) => (d[c] as Rec[]).filter((r) => (r.updatedAt ?? 0) > at + 86_400_000).map((r) => ({ c, r: { ...r, updatedAt: at, ...((r as BodyDay).when ? { when: Object.fromEntries(Object.entries((r as BodyDay).when!).map(([k, v]) => [k, Math.min(v, at)])) } : {}) } })));
 
+const HOUSE = new Set(['id', 'updatedAt', 'deleted', 'cleared', 'when', 'effects']);
+/** When a field was last changed, or -1 where that copy never held it. Days written before the times were kept go by the whole record. */
+const changedAt = (r: BodyDay, k: string, at: number): number => {
+  const held = (r as any)[k] !== undefined || !!r.cleared?.includes(k), t = r.when ? r.when[k] ?? 0 : r.updatedAt ?? 0;
+  return !held ? -1 : t > at + 86_400_000 ? 0 : t;
+};
+/** The same day from two phones: each thing as it was last changed, and what was taken out last stays out. */
+export function joinDays(a: BodyDay, b: BodyDay, at = Date.now()): BodyDay {
+  // the same answer whichever phone the file is read on
+  const age = (r: BodyDay) => ((r.updatedAt ?? 0) > at + 86_400_000 ? 0 : r.updatedAt ?? 0), [x, y] = age(a) >= age(b) ? [a, b] : [b, a];
+  const out: any = { id: a.id, updatedAt: Math.max(age(a), age(b)) }, when: Record<string, number> = {}, gone: string[] = [];
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y), ...(x.cleared ?? []), ...(y.cleared ?? [])])) {
+    if (HOUSE.has(k)) continue;
+    const tx = changedAt(x, k, at), ty = changedAt(y, k, at), from: any = tx >= ty ? x : y;
+    if (from[k] === undefined) gone.push(k); else out[k] = from[k];
+    when[k] = Math.max(tx, ty);
+  }
+  // side effects are joined one by one: a morning on one phone and an evening on the other are one day
+  const ex = changedAt(x, 'effects', at), ey = changedAt(y, 'effects', at);
+  if (x.effects || y.effects) { out.effects = ex >= ey ? { ...y.effects, ...x.effects } : { ...x.effects, ...y.effects }; when.effects = Math.max(ex, ey); }
+  if (gone.length) out.cleared = gone.sort();
+  if (x.when || y.when) out.when = when;
+  return out;
+}
+/** Notes when each thing in a day was changed, by setting it beside the copy it replaces. */
+export function stampDay(was: BodyDay | undefined, now: BodyDay): BodyDay {
+  const when: Record<string, number> = {};
+  const keys = new Set([...Object.keys(now), ...(now.cleared ?? []), ...(was ? [...Object.keys(was), ...(was.cleared ?? [])] : [])].filter((k) => k === 'effects' || !HOUSE.has(k)));
+  for (const k of keys) {
+    const same = was && !was.deleted && JSON.stringify((was as any)[k]) === JSON.stringify((now as any)[k]) && !!was.cleared?.includes(k) === !!now.cleared?.includes(k);
+    when[k] = same ? was.when?.[k] ?? was.updatedAt : now.updatedAt;
+  }
+  return { ...now, when };
+}
 export interface MergeCount { added: number; updated: number }
 const sorted = (x: any): any => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x);
 /** Newer copy of each record wins. Nothing on this device is lost unless the file holds a later edit of it. */
@@ -113,16 +150,8 @@ export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; 
       const cur = m.get(r.id);
       const newer = !cur || age(got) > age(cur);
       if (c === 'body' && cur && !cur.deleted && !r.deleted) {
-        // weight on one phone and protein on the other are the same day: keep both
-        const both: any = newer ? { ...cur, ...r } : { ...r, ...cur }, last: any = newer ? r : cur;
-        const old: any = newer ? cur : r;
-        // side effects are joined one by one: a morning on one phone and an evening on the other are one day
-        if (old.effects && last.effects) both.effects = { ...old.effects, ...last.effects };
-        for (const k of last.cleared ?? []) if (last[k] === undefined) delete both[k];
-        // what was taken out stays out, whichever copy says so, unless it has been filled in again
-        const gone = [...new Set([...(old.cleared ?? []), ...(last.cleared ?? [])])].filter((k) => both[k] === undefined);
-        if (gone.length) both.cleared = gone; else delete both.cleared;
-        if (!newer && JSON.stringify(sorted(both)) === JSON.stringify(sorted(cur))) continue;
+        const both = joinDays(cur as BodyDay, got as BodyDay, at);
+        if (JSON.stringify(sorted(both)) === JSON.stringify(sorted(cur))) continue;
         count.updated++; m.set(r.id, both); ch.push(both);
         continue;
       }

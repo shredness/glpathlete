@@ -55,7 +55,7 @@ export const STARTERS: { name: string; blurb: string; routines: Omit<Routine, 'i
     ],
   },
 ];
-const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, (m) => ' ' + m.slice(1, -1)).replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, (m) => ' ' + m.slice(1, -1)).normalize('NFKC').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim() || s.trim();
 /** Names other apps use, mapped to ours. Anything else is imported under its own name. */
 const ALIASES: Record<string, string> = {
   'squat barbell': 'squat', 'squat': 'squat', 'barbell squat': 'squat', 'front squat barbell': 'front-squat', 'bench press barbell': 'bench', 'barbell bench press': 'bench', 'bench press dumbbell': 'db-bench',

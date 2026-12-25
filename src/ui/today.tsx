@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { addDays, daysBetween, fmtTime, now, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
 import { effectName, weighIns } from '../core/body';
-import { byDose, firstWin, gapSeries, stepsTaken, mainProtocol, shotWeek, type Overview } from '../core/insight';
+import { byDose, firstWin, gapSeries, stepsTaken, mainProtocol, shotWeek, startDay, type Overview } from '../core/insight';
 import { verdictOf } from '../core/strength';
 import { barrel, checkGap } from '../core/mix';
 import { plan } from '../core/portion';
@@ -19,8 +19,8 @@ import { DoseSheet, GapsSheet, LogAll, type DoseTarget } from './dose';
 import { KeepCard, keepShown } from './keep';
 import { ProtocolEditor } from './protocol';
 import { go } from './route';
-import { topSet } from './train';
-import { draft, exById, nextRoutine, setText, startWorkout } from './workout';
+import { liftNames, topSet } from './train';
+import { draft, exById, nextRoutine, repeatWorkout, setText, startWorkout } from './workout';
 
 export function doseBands(d: Data, end: string) {
   const p = mainProtocol(d);
@@ -141,6 +141,7 @@ export function Today() {
   const d = data.value, t = day.value, s = settings.value;
   const [dose, setDose] = useState<DoseTarget | null>(null);
   const [check, setCheck] = useState(false);
+  const [checkOn, setCheckOn] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const due = useMemo(() => dueOn(d.protocols, d.doses, t, clock.value), [d, t, clock.value]);
@@ -159,6 +160,8 @@ export function Today() {
   const running = d.protocols.filter((p) => isRunning(p, t));
   const upcoming = running.map((p) => ({ p, n: nextSlot(p, addDays(t, 1), new Set(answered(p, d.doses, t, addDays(t, 60)).keys())) })).filter((x) => x.n).sort((a, b) => a.n!.day.localeCompare(b.n!.day))[0];
   const lastDone = d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start));
+  // someone who began weeks before the first weigh-in often knows what they weighed then, and that is the real 100%
+  const firstKg = weighIns(d.body)[0]?.day, began = startDay(d), older = firstKg && began && daysBetween(began, firstKg) > 7 && daysBetween(firstKg, t) <= 21 ? began : null;
   const doneToday = lastDone.filter((w) => w.start.slice(0, 10) === t);
   const away = lastDone.length ? daysBetween(lastDone[0].start.slice(0, 10), t) : 0;
   const nextR = nextRoutine();
@@ -196,14 +199,15 @@ export function Today() {
         {(line || begun || routines) && <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
           {draft.value ? <p class="empty">{draft.value.name} is open. It waits in the bar below until you finish it.</p> : (<>
             {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}
-            {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : <button type="button" class="btn wide" onClick={() => go('train')}>{lastDone.length ? 'Start a workout' : 'Set up your training'}</button>}{usual && <p class="hint">{usual}</p>}{away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
+            {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : lastDone.length ? <><button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => repeatWorkout(lastDone[0])}>Repeat {liftNames(lastDone[0])}</button><button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button></> : <button type="button" class="btn wide" onClick={() => go('train')}>Set up your training</button>}{usual && <p class="hint">{usual}</p>}{away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
         </section>}
         {(line || weighed) && <section class="block"><div class="bh"><h2>Check-in</h2></div>
           <button type="button" class="tiles" onClick={() => setCheck(true)}>
             <span><small><span class="sr">Check in. </span>Weight</small><b>{body?.kg ? withKg(body.kg, s.weightUnit) : 'Add'}</b>{!body?.kg && lastKg && daysBetween(lastKg.day, t) < 60 && <small>{withKg(lastKg.kg, s.weightUnit)}, {relDay(lastKg.day, t)}</small>}</span>
             <span><small>Protein</small><b>{body?.proteinG !== undefined ? `${body.proteinG} g` : 'Add'}</b>{s.proteinGoal && body?.proteinG !== undefined ? <i class="bar"><i style={{ width: `${Math.min(100, (body.proteinG / s.proteinGoal) * 100)}%` }} /></i> : null}</span>
-            <span><small>Energy</small><b>{body?.energy ? ['Drained', 'Low', 'Okay', 'Good', 'Strong'][body.energy - 1] : effects.length ? 'Logged' : 'Add'}</b></span>
+            <span><small>Energy</small><b>{body?.energy ? ['Drained', 'Low', 'Okay', 'Good', 'Strong'][body.energy - 1] : 'Add'}</b></span>
           </button>
+          {older && <p class="hint">Your log begins on {fmtDay(older, t)} and your weight later. If you know what you weighed then, <button type="button" class="link" onClick={() => setCheckOn(older)}>add it</button> and the change is counted from there.</p>}
           {line && lastKg && smooth !== null && daysBetween(lastKg.day, t) < 7 && Math.abs(lastKg.kg - smooth) > 0.4 && <p class="hint">The headline uses your smoothed weight, {withKg(smooth, s.weightUnit)}, so one light or heavy day does not steer it.</p>}
           {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId, p.route)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
         </section>}
@@ -213,7 +217,7 @@ export function Today() {
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
       {fill && <GapsSheet of={often} from={addDays(t, -1)} onClose={() => setFill(false)} />}
       {all && <LogAll due={open} onClose={() => setAll(false)} />}
-      {check && <CheckIn onClose={() => setCheck(false)} />}
+      {check && <CheckIn onClose={() => setCheck(false)} />}{checkOn && <CheckIn on={checkOn} onClose={() => setCheckOn(null)} />}
       {adding && <ProtocolEditor onClose={() => setAdding(false)} />}
     </main>
   );

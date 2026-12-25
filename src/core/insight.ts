@@ -2,7 +2,7 @@ import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
 import { gapDays, sortedSteps } from './schedule';
-import { against, BASE_BEFORE, baseline, bestOf, evenly, HOLD, indexSeries, lighterBody, matched, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
+import { against, atBodies, BASE_BEFORE, baseline, bestOf, evenly, heaviestBody, HOLD, indexSeries, lighterBody, matched, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
 import { convert } from './units';
 import type { Data, Day, Exercise, Protocol, Step } from './types';
 
@@ -194,14 +194,16 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
   const out: { step: Step; from: Day; to: Day; off?: boolean }[] = merged.filter((m) => m.to >= m.from);
   const after = successor(d, p), offTo = after && after.from <= o.asOf ? addDays(after.from, -1) : o.asOf;
   if (p.endDate && p.endDate < offTo && out.length) out.push({ step: out.at(-1)!.step, from: addDays(p.endDate, 1), to: offTo, off: true });
-  const tr = trend(weighIns(d.body));
+  const real = weighIns(d.body), tr = trend(real);
   const turns = o.strength.lifts.flatMap((l) => { const x = l.verdict === 'below' ? turned(d, o, l.exercise.id) : null; return x ? [{ exercise: l.exercise, day: x.since }] : []; });
   return out.map((m, i, all) => {
     const days = daysBetween(m.from, m.to) + 1;
     const a = trendOn(tr, m.from);
     const lastIn = tr.filter((x) => x.day > addDays(m.from, 6) && x.day <= m.to).at(-1);
     const late = trendOn(tr, m.to), b = late ?? lastIn?.kg ?? null, kgTo = late === null && lastIn ? lastIn.day : null;
-    const kg = a !== null && b !== null && days >= 7 ? b - a : null;
+    // two readings a week apart on this dose, or the line is only drawn through it from outside
+    const on = real.filter((x) => x.day >= addDays(m.from, -3) && x.day <= m.to), weighed = on.length >= 2 && daysBetween(on[0].day, on.at(-1)!.day) >= 6;
+    const kg = a !== null && b !== null && days >= 7 && weighed ? b - a : null;
     const body = d.body.filter((x) => !x.deleted && x.id >= m.from && x.id <= m.to);
     const eff: Record<string, number> = {};
     for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff[k] = (eff[k] ?? 0) + 1;
@@ -254,15 +256,16 @@ function around(d: Data, map: SessionMap, from: Day, to: Day): LiftChange[] {
   return out;
 }
 
-export interface DoseCheck { amount: number; day: number; /** two full weeks are in, so both sides are the same length */ full: boolean; lifts: LiftChange[]; trained: number; down: LiftChange[]; ends: Day }
+export interface DoseCheck { amount: number; day: number; /** two full weeks are in, so both sides are the same length */ full: boolean; lifts: LiftChange[]; trained: number; /** done twice before the change and not yet since */ once: number; down: LiftChange[]; ends: Day }
 /** While a dose is new: which lifts have been done twice on it, and how they compare with the two weeks before. */
 export function doseCheck(d: Data, p: Protocol, o: Overview): DoseCheck | null {
   const rows = byDose(d, p, o), now = rows.at(-1);
   if (!now?.current || rows.length < 2 || now.days > 28 || now.step.amount === rows.at(-2)!.step.amount) return null;
   const lifts = now.lifts;
-  const trained = [...o.map.values()].filter((all) => all.filter((s) => !s.easy && s.day >= addDays(now.from, -14) && s.day < now.from).length >= 2).length;
+  const twice = (all: Session[], a: Day, b: Day) => all.filter((s) => !s.easy && s.day >= a && s.day <= b).length >= 2, ends = addDays(now.from, 13);
+  const before = [...o.map.values()].filter((all) => twice(all, addDays(now.from, -14), addDays(now.from, -1))), trained = before.length, once = before.filter((all) => !twice(all, now.from, ends)).length;
   if (!trained) return null;
-  return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts, trained, down: fell(lifts), ends: addDays(now.from, 13) };
+  return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts, trained, once, down: fell(lifts), ends };
 }
 
 export interface Turn { last: Day | null; since: Day; sessions: number; dose: { amount: number; from: Day; up: boolean } | null; before: Stretch; after: Stretch }
@@ -280,8 +283,9 @@ export function turned(d: Data, o: Overview, id: string): Turn | null {
   let i = hard.length;
   // the same rules as the verdict: a day too far off in reps says nothing, and as many reps at a lighter body is no drop
   // held against the middle of the first sessions: against their best, an ordinary low day already reads as the drop
-  const mid = median(first.map((s) => s.best.est))!;
-  const fell = (s: Session) => s.best.est < mid * (1 - HOLD) && !tooFar(base, s.best, s.best.est / mid) && !matched(base, s.best);
+  const bw = heaviestBody(first), mid = median(first.map((s) => s.best.est))!, heavier = atBodies(first, bw), midH = median(heavier.map((s) => s.best.est))!;
+  const share = (s: Session) => Math.max(s.best.est / mid, bw && (s.best.bw ?? bw) < bw ? atBodies([s], bw)[0].best.est / midH : 0);
+  const fell = (s: Session) => share(s) < 1 - HOLD && !tooFar(base, s.best, s.best.est / mid) && !matched(base, s.best);
   while (i > 0 && !ids.has(hard[i - 1].workoutId) && fell(hard[i - 1])) i--;
   const run = hard.slice(i);
   if (run.length < 2) return null;
@@ -298,19 +302,19 @@ export function turned(d: Data, o: Overview, id: string): Turn | null {
 export interface ThenNow { exercise: Exercise; then: Best; now: Best; thenKg: number; nowKg: number; gain: number }
 /**
  * Pairs of sets on one lift where the later one is at least as heavy for at least as many reps, lifted by a lighter
- * body. Nothing is estimated: both sets happened.
+ * body, with a real weigh-in within a week of each. Both sets happened.
  */
 export function thenAndNow(d: Data, o: Overview): ThenNow[] {
-  const tr = trend(weighIns(d.body)), out: ThenNow[] = [];
+  const real = weighIns(d.body), tr = trend(real), out: ThenNow[] = [], near = (day: Day) => real.some((x) => Math.abs(daysBetween(x.day, day)) <= 7);
   for (const l of o.strength.lifts) {
     // a lift judged under its start, with the reps left in the tank counted, is not also one that was kept
     if (l.since || !l.base || (l.verdict === 'below' && !lighterBody(l))) continue;
     const all = o.map.get(l.exercise.id) ?? [];
     const then = baseline(all, o.start).map((s) => s.plain).reduce((m, s) => (s.est > m.est ? s : m));
     const thenKg = weightOn(then.day, tr);
-    if (!thenKg) continue;
+    if (!thenKg || !near(then.day)) continue;
     const helped = l.exercise.kind === 'assisted';
-    const hits = all.filter((s) => s.day > addDays(o.asOf, -RECENT_DAYS) && s.day > then.day).map((s) => s.plain).filter((s) => (helped ? s.kg <= then.kg + 0.01 : s.kg >= then.kg - 0.01) && s.reps >= then.reps);
+    const hits = all.filter((s) => s.day > addDays(o.asOf, -RECENT_DAYS) && s.day > then.day && near(s.day)).map((s) => s.plain).filter((s) => (helped ? s.kg <= then.kg + 0.01 : s.kg >= then.kg - 0.01) && s.reps >= then.reps);
     const now = hits.sort((a, b) => (Math.abs(a.est - b.est) > 1e-6 ? b.est - a.est : b.reps - a.reps || b.day.localeCompare(a.day)))[0];
     const nowKg = now && weightOn(now.day, tr);
     if (!nowKg || nowKg > thenKg * 0.98) continue;

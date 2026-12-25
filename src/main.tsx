@@ -1,8 +1,8 @@
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useErrorBoundary, useRef } from 'preact/hooks';
 import './style.css';
-import { boot, data, day, eraseAll, ready, setSettings, settings, storage } from './store';
-import { barHeight, ask, AskSheet, clearToasts, download, focusHead, Icon, Toasts } from './ui/bits';
+import { boot, data, day, eraseAll, ready, settings, storage } from './store';
+import { barHeight, ask, AskSheet, clearToasts, download, focusHead, Icon, KEPT, toast, Toasts } from './ui/bits';
 import { Peptides, ProtocolPage } from './ui/protocol';
 import { Progress } from './ui/progress';
 import { Report } from './ui/report';
@@ -10,7 +10,7 @@ import { arg, go, page, route } from './ui/route';
 import { Today } from './ui/today';
 import { LiftPage, LogPage, Train } from './ui/train';
 import { Welcome } from './ui/welcome';
-import { bootDraft, draft, setDraft, WorkoutPage } from './ui/workout';
+import { bootDraft, draft, retrySave, WorkoutPage } from './ui/workout';
 import { Method, You } from './ui/you';
 import { applyUpdate, waiting, watchForUpdates } from './update';
 
@@ -47,8 +47,8 @@ function App() {
     <div class="shell">
       <nav aria-label="Main"><p class="brand">glpathlete</p>{TABS.map(([id, l, i]) => <button type="button" key={id} aria-current={tab === id || (id === 'today' && !TABS.some((x) => x[0] === tab)) ? 'page' : undefined} onClick={() => go(id)}><Icon n={i} size={24} /><span>{l}</span></button>)}</nav>
       <div class="page">
-        {s.sample && <div class="strip"><span>Sample data for an invented lifter.</span><button type="button" onClick={() => ask({ title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { setDraft(null); const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); go('today'); } })}>Start my own</button></div>}
-        {storage.value !== 'ok' && <div class="strip bad" role="alert"><span>{storage.value === 'full' ? 'The last change was not saved. This device may be out of space. Free some, then try again.' : NOSTORE}</span>{storage.value === 'full' && <button type="button" onClick={() => { storage.value = 'ok'; void setSettings({}); }}>Try again</button>}</div>}
+        {s.sample && <div class="strip"><span>Sample data for an invented lifter.</span><button type="button" onClick={() => ask({ title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { const { weightUnit, lengthUnit, tested, theme } = settings.value; if (await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true })) go('today'); else toast(KEPT); } })}>Start my own</button></div>}
+        {storage.value !== 'ok' && <div class="strip bad" role="alert"><span>{storage.value === 'full' ? 'The last change was not saved. This device may be out of space. Free some, then try again.' : NOSTORE}</span>{storage.value === 'full' && <button type="button" onClick={() => void retrySave()}>Try again</button>}</div>}
         {waiting.value && !draft.value && <div class="strip"><span>A new version is ready.</span><button type="button" onClick={applyUpdate}>Update</button></div>}
         <Guard key={pg}>{view}</Guard>
       </div>

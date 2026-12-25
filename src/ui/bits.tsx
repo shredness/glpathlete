@@ -123,6 +123,8 @@ export const Switch = ({ on, onChange, label, hint }: { on: boolean; onChange: (
 interface ToastMsg { id: number; text: string; undo?: () => unknown; bad?: boolean }
 export const toasts = signal<ToastMsg[]>([]);
 let tid = 0;
+/** When the device would not store, it would not erase either. */
+export const KEPT = 'This device would not store the change, so nothing was erased. Free some space and try again';
 export function toast(text: string, undo?: () => unknown, bad = false) {
   const id = ++tid;
   toasts.value = [{ id, text, undo, bad }];

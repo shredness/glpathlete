@@ -70,9 +70,8 @@ export function checkSize(dose: number | null, unit: DoseUnit, c: Compound | nul
 
 const sayHours = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} minutes` : h < 120 ? `${Math.floor(h)} ${Math.floor(h) === 1 ? 'hour' : 'hours'}` : `${Math.floor(h / 24)} days`);
 /** Doses closer together than the plan, across midnight too. `clear` is when the label's gap is over. */
-export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c: Compound | null, same: Set<string> = new Set([p.id])): (Check & { clear?: Stamp }) | null {
+export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c: Compound | null, same: Set<string> = new Set([p.id]), off = offsetAt(at)): (Check & { clear?: Stamp }) | null {
   let h = Infinity, near: Dose | null = null, moved = 0, before = true;
-  const off = offsetAt(at);
   for (const d of others) if (!d.deleted && same.has(d.protocolId) && d.status === 'taken') {
     // the clock can jump on a flight; the hours in between do not
     const zone = d.off === undefined ? 0 : (d.off - off) / 60, x = hoursBetween(d.at, at) + zone;
@@ -93,9 +92,9 @@ export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c:
 }
 
 /** Some labels start low again after a break. Said before the dose, and never as a number to take. */
-export function checkRestart(at: Stamp, last: Dose | null, c: Compound | null): Check | null {
-  if (!c?.restart || !last || last.at >= at) return null;
-  const h = hoursBetween(last.at, at);
+export function checkRestart(at: Stamp, last: Dose | null, c: Compound | null, off = offsetAt(at)): Check | null {
+  if (!c?.restart || !last) return null;
+  const h = hoursBetween(last.at, at) + (last.off === undefined ? 0 : (last.off - off) / 60);
   return h > c.restart.hours ? { level: 'care', text: `Your last dose in the log was ${sayHours(h)} ago. ${c.restart.text} (${c.restart.label})` } : null;
 }
 

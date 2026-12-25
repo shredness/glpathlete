@@ -3,13 +3,13 @@ import { addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, her
 import { partsOf, APPROVAL_WORD, CHECKED, compound, PILLS, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
-import { adherence, answered, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
+import { adherence, answered, FILLED, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
 import { holder, holders, needsMix, plan, portion, vialName } from '../core/portion';
 import { reactions, siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
 import { costPerDose, currentVial, goodUntil, left, supply, used, vialsFor, vialState } from '../core/vials';
-import { data, day, put, remove, save, settings, uid, type Write } from '../store';
+import { data, day, edit as editRec, put, remove, save, settings, uid, type Write } from '../store';
 import { ask, Cap, Field, Icon, Link, Num, Seg, Sheet, Switch, toast } from './bits';
 import { LineChart } from './charts';
 import { Checks, DoseSheet, GapsSheet, SiteMap, Syringe, type DoseTarget } from './dose';
@@ -129,7 +129,6 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
 
 const SizeCheck = ({ c, sure, set }: { c: Check; sure: boolean; set: (v: boolean) => void }) => (<><Checks list={[c]} />{c.level === 'stop' && <label class="tick"><input type="checkbox" checked={sure} onChange={(e) => set(e.currentTarget.checked)} /><span>I have checked, and this is right</span></label>}</>);
 
-const FILLED = 'Filled in at setup';
 const sayDay = (x: Day) => `${fmtWeekday(x)} ${fmtDay(x, day.value)}`;
 
 function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: () => void }) {
@@ -319,7 +318,9 @@ export function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Via
   const [inside, setInside] = useState<number | null>(f0?.each ? Math.round((f0.amount / f0.each) * 100) / 100 : null);
   const [gone, setGone] = useState(false);
   const [keepSet, setKeepSet] = useState(false);
-  const [per, setPer] = useState<'ml' | 'all'>('ml');
+  const [per, setPer] = useState<'ml' | 'all' | ''>(f0?.ready ? 'ml' : '');
+  /** typed here, so it is what the label prints and a change of mind about what it means keeps it */
+  const [printed, setPrinted] = useState(false);
   const [ml, setMl] = useState<number | null>(f0?.ready ? f0.waterMl : null);
   const [strength, setStrength] = useState<number | null>(f0?.ready && f0.waterMl ? f0.amount / f0.waterMl : null);
   const [busy, setBusy] = useState(false);
@@ -341,13 +342,14 @@ export function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Via
   const other = single && need !== null && !!each && Math.abs(need - each) > each * 0.001;
   const b = barrel(settings.value.barrel);
   const one = ready && p.route === 'injection' && amount > 0 && ml ? portion(made, st.amount, p.unit, p.route, b) : null;
-  const full = amount > 0 && (!ready || !!ml);
+  const full = amount > 0 && (!ready || (!!ml && !!per));
   async function submit(then?: 'open') {
     setTried(true);
     if (!full || busy) return;
     setBusy(true);
     if (vial) {
-      if (await put('vials', { ...made, lost: typed && real !== null && Math.abs(real - Math.max(0, raw!)) > 1e-6 ? lost + raw! - real : lost })) { onClose(); toast('Saved', () => put('vials', vial)); } else setBusy(false);
+      const ok = await editRec('vials', vial, { ...made, lost: typed && real !== null && Math.abs(real - Math.max(0, raw!)) > 1e-6 ? lost + raw! - real : lost });
+      if (ok === null) { onClose(); toast('This was deleted in another window, so nothing was saved'); } else if (ok) { onClose(); toast('Saved', () => put('vials', vial)); } else setBusy(false);
       return;
     }
     const n = single ? 1 : Math.min(50, Math.max(1, count ?? 1));
@@ -369,9 +371,11 @@ export function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Via
           <Field label={single ? 'How many pens' : `Capsules or tablets in each ${word}`} error={miss(!inside, 'Enter how many.')}>{(id, h) => <Num id={id} describedBy={h} int value={inside} onChange={setInside} big={!single} />}</Field></>}
         {!counted && !ready && <div class="two"><Field label={`In each ${word}`} hint={dial ? 'All the doses in it together.' : undefined} error={miss(!(amount > 0), 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={f.amount || null} onChange={(v) => set({ amount: v ?? 0 })} big />}</Field>{unitSeg}</div>}
         {ready && <>
-          <Seg show label="The label gives the amount" value={per} onChange={(v) => { setPer(v); if (strength && ml) setStrength(v === 'all' ? strength * ml : strength / ml); }} options={[{ v: 'ml', l: 'In each mL' }, { v: 'all', l: 'In the whole vial' }]} />
-          <div class="two"><Field label={per === 'ml' ? 'Strength in 1 mL' : 'In the whole vial'} error={miss(!strength, 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={strength} onChange={setStrength} big />}</Field>{unitSeg}</div>
-          <Field label="Liquid in the vial" error={miss(!ml, 'Enter how many mL are in it.')}>{(id, h) => <Num id={id} describedBy={h} value={ml} onChange={setMl} unit="mL" />}</Field>
+          <Seg show label="The label gives the amount" value={per as 'ml'} onChange={(v) => { setPer(v); if (strength && ml && per && !printed) setStrength(v === 'all' ? strength * ml : strength / ml); }} options={[{ v: 'ml', l: 'In each mL' }, { v: 'all', l: 'In the whole vial' }]} />
+          <p class="hint">“5 mg/mL” is in each mL. “5 mg/2 mL” is in the whole vial: 5 mg in 2 mL.</p>
+          {!per && tried && <p class="err" role="alert">Choose which one the label means. The two can be a double dose apart.</p>}
+          {per && <><div class="two"><Field label={per === 'ml' ? 'Strength in 1 mL' : 'In the whole vial'} error={miss(!strength, 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={strength} onChange={(v) => { setPrinted(true); setStrength(v); }} big />}</Field>{unitSeg}</div>
+          <Field label="Liquid in the vial" error={miss(!ml, 'Enter how many mL are in it.')}>{(id, h) => <Num id={id} describedBy={h} value={ml} onChange={setMl} unit="mL" />}</Field></>}
           {full && <p class="note" aria-live="polite"><b>{showDose(amount, f.unit)} in {num(ml!, 2)} mL, which is {showDose(amount / ml!, f.unit)} in each mL.</b> Check both against the label.{one?.draw ? ` One dose of ${showDose(st.amount, p.unit)} is ${num(one.count, 1)} units on your ${barrelKind(b)} syringe.` : ''}</p>}
           {one?.draw && <Pharmacy units={one.count} b={b} />}
         </>}
@@ -514,7 +518,7 @@ export function ProtocolPage() {
         </section>
         <section class="block"><div class="bh"><h2>Doses over time</h2></div>
           <ol class="steps">{steps.map((s, i) => <li key={s.id} class={s.from > t ? 'plan' : s.id === cur?.id ? 'now' : ''}><button type="button" class="line" onClick={() => setStep(s)}><span class="grow"><b>{showDose(s.amount, p.unit)}</b><small>{saySchedule(s.schedule)}{s.schedule.every !== 'asNeeded' ? `, ${sayTimes(s.schedule)}` : ''}</small></span><small>{s.from > t ? 'Planned ' : ''}{fmtDay(s.from, t)}{steps[i + 1] ? `, ${span(runDays(p, s.from, steps[i + 1].from))}` : ''}</small></button></li>)}</ol>
-          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.{a.missed > 0 && live && <> <button type="button" class="link" onClick={() => setGaps(true)}>Fill in the gaps</button></>}</p>}
+          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.{a.filled > 0 ? ` ${a.filled} of them ${a.filled === 1 ? 'was' : 'were'} filled in at setup.` : ''}{a.missed > 0 && live && <> <button type="button" class="link" onClick={() => setGaps(true)}>Fill in the gaps</button></>}</p>}
         </section>
         {(curve || c) && <section class="block"><div class="bh"><h2>Estimated level</h2></div>
           {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. This is an estimate for an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}

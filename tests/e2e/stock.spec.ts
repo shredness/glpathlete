@@ -29,6 +29,13 @@ test('a ready-made vial asks what the label means, says both ways back, and chec
   await page.goto('/#protocol/p');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('button', { name: /^Ready-made liquid/ }).click();
+  await page.getByRole('button', { name: 'Add and open one' }).click();
+  await expect(page.getByText('Choose which one the label means')).toBeVisible();
+  await page.getByRole('radio', { name: 'In the whole vial' }).check();
+  await page.getByRole('spinbutton', { name: 'In the whole vial' }).or(page.getByRole('textbox', { name: 'In the whole vial' })).fill('5'); await page.getByLabel('Liquid in the vial').fill('2');
+  await expect(page.getByText('5 mg in 2 mL, which is 2.5 mg in each mL.')).toBeVisible();
+  await page.getByRole('radio', { name: 'In each mL' }).check();
+  await expect(page.getByText('10 mg in 2 mL, which is 5 mg in each mL.')).toBeVisible();
   await page.getByLabel('Strength in 1 mL').fill('10');
   await page.getByLabel('Liquid in the vial').fill('2');
   await expect(page.getByText('20 mg in 2 mL, which is 10 mg in each mL.')).toBeVisible();

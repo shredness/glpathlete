@@ -85,7 +85,7 @@ export const COMPOUNDS: Compound[] = [
     id: 'orforglipron', name: 'Orforglipron', aka: ['Foundayo', 'LY3502970'], what: 'GLP‑1 agonist taken as a daily tablet. Not a peptide, but it does the same job.',
     approval: 'approved', approvalNote: 'FDA approved in 2026 (Foundayo).',
     farAbove: 18, incretin: true, route: 'oral', warns: [THYROID, PILL30, NO_PAIR],
-    restart: { hours: 192, text: 'After 7 or more missed in a row, the label starts low again. Ask your prescriber first.', label: 'Foundayo label', url: FOUNDAYO },
+    restart: { hours: 180, text: 'After 7 or more missed in a row, the label starts low again. Ask your prescriber first.', label: 'Foundayo label', url: FOUNDAYO },
     halfLife: 39, tmax: 6, halfLifeNote: 'Between 29 and 49 hours, from the Foundayo label. Peak 4 to 8 hours after a tablet.', source: { label: 'Foundayo label', url: FOUNDAYO },
     sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
     late: { text: 'Take a missed tablet as soon as you can, and do not double the next one. After 7 or more missed in a row, the label starts low again: ask your prescriber.', label: 'Foundayo label', url: FOUNDAYO },
@@ -222,7 +222,19 @@ export const COMPOUNDS: Compound[] = [
 ];
 const tablets = new Map(COMPOUNDS.filter((c) => c.pill).map((c) => [c.id, { ...c, ...c.pill!, minGapH: undefined, gapSource: undefined, farShot: undefined } as Compound]));
 /** A tablet of a drug that also comes as a shot has its own label: its own late rule, and nothing about days between shots. */
-export const compound = (id: string | null, route?: Route): Compound | null => (id ? (route === 'oral' && tablets.get(id)) || (COMPOUNDS.find((c) => c.id === id) ?? null) : null);
+export function compound(id: string | null, route?: Route): Compound | null {
+  if (!id) return null;
+  if (route === 'oral' && tablets.has(id)) return tablets.get(id)!;
+  const c = COMPOUNDS.find((x) => x.id === id) ?? null;
+  return c && route && route !== (c.route ?? 'injection') ? bareOf(c) : c;
+}
+/** Taken a way no label covers: what the label says about timing is about the other way, so it is not repeated here. */
+const bares = new Map<string, Compound>();
+function bareOf(c: Compound): Compound {
+  if (!c.late && !c.restart && !c.minGapH) return c;
+  if (!bares.has(c.id)) bares.set(c.id, { ...c, late: undefined, restart: undefined, minGapH: undefined, gapSource: undefined });
+  return bares.get(c.id)!;
+}
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 /** A whole name, already flattened, among the words of a longer one. */
 const inside = (long: string, name: string) => { const ws = long.toLowerCase().split(/[^a-z0-9-]+/).map(flat).filter(Boolean); return ws.length > 1 && ws.some((w, i) => w === name || (w + (ws[i + 1] ?? '')) === name || (name.startsWith(w) && w.length >= 3 && /^\d*$/.test(name.slice(w.length)))); };
@@ -230,7 +242,8 @@ const inside = (long: string, name: string) => { const ws = long.toLowerCase().s
 export const partsOf = (name: string) => COMPOUNDS.filter((c) => c.id !== 'cjc-1295-dac' || /\bdac\b/i.test(name)).filter((c) => [c.name, ...c.aka].some((n) => inside(name, flat(n))) || (c.id === 'cjc-1295' && /\bcjc\b/i.test(name) && !/\bdac\b/i.test(name) && name.trim().split(/[^a-z0-9-]+/i).length > 1));
 export function findCompounds(q: string): Compound[] {
   const t = q.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (!t) return COMPOUNDS;
+  // a name in another alphabet is not one of these, and not all of them either
+  if (!t) return q.trim() ? [] : COMPOUNDS;
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   const score = (c: Compound) => {
     const names = [c.name, ...c.aka].map(norm);

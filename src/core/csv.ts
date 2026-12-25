@@ -23,7 +23,8 @@ export function parseCsv(text: string): string[][] {
   }
   row.push(cell);
   if (row.some((x) => x !== '')) rows.push(row);
-  return rows;
+  // what toCsv quoted off comes back as it was
+  return rows.map((r) => r.map((c) => (/^'[=+\-@\t\r]/.test(c) ? c.slice(1) : c)));
 }
 /** A leading =, +, - or @ would run as a formula in a spreadsheet, so text cells that start so are quoted off. */
 export function toCsv(rows: (string | number | null | undefined)[][]): string {

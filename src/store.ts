@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals';
-import { fillSettings, merge, mergeSettings, settle } from './core/backup';
+import { fillSettings, merge, mergeSettings, settle, stampDay } from './core/backup';
 import { now, today } from './core/dates';
 import { empty, settings0 } from './core/defaults';
 import { overview } from './core/insight';
@@ -136,7 +136,7 @@ export async function save(writes: Write[], patch?: Partial<Settings>): Promise<
   // never older than the copy it replaces, or a clock that was once fast would undo this edit at the next merge
   const ids = new Map<Collection, Map<string, number>>();
   for (const c of new Set(writes.map((x) => x.c))) ids.set(c, new Map((before[c] as Rec[]).map((r) => [r.id, r.updatedAt ?? 0])));
-  const w = writes.map(({ c, r }) => ({ c, r: { ...r, updatedAt: Math.max(stamp, (ids.get(c)!.get(r.id) ?? 0) + 1) } }) as Write);
+  const w = writes.map(({ c, r }) => ({ c, r: { ...r, updatedAt: Math.max(stamp, (ids.get(c)!.get(r.id) ?? 0) + 1) } }) as Write).map((x) => (x.c === 'body' ? { ...x, r: stampDay(before.body.find((b) => b.id === x.r.id), x.r) } : x));
   const first = before.settings.firstUse ?? (writes.length ? today() : null);
   const settings = patch || first !== before.settings.firstUse ? { ...before.settings, firstUse: first, ...patch, updatedAt: stamp } : undefined;
   data.value = { ...lay(before, w), settings: settings ?? before.settings };
@@ -174,10 +174,25 @@ async function replaceAll(d: Data, keepDraft = false) {
     channel?.postMessage('changed');
     if (!keepDraft) channel?.postMessage({ draft: null });
   }
+  // a workout begun in what was here before does not belong in what is here now
+  if (!keepDraft) onDraft(null);
   data.value = d;
 }
-export const loadSample = () => replaceAll(sampleData(today()));
-export const eraseAll = (keep: Partial<Settings> = {}) => replaceAll({ ...empty(), settings: { ...settings0(), ...keep } });
+/** Whether it was done: a device that will not store will not erase either, and that has to be said. */
+const swap = async (d: Data) => { try { await replaceAll(d); return true; } catch (e) { console.error('Could not replace the log', e); return false; } };
+export const loadSample = () => swap(sampleData(today()));
+export const eraseAll = (keep: Partial<Settings> = {}) => swap({ ...empty(), settings: { ...settings0(), ...keep } });
+/**
+ * Saves a record opened a while ago: only what was changed since then is laid over the copy as it is now, so an edit
+ * made meanwhile in another tab stays. Null when it was deleted meanwhile, and nothing is written.
+ */
+export async function edit<C extends Collection>(c: C, opened: Data[C][number], now: Data[C][number]): Promise<boolean | null> {
+  const cur = (data.value[c] as Rec[]).find((r) => r.id === opened.id) as any, a = opened as any, b = now as any;
+  if (!cur || cur.deleted) return null;
+  const out: any = { ...cur };
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (k !== 'updatedAt' && JSON.stringify(a[k]) !== JSON.stringify(b[k])) { if (b[k] === undefined) delete out[k]; else out[k] = b[k]; }
+  return put(c, out);
+}
 
 /** Bring a backup in. Over sample data or an empty app it replaces; otherwise it merges. */
 export async function restore(theirs: Data) {
@@ -192,14 +207,15 @@ export async function restore(theirs: Data) {
 }
 
 /** The workout in progress, kept apart until finished, so closing the app loses nothing. */
-export async function saveDraft(w: unknown | null) {
-  if (!had) return;
+export async function saveDraft(w: unknown | null): Promise<boolean> {
+  if (!had) return true;
   try {
     const t = await tx(['draft'], 'readwrite');
     if (w) t.objectStore('draft').put({ id: 'workout', w }); else t.objectStore('draft').clear();
     await done(t);
     channel?.postMessage({ draft: w });
-  } catch (e) { storage.value = 'full'; console.error('Could not save the workout in progress', e); }
+    return true;
+  } catch (e) { storage.value = 'full'; console.error('Could not save the workout in progress', e); return false; }
 }
 /** Another tab changed or finished the workout. */
 let onDraft: (w: any | null) => void = () => {};

@@ -8,10 +8,16 @@ export const stampOf = (d: Date): Stamp => `${dayOf(d)}T${p2(d.getHours())}:${p2
 export const today = (): Day => dayOf(new Date());
 export const now = (): Stamp => stampOf(new Date());
 
+const nums = new Map<string, number>();
 /** Days since 1970, counted on the calendar, so daylight saving cannot add or lose one. */
 export function dayNum(day: Day): number {
-  const [y, m, d] = day.slice(0, 10).split('-').map(Number);
-  return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+  const key = day.length > 10 ? day.slice(0, 10) : day, had = nums.get(key);
+  if (had !== undefined) return had;
+  const [y, m, d] = key.split('-').map(Number), n = Math.round(Date.UTC(y, m - 1, d) / 86400000);
+  // a log holds a few thousand days and asks about each of them hundreds of times
+  if (nums.size > 20_000) nums.clear();
+  nums.set(key, n);
+  return n;
 }
 export function fromNum(n: number): Day {
   const d = new Date(n * 86400000);

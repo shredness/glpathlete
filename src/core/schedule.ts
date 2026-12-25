@@ -185,19 +185,21 @@ export function unanswered(p: Protocol, doses: Dose[], from: Day, today: Day, cl
   const done = answered(p, doses, from, today);
   return slots(p, from, today).filter((s) => !done.has(s.key) && hoursBetween(slotAt(s), `${today}T${clock}`) > graceHours(s.step.schedule)).reverse();
 }
-export interface Adherence { planned: number; taken: number; skipped: number; missed: number; missedRun: number }
+export interface Adherence { planned: number; taken: number; skipped: number; missed: number; missedRun: number; /** of those taken, how many were filled in at setup */ filled: number; }
 /** Today's dose counts once it is answered, so an evening dose is not "missed" at noon. */
+/** The note on doses written in one go when a plan was added, so nothing passes them off as logged day by day. */
+export const FILLED = 'Filled in at setup';
 export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day): Adherence {
   const done = answered(p, doses, from, today);
   const list = slots(p, from, today).filter((s) => s.day < today || done.has(s.key));
-  const a = { planned: list.length, taken: 0, skipped: 0, missed: 0, missedRun: 0 };
+  const a = { planned: list.length, taken: 0, skipped: 0, missed: 0, missedRun: 0, filled: 0 };
   for (const s of list) {
     const d = done.get(s.key);
     if (!d) {
       if (hoursBetween(slotAt(s), `${today}T12:00`) <= graceHours(s.step.schedule)) { a.planned--; continue; }
       a.missed++; a.missedRun++;
     } else {
-      if (d.status === 'taken') { a.taken++; a.missedRun = 0; } else a.skipped++;
+      if (d.status === 'taken') { a.taken++; a.missedRun = 0; if (d.note === FILLED) a.filled++; } else a.skipped++;
     }
   }
   return a;

@@ -1,23 +1,20 @@
 import { useMemo, useState } from 'preact/hooks';
+import { csvRows, type CsvKind } from '../core/tables';
 import { BackupError, makeBackup, readBackup } from '../core/backup';
-import { toCsv } from '../core/csv';
+import { parseCsv, toCsv } from '../core/csv';
 import { empty } from '../core/defaults';
 import { fmtDay } from '../core/dates';
 import { importDoses, isDoseLog, spanOf, type DoseImport } from '../core/doselog';
-import { parseCsv } from '../core/csv';
 import { calendar } from '../core/ics';
 import { importCsv, type ImportResult } from '../core/importers';
-import { vialName } from '../core/portion';
 import { isRunning, midSchedule, sortedSteps } from '../core/schedule';
-import { siteName } from '../core/sites';
 
 import type { Data, Workout } from '../core/types';
 import { num, showDose } from '../core/units';
 import { data, day, eraseAll, restore, save, setSettings, settings } from '../store';
-import { download, Field, Seg, Sheet, Switch, toast } from './bits';
+import { download, KEPT, Field, Seg, Sheet, Switch, toast } from './bits';
 import { go as show } from './route';
-import { exById, setDraft } from './workout';
-import { effectName, trend, weighIns } from '../core/body';
+import { addTo, trend, weighIns } from '../core/body';
 import { weightOn } from '../core/strength';
 
 /** Lets the screen say what is happening before a long piece of work holds it still. */
@@ -46,8 +43,7 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   const sameAs = (w: Workout) => `${w.start}|${w.name}`;
   const have = new Set(data.value.workouts.filter((w) => !w.deleted).flatMap((w) => [w.id, sameAs(w)]));
   const fresh = settings.value.sample ? res?.workouts ?? [] : res?.workouts.filter((w) => !have.has(w.id) && !have.has(sameAs(w))) ?? [];
-  const oldDays = new Set(settings.value.sample ? [] : data.value.body.filter((b) => !b.deleted && b.kg).map((b) => b.id));
-  const freshBody = res?.body.filter((b) => !oldDays.has(b.id)) ?? [];
+  const freshBody = res?.body.flatMap((b) => { const was = settings.value.sample ? undefined : data.value.body.find((x) => x.id === b.id && !x.deleted), sum = was ? addTo(was, b) : b; return sum ? [sum] : []; }) ?? [];
   const n = fresh.length + freshBody.length;
   const unweighed = useMemo(() => {
     if (!res?.workouts.length) return [];
@@ -56,7 +52,7 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
     return [...miss].filter(([, [no, yes]]) => no > yes).sort((a, b) => b[1][0] - a[1][0]).map(([k]) => k);
   }, [res]);
   // the sample makes way first, or a real history would be thrown out with it later
-  const clear = async () => { if (settings.value.sample) { const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); setDraft(null); } };
+  const clear = async (): Promise<boolean> => { if (!settings.value.sample) return true; { const { weightUnit, lengthUnit, tested, theme } = settings.value; if (await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true })) return true; toast(KEPT); setBusy(0); return false; } };
   async function goShots() {
     const x = shots!;
     if (loose && Number(often)) {
@@ -66,18 +62,17 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
     }
     const was = data.value.protocols.filter((p) => x.protocols.some((q) => q.id === p.id));
     setBusy(x.doses.length);
-    await clear();
+    if (!(await clear())) return;
     if (await save([...x.protocols.map((r) => ({ c: 'protocols' as const, r })), ...x.doses.map((r) => ({ c: 'doses' as const, r }))])) {
       onClose(); if (onDone) onDone(); else show(new Set(x.doses.map((y) => y.protocolId)).size === 1 ? `protocol/${x.doses[0].protocolId}` : 'peptides');
-      toast(`${x.doses.length} ${x.doses.length === 1 ? 'dose' : 'doses'} imported`, () => save([...x.doses.map((r) => ({ c: 'doses' as const, r: { ...r, deleted: true } })), ...x.protocols.map((r) => ({ c: 'protocols' as const, r: was.find((p) => p.id === r.id) ?? { ...r, deleted: true } }))]));
+      toast(`${x.doses.length} ${x.doses.length === 1 ? 'dose' : 'doses'} imported`, () => save([...x.doses.map((r) => ({ c: 'doses' as const, r: { ...r, deleted: true, ...(was.some((p) => p.id === r.protocolId) || !x.protocols.some((p) => p.id === r.protocolId) ? {} : { goneWith: r.protocolId }) } })), ...x.protocols.map((r) => ({ c: 'protocols' as const, r: was.find((p) => p.id === r.id) ?? { ...r, deleted: true } }))]));
     } else setBusy(0);
   }
   async function go() {
     setBusy(n);
-    await clear();
-    const merged = freshBody.map((b) => ({ ...(data.value.body.find((x) => x.id === b.id && !x.deleted) ?? {}), ...b }));
+    if (!(await clear())) return;
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
-    if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...merged.map((r) => ({ c: 'body' as const, r }))])) {
+    if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r }))])) {
       onClose(); onDone?.();
       toast(fresh.length ? `${fresh.length} workouts imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save([...fresh].map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : undefined);
     } else setBusy(0);
@@ -181,18 +176,6 @@ export function CalendarSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function exportCsv(kind: 'workouts' | 'doses' | 'body') {
-  const d = data.value;
-  let rows: (string | number | undefined)[][];
-  if (kind === 'workouts') {
-    rows = [['date', 'time', 'workout', 'easy', 'exercise', 'set', 'warm_up', 'weight_kg', 'reps', 'reps_left', 'drop', 'seconds', 'exercise_note', 'missed']];
-    for (const w of d.workouts.filter((x) => !x.deleted).sort((a, b) => a.start.localeCompare(b.start))) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([w.start.slice(0, 10), w.start.slice(11), w.name, w.easy ? 'yes' : '', exById(e.exerciseId).name, i + 1, s.warm ? 'yes' : '', Number(s.kg.toFixed(3)), exById(e.exerciseId).kind === 'time' ? undefined : s.reps, s.rir, s.drop ? 'yes' : '', exById(e.exerciseId).kind === 'time' ? s.reps : undefined, i ? undefined : e.note, s.missed ? 'yes' : '']));
-  } else if (kind === 'doses') {
-    rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note', 'vial', 'batch', 'second_vial_amount', 'spot_reacted']];
-    for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note, ...((v) => [v && vialName(v, '1999', d.protocols.find((p) => p.id === x.protocolId)?.route), v?.batch])(d.vials.find((v) => v.id === x.vialId)), x.split?.amount, x.reacted ? 'yes' : '']);
-  } else {
-    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note', 'resting_pulse', 'chair_stands', 'grip_kg', 'lean_mass_kg', 'measured_with']];
-    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${effectName(k)} ${v}`).join('; '), b.note, b.pulse, b.chair, b.gripKg && Number(b.gripKg.toFixed(1)), b.leanKg && Number(b.leanKg.toFixed(2)), b.scan]);
-  }
-  void share(`glpathlete-${kind}-${day.value}.csv`, toCsv(rows), 'text/csv');
+export function exportCsv(kind: CsvKind) {
+  void share(`glpathlete-${kind}-${day.value}.csv`, toCsv(csvRows(kind, data.value)), 'text/csv');
 }

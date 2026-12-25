@@ -115,7 +115,7 @@ describe('schedules', () => {
   it('counts skipped apart from missed, and leaves today out', () => {
     const p = P([['2026-01-04', 5, wk(7)]]);
     const a = adherence(p, [D('2026-01-04T09:00'), D('2026-01-11T09:00', { status: 'skipped' })], '2026-01-01', '2026-02-01');
-    expect(a).toEqual({ planned: 4, taken: 1, skipped: 1, missed: 2, missedRun: 2 });
+    expect(a).toEqual({ planned: 4, taken: 1, skipped: 1, missed: 2, missedRun: 2, filled: 0 });
   });
   it('finds the next open dose', () => { expect(nextSlot(P([['2026-01-04', 5, wk(7)]]), '2026-01-05', new Set(['2026-01-11#08:00']))!.day).toBe('2026-01-18'); });
 });
