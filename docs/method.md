@@ -15,7 +15,8 @@ The app shows the same rules under You, How it works things out. The code is the
 | A lift added later | Starts from its own first two sessions | |
 | Now | Best of the four weeks up to the last hard session of that lift | One bad day is not a trend, and a week without training must not lift the average |
 | Same weight | Between two sets at the same weight, with reps left counted, the reps decide, past 15 too | 24 reps at a weight you did 20 with is better, whatever a formula stops counting |
-| Coming back | After weeks off, no headline until half of the lifts trained in the last 91 days have been done twice again. Today says how many are ready | Two lifts out of six are not a headline |
+| How long a workout took | Counted from when it was begun, not read off two clocks. One left open for over 12 hours has no length, and one written down later has none | Midnight and a time change upset the clocks |
+| Coming back | After a gap of 28 days or more in training, no headline until half of the lifts trained in the last 91 days have been done twice again. Today says how many are ready | Two lifts out of six are not a headline |
 | Equal counts | Both sides are read as the expected best of the same number of sessions | The best of ten beats the best of three by luck |
 | Rep scheme changed | A move of four reps or more needs a change of 10% before it counts, in every comparison here | The formula drifts across rep ranges |
 | Same reps at a lower bodyweight | Shown as strength for your size, not as new strength | Pull-ups get easier as you get lighter |
@@ -24,7 +25,7 @@ The app shows the same rules under You, How it works things out. The code is the
 | "Under your start" | Needs two recent sessions | |
 | Headline | Median of the lifts that go back to the start; newer lifts only when none do, and it says so | One lift cannot sink or carry it |
 | Lifts down | Named in the headline when at least two are under their start and they are a quarter of the lifts, or three, or when one main lift is 8% down | A middle result can hide a bench that fell 15% |
-| Then and now | The best set of your start weeks beside a later set of at least the same weight and reps, at 2% less bodyweight or lower | Both sets happened. Nothing is estimated |
+| Then and now | The best set of your start weeks beside a later set of at least the same weight and reps, at 2% less bodyweight or lower. Each needs a weigh-in within a week of it | Both sets happened. Nothing is estimated |
 | Best ever | Beats every earlier session after at least three, or is heavier than any set before it | |
 | Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
 | Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of those trained. One notch lighter for the same reps (2.5 kg) does not count | The best of 28 days hides a slide for weeks, and the smallest step on a stack or dumbbell rack is over 5% on small lifts |
@@ -35,7 +36,8 @@ The app shows the same rules under You, How it works things out. The code is the
 | No weight typed | A set of a weighted lift with no weight is kept and not counted | It is a gap in the log, not a lift of nothing |
 | When it changed | For a lift under its start: the last hard session in its holding range, the first of the unbroken run under it (two or more), and the four weeks either side: weight, protein, sessions of that lift, days with stronger side effects. In range is judged against the middle of the start sessions, not the best of them, so an ordinary day is not dated as the turn. A dose step in the two weeks before is named. Timing, not proof | People ask what was going on |
 | Weeks off | With no session in 28 days, Progress shows the results as they stood on the last day trained, with that date | A break does not erase what was true before it |
-| Same help, lighter body | On an assisted or bodyweight lift, sets are weighed as if done at the heavier of the two bodyweights before a fall is called. The same weight and reps is held | Losing weight changes the arithmetic, not the lift |
+| Longer sets | At one weight with more than 15 reps, the reps are compared directly and need a change of 10% | The formula stops counting at 15, the lifter does not |
+| Same help, lighter body | On an assisted or bodyweight lift, sets are weighed as if done at the heavier of the two bodyweights before a fall is called. The same weight and reps is held, and close to it is "about the same, lighter body" | Losing weight changes the arithmetic, not the lift |
 | Two workouts in a day | Kept in the order they were started | The evening one is set against the morning one |
 | Bodyweight lifts | Load is bodyweight × a share + what was added, less any help | Otherwise losing weight looks like getting stronger at pull-ups |
 
@@ -60,7 +62,7 @@ compared with its own first two weeks. After stopping there is one more row, hel
 That row ends when another incretin drug begins. A pause of two weeks or more is a row of its own, and the dose after it starts afresh.
 A lift that went under its starting range for good (the rule under "When it changed") is named on the dose it happened on, with
 the day. The week after a dose change, Today sums up the dose just left, if it lasted three weeks or more.
-Resting pulse is the plain average of five or more readings on that dose. It says what happened, and never that the dose did it.
+The weight change on a dose needs two weigh-ins at least six days apart on it. Resting pulse is the plain average of five or more readings on that dose. It says what happened, and never that the dose did it.
 
 ## Doses
 - A dose change is a dated step. Adding one never changes what came before it.
@@ -71,7 +73,9 @@ Resting pulse is the plain average of five or more readings on that dose. It say
   only, because that is what the labels cover. Each dose keeps its time zone, so a flight does not shorten the gap, and "last taken" is shown by the clock where you are.
 - Two entries for the same compound, taken the same way, are one drug: a dose of either counts for both.
 - A pen that holds one dose serves only that dose. Two 2.5 mg pens are never offered as 5 mg.
-- For a ready-made liquid it asks whether the label gives mg in each mL or in the whole vial, and says both back.
+- For a ready-made liquid it asks whether the label gives mg in each mL or in the whole vial, never assumes it, and says both back.
+- Label rules on gaps, late doses and restarting only apply to the way of taking it that the label is about. A shot-only drug taken as a tablet gets none.
+- Doses filled in when a plan was set up are counted apart from doses logged one by one.
 - The number of units your pharmacy gave can be typed in as a check. If it differs, the app says not to draw.
 - It warns when two doses are closer than the drug's label allows, when a jump is far larger than your last step, and
   when two incretin drugs run at once. It names the reason, never a number to take instead.
@@ -121,9 +125,10 @@ dismissed. At most three others show at once.
 
 ## Your data
 - Everything is on the device, stored record by record. A deletion is a mark, so merging an old backup cannot undo it.
-- When two copies meet, the later edit of each record wins. Two halves of one day's check-in are joined, side effect by side effect, and what one
-  copy cleared stays cleared.
-- With the app open twice, each window reads what the other saved before it writes.
+- When two copies meet, the later edit of each record wins. A day's check-in is joined answer by answer, each as it was last
+  changed, and side effect by side effect. What was cleared last stays cleared. A time more than a day ahead does not count.
+- With the app open twice, each window reads what the other saved before it writes, and an edit only changes the fields you changed.
+- An import adds to a day and never replaces what you typed there.
 - What you delete can be brought back for 30 days, on the device it was deleted on, from You, Recently deleted. A peptide comes back with the doses and vials that went with it, and not the ones deleted before.
 - A file is checked all the way down before anything is written. One bad record refuses the file, and nothing changes.
 - An import lists each row it could not use, asks when the unit is missing, and will not guess at 3/4/2026.

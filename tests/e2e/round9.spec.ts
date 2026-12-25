@@ -49,12 +49,12 @@ test('someone without a saved plan repeats their last workout in one tap', async
 
 test('a first weigh-in weeks after the first dose asks what the weight was then', async ({ page }) => {
   await seed(page, '2026-12-25T10:00:00', { protocols: [protocol([['2026-11-01', 2]])], doses: [dose('2026-11-01T08:00', 2)], body: [{ id: '2026-12-24', updatedAt: 1, kg: 90 }], workouts: [own('2026-11-02'), own('2026-12-22')] });
-  await page.getByRole('button', { name: 'add it' }).click();
+  await page.getByRole('button', { name: /^Add your weight on/ }).click();
   await expect(page.getByRole('dialog').locator('input[type=date]')).toHaveValue('2026-11-01');
   await page.getByLabel(/^Weight/).first().fill('214');
   await page.getByRole('button', { name: 'Save check-in' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'add it' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Add your weight on/ })).toHaveCount(0);
   await sane(page);
 });
 
@@ -98,8 +98,11 @@ test('two windows can change the same dose without undoing each other, and a del
 });
 
 test('with text at twice the size every main screen still fits', async ({ page }) => {
+  // the browser's own text setting, which media queries go by as well
+  await (await page.context().newCDPSession(page)).send('Page.setFontSizes' as any, { fontSizes: { standard: 32, fixed: 26 } } as any);
+  await page.goto('/');
+  expect(await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))).toBe(32);
   await sample(page);
-  await page.addStyleTag({ content: 'html{font-size:200%}' });
   for (const r of ['today', 'train', 'peptides', 'progress', 'you']) {
     await page.evaluate((h) => { location.hash = h; }, r);
     await page.waitForTimeout(150);

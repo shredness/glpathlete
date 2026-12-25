@@ -66,7 +66,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   }
   return (
     <Sheet title={d === day.value ? 'Check in' : `Check in for ${relDay(d, day.value)}`} onClose={onClose} foot={<button type="button" class="btn" disabled={!!jump && !sure} onClick={submit}>Save check-in</button>}>
-      <p class="hint">Fill in what you have. Nothing here is required. {!pickDay && <button type="button" class="link" onClick={() => setPickDay(true)}>{d === day.value ? 'Not for today?' : 'Change the day'}</button>}</p>
+      <p class="hint">Fill in what you have. Nothing here is required. {!pickDay && <button type="button" class="link" onClick={() => setPickDay(true)}>{d === day.value ? 'Log for another day' : 'Change the day'}</button>}</p>
       {pickDay && <Field label="Day">{(id) => <input id={id} type="date" max={day.value} value={d} onChange={(e) => { const v = e.currentTarget.value; if (!v || v > day.value) return; const b = init(data.value.body.find((x) => x.id === v && !x.deleted)); // what was typed before the day was changed moves with it
                 const typed = Object.fromEntries(Object.entries(f).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(from[k as keyof typeof f]))); setD(v); setF({ ...b, ...typed }); setFrom(b); setSure(false); }} />}</Field>}
       <div class="two">

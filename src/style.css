@@ -116,7 +116,7 @@ small.err { color: var(--red); }
 .line small, .duerow small { display: block; line-height: 1.35; }
 .line .grow small { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .line.boxed { background: var(--surface); border-radius: var(--r); }
-.when { width: 58px; flex: none; }
+.when { min-width: 58px; flex: none; white-space: nowrap; }
 .plain { min-height: 44px; }
 .plain b, .plain small { display: block; }
 .empty { color: var(--soft); }
@@ -140,6 +140,7 @@ small.err { color: var(--red); }
 .btn.danger { background: var(--redbg); color: var(--red); }
 .btn.small { min-height: 40px; padding: 6px 14px; font-size: .9375rem; }
 .btn.wide { width: 100%; }
+.btn.wide + .btn.wide { margin-top: 10px; }
 .file { position: relative; } .file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; } .file:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
 .link { color: var(--ink); font-weight: 600; font-size: .9375rem; text-decoration: underline; text-decoration-color: var(--edge); text-decoration-thickness: 1.5px; text-underline-offset: 4px; min-height: 44px; display: inline-flex; align-items: center; }
 .bh .link { min-height: 44px; margin: -6px 0; }
@@ -374,7 +375,7 @@ main h1:focus { outline: none; }
 .pagetitle, .bh { flex-wrap: wrap; } .bh h2 { min-width: 0; } nav button { white-space: nowrap; }
 .set input, .set select { font-size: min(1.0625rem, 22px); }
 /* very large text: things stack instead of splitting words */
-@media (max-width: 17em) { .duerow { flex-wrap: wrap; } .duerow .grow { flex-basis: 65%; } .doses dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles, .two, .tn li { grid-template-columns: minmax(0, 1fr); } .strip { flex-wrap: wrap; } nav span { font-size: 11px; } }
+@media (max-width: 17em) { .duerow { flex-wrap: wrap; } .duerow .grow { flex-basis: 65%; } .doses dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles, .two, .tn li { grid-template-columns: minmax(0, 1fr); } .strip { flex-wrap: wrap; } nav span { font-size: 11px; } .wtop h1 { font-size: min(2.25rem, 11.5vw); } .sethead span { font-size: min(.8125rem, 4vw); } }
 
 .matched { display: flex; gap: 6px; align-items: center; color: var(--green); font-weight: 600; font-size: .9375rem; } .matched:empty { display: none; }
 .vial small { overflow-wrap: break-word; }

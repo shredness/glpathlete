@@ -207,7 +207,7 @@ export function Today() {
             <span><small>Protein</small><b>{body?.proteinG !== undefined ? `${body.proteinG} g` : 'Add'}</b>{s.proteinGoal && body?.proteinG !== undefined ? <i class="bar"><i style={{ width: `${Math.min(100, (body.proteinG / s.proteinGoal) * 100)}%` }} /></i> : null}</span>
             <span><small>Energy</small><b>{body?.energy ? ['Drained', 'Low', 'Okay', 'Good', 'Strong'][body.energy - 1] : 'Add'}</b></span>
           </button>
-          {older && <p class="hint">Your log begins on {fmtDay(older, t)} and your weight later. If you know what you weighed then, <button type="button" class="link" onClick={() => setCheckOn(older)}>add it</button> and the change is counted from there.</p>}
+          {older && <><p class="hint">Your log begins on {fmtDay(older, t)}, before your first weigh-in. If you know what you weighed then, the change is counted from there.</p><button type="button" class="link" onClick={() => setCheckOn(older)}>Add your weight on {fmtDay(older, t)}</button></>}
           {line && lastKg && smooth !== null && daysBetween(lastKg.day, t) < 7 && Math.abs(lastKg.kg - smooth) > 0.4 && <p class="hint">The headline uses your smoothed weight, {withKg(smooth, s.weightUnit)}, so one light or heavy day does not steer it.</p>}
           {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId, p.route)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
         </section>}
