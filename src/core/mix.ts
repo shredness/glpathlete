@@ -1,7 +1,11 @@
-import type { BarrelId, DoseUnit } from './types';
-import { convert, num, showDose } from './units';
+import type { Compound } from './compounds';
+import { hoursBetween } from './dates';
+import { gapDays } from './schedule';
+import type { BarrelId, Dose, DoseUnit, Protocol, Schedule, Stamp } from './types';
+import { convert, num, showDose, toMg } from './units';
 
 export interface Barrel { id: BarrelId; label: string; perMl: number; capacityMl: number; units: number; minor: number }
+export const barrelKind = (b: Barrel) => `U-${b.perMl}`;
 /** `units` is the highest mark; `minor` is what one line is worth. */
 export const BARRELS: Barrel[] = [
   { id: 'u100-30', label: '0.3 mL, U-100', perMl: 100, capacityMl: 0.3, units: 30, minor: 1 },
@@ -33,8 +37,10 @@ export interface Check { level: 'stop' | 'care'; text: string }
 /** Problems with one draw. "stop" means the numbers cannot be right as entered. */
 export function checkDraw(d: Draw, b: Barrel): Check[] {
   const out: Check[] = [];
-  if (d.dosesInVial < 1) {
-    out.push({ level: 'stop', text: 'This dose is more than the whole vial holds. Check mg against mcg.' });
+  if (d.dosesInVial < 0.2) {
+    out.push({ level: 'stop', text: `This dose would take ${num(Math.ceil(1 / d.dosesInVial), 0)} whole vials. Check mg against mcg.` });
+  } else if (d.dosesInVial < 1 - 1e-9) {
+    out.push({ level: 'care', text: 'This dose is more than one whole vial holds. If you did not mean to use two, check mg against mcg.' });
   } else if (d.ml > b.capacityMl + 1e-9) {
     out.push({ level: 'stop', text: `This does not fit your syringe: ${num(d.units, 1)} units, and it holds ${b.units}. Check the dose and the water.` });
   }
@@ -45,6 +51,32 @@ export function checkDraw(d: Draw, b: Barrel): Check[] {
     out.push({ level: 'care', text: `${num(d.units, 1)} units falls between two lines, ${lo} and ${lo + b.minor}.` });
   }
   return out;
+}
+
+/**
+ * For someone with no history to compare with. The limits sit far above anything on a label or in a published
+ * trial, because they exist only to catch mg typed for mcg. They say nothing about what is a good dose.
+ */
+export function checkSize(dose: number | null, unit: DoseUnit, c: Compound | null): Check | null {
+  const mg = dose ? toMg(dose, unit) : null;
+  if (mg === null || !(mg > 0)) return null;
+  if (c?.farAbove && mg > c.farAbove) return { level: 'stop', text: `${showDose(dose!, unit)} of ${c.name.toLowerCase()} is far more than any dose on a label or in a published trial. Check mg against mcg, and the decimal point.` };
+  if (!c?.farAbove && mg > 50) return { level: 'stop', text: `${showDose(dose!, unit)} is very large for a peptide. Check mg against mcg, and the decimal point.` };
+  if (mg < 0.001) return { level: 'care', text: `${showDose(dose!, unit)} is very small. Check mcg against mg.` };
+  return null;
+}
+
+/** Doses closer together than the plan, across midnight too. */
+export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c: Compound | null): Check | null {
+  let h = Infinity;
+  for (const d of others) if (!d.deleted && d.protocolId === p.id && d.status === 'taken') h = Math.min(h, Math.abs(hoursBetween(d.at, at)));
+  if (!Number.isFinite(h)) return null;
+  const said = h < 48 ? `${num(h, 0)} ${num(h, 0) === '1' ? 'hour' : 'hours'}` : `${num(h / 24, 0)} days`;
+  if (c?.minGapH && p.route === 'injection' && h < c.minGapH) return { level: 'stop', text: `This is ${said} from another dose. The label says to keep at least ${c.minGapH} hours between doses.` };
+  if (s.every === 'asNeeded') return null;
+  const plan = (gapDays(s) * 24) / Math.max(1, s.times.length);
+  if (h >= plan * 0.4) return null;
+  return { level: plan >= 72 ? 'stop' : 'care', text: `This is ${said} from another dose, closer than your plan has them.` };
 }
 
 /** Compare a dose about to be logged with the last one taken. */

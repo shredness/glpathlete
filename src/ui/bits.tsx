@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { parseNum } from '../core/units';
+import { ambiguous, parseNum } from '../core/units';
 
 const PATHS: Record<string, string> = {
   today: 'M4 6.5h16M4 12h10M4 17.5h7M16 16.5l2 2 3.5-4',
@@ -55,13 +55,16 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   const [text, setText] = useState(show(value));
   const own = useRef<number | null | undefined>(value);
   useEffect(() => { if (value !== own.current) { own.current = value; setText(show(value)); } }, [value]);
-  const bad = text.trim() !== '' && parseNum(text) === null;
+  const either = !int && ambiguous(text);
+  const read = (t: string) => (!int && ambiguous(t) ? null : parseNum(t));
+  const bad = text.trim() !== '' && read(text) === null;
   return (
     <span class={`num${big ? ' big' : ''}${bad ? ' bad' : ''}`}>
       <input id={id} aria-label={label} aria-invalid={bad || undefined} aria-describedby={describedBy} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
         onFocus={(e) => e.currentTarget.select()} onBlur={onBlur}
-        onInput={(e) => { const t = e.currentTarget.value; setText(t); let n = parseNum(t); if (n !== null && int) n = Math.round(n); own.current = n; onChange(n); }} />
+        onInput={(e) => { const t = e.currentTarget.value; setText(t); let n = read(t); if (n !== null && int) n = Math.round(n); own.current = n; onChange(n); }} />
       {unit && <span class="unit">{unit}</span>}
+      {either && <span class="err" role="alert">{text.trim().replace(',', '.').replace(/0+$/, '')} or {text.trim().replace(',', '')}? Use a point for decimals and no comma.</span>}
     </span>
   );
 }
@@ -97,7 +100,7 @@ export const Toasts = () => (
   </div>
 );
 
-export interface Ask { title: string; body: string; yes: string; danger?: boolean; run: () => unknown }
+export interface Ask { title: string; body: string; yes: string; no?: string; danger?: boolean; run: () => unknown }
 export const asking = signal<Ask | null>(null);
 export const ask = (a: Ask) => { asking.value = a; };
 export const AskSheet = () => {
@@ -105,7 +108,7 @@ export const AskSheet = () => {
   if (!a) return null;
   const close = () => { asking.value = null; };
   return (
-    <Sheet title={a.title} onClose={close} foot={<><button class="btn ghost" type="button" onClick={close}>Keep it</button><button class={`btn ${a.danger ? 'danger' : ''}`} type="button" onClick={() => { close(); a.run(); }}>{a.yes}</button></>}>
+    <Sheet title={a.title} onClose={close} foot={<><button class="btn ghost" type="button" onClick={close}>{a.no ?? 'Cancel'}</button><button class={`btn ${a.danger ? 'danger' : ''}`} type="button" onClick={() => { close(); a.run(); }}>{a.yes}</button></>}>
       <p>{a.body}</p>
     </Sheet>
   );

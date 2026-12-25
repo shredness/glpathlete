@@ -14,11 +14,13 @@ export const fromKg = (kg: number, u: 'lb' | 'kg') => (u === 'lb' ? kg / LB : kg
 export const showKg = (kg: number, u: 'lb' | 'kg', max = 1) => num(fromKg(kg, u), max);
 export const withKg = (kg: number, u: 'lb' | 'kg', max = 1) => `${showKg(kg, u, max)} ${u}`;
 
+/** "2,500" is two and a half to half the world and two and a half thousand to the rest. */
+export const ambiguous = (s: string) => /^[1-9]\d{0,2},\d{3}$/.test(s.trim());
 /** Accepts "1,5" as well as "1.5". Returns null for anything that is not one plain number. */
 export function parseNum(s: string): number | null {
   let t = s.trim().replace(/\s/g, '');
   if (!t) return null;
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
   else t = t.replace(',', '.');
   if (!/^\d*\.?\d+$|^\d+\.$/.test(t)) return null;
   const n = Number(t);

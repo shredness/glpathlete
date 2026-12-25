@@ -19,6 +19,13 @@ export interface Compound {
   /** what the US label says about a late dose */
   late?: { text: string; label: string; url: string };
   route?: Route;
+  /** mg; only for catching unit slips, never shown */
+  farAbove?: number;
+  /** hours the US label wants between two doses */
+  minGapH?: number;
+  /** other warnings on the US label that this app's data touches */
+  warns?: string[];
+  incretin?: boolean;
   unit?: 'mg' | 'mcg' | 'IU';
 }
 
@@ -32,11 +39,15 @@ const WEGOVY = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/215256
 const ZEPBOUND = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806Orig1s050lbl.pdf';
 const S0 = 'Not named, but the list prohibits any drug with no approval for human use anywhere (S0). Treat it as prohibited until you have checked.';
 const NONE = 'No human half-life has been published that we could find, so no curve is drawn.';
+const THYROID = 'Boxed warning: thyroid C-cell tumours seen in animals. Not for anyone with a personal or family history of medullary thyroid cancer, or with MEN 2.';
+export const PILL = 'Birth control pills may work less well. The label says to use another method, or add a barrier, for 4 weeks after starting and after each dose increase.';
+const NO_PAIR = 'Not recommended together with another GLP-1 medicine.';
 
 export const COMPOUNDS: Compound[] = [
   {
     id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP-1 agonist, usually weekly.',
     approval: 'approved', approvalNote: 'FDA approved (Wegovy, Ozempic). Compounded versions are not.',
+    farAbove: 60, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 168, tmax: 48, halfLifeNote: 'About a week, from the Wegovy label. Peak one to three days after a shot.', source: { label: 'Wegovy label', url: WEGOVY },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
     late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', label: 'Wegovy label', url: WEGOVY },
@@ -44,6 +55,7 @@ export const COMPOUNDS: Compound[] = [
   {
     id: 'tirzepatide', name: 'Tirzepatide', aka: ['Zepbound', 'Mounjaro', 'tirz'], what: 'GIP and GLP-1 agonist, usually weekly.',
     approval: 'approved', approvalNote: 'FDA approved (Zepbound, Mounjaro). Compounded versions are not.',
+    farAbove: 30, minGapH: 72, incretin: true, warns: [THYROID, PILL, NO_PAIR],
     halfLife: 130, tmax: 24, halfLifeNote: 'About 5 to 6 days, from the Zepbound label. Peak about a day after a shot.', source: { label: 'Zepbound label', url: ZEPBOUND },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
     late: { text: 'Take a missed dose within 4 days (96 hours). After that, skip it and take the next one on its usual day. Keep at least 3 days (72 hours) between doses.', label: 'Zepbound label', url: ZEPBOUND },
@@ -51,18 +63,21 @@ export const COMPOUNDS: Compound[] = [
   {
     id: 'retatrutide', name: 'Retatrutide', aka: ['reta', 'LY3437943'], what: 'GIP, GLP-1 and glucagon agonist in phase 3 trials, usually weekly.',
     approval: 'investigational', approvalNote: 'Not approved anywhere. Outside a trial there is no approved product to compare a vial with.',
+    farAbove: 25, incretin: true,
     halfLife: 144, tmax: 30, halfLifeNote: 'About 6 days, from the phase 1b study. Peak half a day to two days after a shot.', source: { label: 'Urva 2022, phase 1b', url: 'https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(22)02033-5/abstract' },
     sport: 'unapproved', sportNote: S0,
   },
   {
     id: 'cagrilintide', name: 'Cagrilintide', aka: ['cagri', 'CagriSema'], what: 'Long-acting amylin analogue, usually weekly.',
     approval: 'investigational', approvalNote: 'On its own, not approved. Combined with semaglutide it was approved by the FDA in December 2026.',
+    farAbove: 15,
     halfLife: 177, tmax: 24, halfLifeNote: 'Between 159 and 195 hours in the first human study.', source: { label: 'Enebo 2021, phase 1b', url: 'https://pubmed.ncbi.nlm.nih.gov/33894838/' },
     sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
   },
   {
     id: 'liraglutide', name: 'Liraglutide', aka: ['Saxenda', 'Victoza'], what: 'GLP-1 agonist, taken daily.',
     approval: 'approved', approvalNote: 'FDA approved (Saxenda, Victoza).',
+    farAbove: 9, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 13, tmax: 10, halfLifeNote: 'About 13 hours, from the Victoza label.', source: { label: 'Victoza label', url: 'https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=5a9ef4ea-c76a-4d34-a604-27c5b505f5a4' },
     sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
   },

@@ -42,6 +42,8 @@ export interface Protocol extends Rec {
   endDate: Day | null;
   color: number;
   notes?: string;
+  /** stretches it was stopped for, both days included, so they are never counted as missed */
+  pauses?: { from: Day; to: Day }[];
 }
 
 export interface Dose extends Rec {
@@ -54,6 +56,8 @@ export interface Dose extends Rec {
   unit: DoseUnit;
   site?: string;
   vialId?: string;
+  /** the part that came from a second vial, when one could not cover it */
+  split?: { vialId: string; amount: number };
   reason?: string;
   note?: string;
 }
@@ -147,6 +151,8 @@ export interface Settings extends Rec {
   sample: boolean;
   onboarded: boolean;
   calendarNames: boolean;
+  /** when the last calendar file was made, ms; a plan changed after it makes the file out of date */
+  calendarMade: number | null;
 }
 
 export type BarrelId = 'u100-30' | 'u100-50' | 'u100-100' | 'u40-100';

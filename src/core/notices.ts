@@ -111,7 +111,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
         because: 'Planned doses with nothing logged against them.', source: c?.late ? { label: c.late.label, url: c.late.url } : undefined, go: { label: `Open ${p.name}`, to: `protocol/${p.id}` },
       });
     }
-    const v = currentVial(p, d.vials, d.doses);
+    const v = currentVial(p, d.vials, d.doses, today);
     const until = v && goodUntil(v);
     if (v && until && until < today) {
       out.push({
@@ -131,6 +131,23 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     } else if (!v && vialsFor(p, d.vials).some((x) => vialState(x) === 'sealed') && vialsFor(p, d.vials).some((x) => vialState(x) === 'open' && left(x, d.doses) <= 1e-9)) {
       out.push({ id: `mix-${p.id}-${today.slice(0, 7)}`, tone: 'todo', title: `Your open ${p.name} vial is empty`, body: 'You have a sealed one ready to mix.', because: 'Doses logged against the open vial.', go: { label: 'Open vials', to: `protocol/${p.id}` } });
     }
+  }
+
+  const inc = live.filter((p) => compound(p.compoundId)?.incretin);
+  if (new Set(inc.map((p) => p.compoundId)).size > 1) {
+    const names = inc.map((p) => p.name).join(' and ');
+    out.push({
+      id: `pair-${inc.map((p) => p.id).sort().join('-')}`, tone: 'look', title: `${names} are both in your plan`,
+      body: 'The labels for these medicines say not to use two of them together. If you switched, stop the old one here. If you did not know, ask your prescriber before the next dose.',
+      because: 'Both act on the GLP-1 receptor and both are running.', source: { label: 'Zepbound label', url: compound('tirzepatide')!.source!.url }, go: { label: 'Open peptides', to: 'peptides' },
+    });
+  }
+  const made = d.settings.calendarMade;
+  if (made && d.protocols.some((p) => p.updatedAt > made)) {
+    out.push({
+      id: `calendar-${made}`, tone: 'todo', title: 'Your calendar reminders may be out of date', body: 'Your plan changed after you made the calendar file, so the old times are still in your calendar. Delete them there, then make a new file.',
+      because: 'A peptide was edited after the last calendar file.', go: { label: 'Make a new file', to: 'you' },
+    });
   }
 
   // 5. Backup

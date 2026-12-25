@@ -1,4 +1,4 @@
-import { addDays, daysBetween } from './dates';
+import { addDays, daysBetween, today as now } from './dates';
 import { slots } from './schedule';
 import type { Day, Dose, Protocol, Vial } from './types';
 import { convert } from './units';
@@ -9,8 +9,9 @@ export const vialState = (v: Vial): VialState => (v.finishedOn ? 'finished' : v.
 export function used(v: Vial, doses: Dose[]): number {
   let sum = v.lost || 0;
   for (const d of doses) {
-    if (d.deleted || d.vialId !== v.id || d.status !== 'taken') continue;
-    sum += convert(d.amount, d.unit, v.unit) ?? 0;
+    if (d.deleted || d.status !== 'taken') continue;
+    if (d.vialId === v.id) sum += convert(d.amount - (d.split?.amount ?? 0), d.unit, v.unit) ?? 0;
+    if (d.split?.vialId === v.id) sum += convert(d.split.amount, d.unit, v.unit) ?? 0;
   }
   return sum;
 }
@@ -32,17 +33,20 @@ export function vialOrder(a: Vial, b: Vial): number {
   return (a.mixedOn ?? a.expiresOn ?? '9999').localeCompare(b.mixedOn ?? b.expiresOn ?? '9999') || a.addedOn.localeCompare(b.addedOn);
 }
 export const vialsFor = (p: Protocol, vials: Vial[]) => vials.filter((v) => !v.deleted && v.protocolId === p.id).sort(vialOrder);
-/** The vial a dose should come out of: the oldest open one with anything in it. */
-export const currentVial = (p: Protocol, vials: Vial[], doses: Dose[]) =>
-  vialsFor(p, vials).find((v) => vialState(v) === 'open' && left(v, doses) > 1e-9) ?? null;
+/** The vial a dose should come out of: the oldest open one with anything in it, and past its date only if nothing else is open. */
+export function currentVial(p: Protocol, vials: Vial[], doses: Dose[], day: Day = now()): Vial | null {
+  const open = vialsFor(p, vials).filter((v) => vialState(v) === 'open' && left(v, doses) > 1e-9);
+  return open.find((v) => (goodUntil(v) ?? day) >= day) ?? open[0] ?? null;
+}
 
-export interface Supply { doses: number; lastCovered: Day | null; runsOut: Day | null; daysLeft: number | null }
+export interface Supply { doses: number; lastCovered: Day | null; runsOut: Day | null; daysLeft: number | null; /** some of what is on the shelf passes its date before it can be used */ wasted: boolean }
 
 /** Walk the plan forward, dose changes included, until what is on the shelf cannot cover the next dose. */
 export function supply(p: Protocol, vials: Vial[], doses: Dose[], today: Day): Supply | null {
   const mine = vialsFor(p, vials).filter((v) => vialState(v) !== 'finished');
   if (!mine.length) return null;
-  const pools = mine.map((v) => ({ v, left: left(v, doses) }));
+  const pools = mine.map((v) => ({ v, left: left(v, doses), until: goodUntil(v), opened: vialState(v) === 'open' }));
+  let wasted = false;
   const taken = new Set(doses.filter((d) => !d.deleted && d.protocolId === p.id && d.slot).map((d) => d.slot));
   let n = 0;
   let last: Day | null = null;
@@ -50,16 +54,23 @@ export function supply(p: Protocol, vials: Vial[], doses: Dose[], today: Day): S
     if (taken.has(s.key)) continue;
     let need = s.step.amount;
     for (const pool of pools) {
+      if (pool.until && pool.until < s.day) { if (pool.left > pool.v.amount * 0.01) wasted = true; continue; }
       const have = convert(pool.left, pool.v.unit, p.unit) ?? 0;
       const use = Math.min(have, need);
+      if (use > 0 && !pool.opened) {
+        // a sealed vial starts its own clock the day it is mixed
+        pool.opened = true;
+        const by = pool.v.useWithinDays ? addDays(s.day, pool.v.useWithinDays) : null;
+        if (by && (!pool.until || by < pool.until)) pool.until = by;
+      }
       if (use > 0) { pool.left -= convert(use, p.unit, pool.v.unit) ?? 0; need -= use; }
       if (need <= s.step.amount * 1e-6) break;
     }
-    if (need > s.step.amount * 0.01) return { doses: n, lastCovered: last, runsOut: s.day, daysLeft: daysBetween(today, s.day) };
+    if (need > s.step.amount * 0.01) return { doses: n, lastCovered: last, runsOut: s.day, daysLeft: daysBetween(today, s.day), wasted };
     n++;
     last = s.day;
   }
-  return { doses: n, lastCovered: last, runsOut: null, daysLeft: null };
+  return { doses: n, lastCovered: last, runsOut: null, daysLeft: null, wasted };
 }
 
 export function costPerDose(v: Vial, dose: number, p: Protocol): number | null {

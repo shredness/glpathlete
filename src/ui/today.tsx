@@ -2,13 +2,13 @@ import { useMemo, useState } from 'preact/hooks';
 import { addDays, fmtTime, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
 import { effectName } from '../core/body';
 import { gapSeries, mainProtocol } from '../core/insight';
-import { barrel, draw } from '../core/mix';
+import { barrel, barrelKind, draw } from '../core/mix';
 import { notices, type Notice } from '../core/notices';
 import { answered, dueOn, isRunning, nextSlot, sortedSteps, type Due } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data } from '../core/types';
 import { num, showDose, withKg } from '../core/units';
-import { currentVial } from '../core/vials';
+import { currentVial, goodUntil } from '../core/vials';
 import { data, day, setSettings, settings, view } from '../store';
 import { Cap, Icon, Link } from './bits';
 import { GapChart } from './charts';
@@ -66,12 +66,12 @@ function DueRow({ x, onOpen }: { x: Due; onOpen: (t: DoseTarget) => void }) {
   const p = x.protocol, d = data.value;
   const v = currentVial(p, d.vials, d.doses);
   const dr = v?.waterMl && p.route === 'injection' ? draw(v.amount, v.unit, v.waterMl, x.slot.step.amount, p.unit, barrel(settings.value.barrel)) : null;
-  const done = x.dose;
+  const done = x.dose, old = v && (goodUntil(v) ?? day.value) < day.value;
   return (
     <li class={done ? 'done' : ''}>
       <button type="button" class="duerow" onClick={() => onOpen({ protocol: p, slot: x.slot, dose: done })}>
         <Cap c={p.color} size={16} />
-        <span class="grow"><b>{p.name}</b><small>{done ? (done.status === 'skipped' ? `Skipped${done.reason ? `: ${done.reason.toLowerCase()}` : ''}` : [fmtTime(done.at), done.site && siteName(done.site)].filter(Boolean).join(', ')) : x.lateDays ? `Planned for ${relDay(x.slot.day, day.value)}` : dr ? `Draw ${num(dr.units, 1)} units, ${fmtTime(x.slot.time)}` : fmtTime(x.slot.time)}</small></span>
+        <span class="grow"><b>{p.name}</b><small>{done ? (done.status === 'skipped' ? `Skipped${done.reason ? `: ${done.reason.toLowerCase()}` : ''}` : [fmtTime(done.at), done.site && siteName(done.site)].filter(Boolean).join(', ')) : x.lateDays ? `Planned for ${relDay(x.slot.day, day.value)}` : dr ? `Draw ${num(dr.units, 1)} units (${barrelKind(barrel(settings.value.barrel))}), ${fmtTime(x.slot.time)}${old ? '. Vial past its date' : ''}` : fmtTime(x.slot.time)}</small></span>
         <span class="amt">{showDose(done?.amount ?? x.slot.step.amount, p.unit)}</span>
         <span class={`tickbox${done ? (done.status === 'taken' ? ' yes' : ' no') : ''}`} aria-hidden="true">{done && <Icon n={done.status === 'taken' ? 'check' : 'x'} size={16} />}</span>
         <span class="sr">{done ? 'Edit' : 'Log this dose'}</span>

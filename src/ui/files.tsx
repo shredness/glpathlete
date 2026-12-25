@@ -98,11 +98,12 @@ export function CalendarSheet({ onClose }: { onClose: () => void }) {
   const make = async () => {
     const c = calendar(live, data.value.doses, { from: day.value, days: Number(days), names, alarmMinutes: win === '0' ? [0] : [Number(win), 0], stamp: new Date().toISOString() });
     if (!c.events) { toast('Nothing is planned in that time.'); return; }
-    if (await share('glpathlete-reminders.ics', c.text, 'text/calendar')) { await setSettings({ calendarNames: names }); toast(`${c.events} reminders in the file`); onClose(); }
+    if (await share('glpathlete-reminders.ics', c.text, 'text/calendar')) { await setSettings({ calendarNames: names, calendarMade: Date.now() }); toast(`${c.events} reminders in the file`); onClose(); }
   };
   return (
     <Sheet title="Reminders in your calendar" onClose={onClose} foot={<button type="button" class="btn" onClick={make}>Make calendar file</button>}>
-      <p>Open the file and your phone's own calendar does the reminding, even with this app closed. After a change to your plan, make a new file. In most calendars it updates the old entries.</p>
+      <p>Open the file and your phone's own calendar does the reminding, even with this app closed. Your phone will ask which calendar to put it in.</p>
+      <p class="note">Give it a calendar of its own if you can. If your plan changes, delete the old entries before you add a new file, or the old times keep alerting too.</p>
       <Seg label="Cover" value={days} onChange={setDays} options={[{ v: '30', l: '30 days' }, { v: '90', l: '90 days' }, { v: '180', l: '180 days' }]} />
       <Field label="Alert">{(id) => <select id={id} value={win} onChange={(e) => setWin(e.currentTarget.value)}><option value="0">At the time</option><option value="30">30 minutes before, and at the time</option><option value="60">An hour before, and at the time</option><option value="120">Two hours before, and at the time</option></select>}</Field>
       <Switch label="Name the peptide" hint="Off, entries only say “Scheduled item”. Calendars often sync to work accounts and show on lock screens." on={names} onChange={setNames} />

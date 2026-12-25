@@ -10,12 +10,23 @@ export function stepOn(p: Protocol, day: Day): Step | null {
   for (const s of sortedSteps(p)) if (s.from <= day) hit = s;
   return hit;
 }
+/** The step to show or fill in from: the one in force, else the first before it starts, else the one it stopped on. */
+export function stepNear(p: Protocol, day: Day): Step {
+  const s = sortedSteps(p);
+  return stepOn(p, day) ?? (p.endDate && day > p.endDate ? stepOn({ ...p, endDate: null }, p.endDate) : null) ?? s[0];
+}
 export const isRunning = (p: Protocol, day: Day) => !p.deleted && (!p.endDate || p.endDate >= day);
 
-function onDay(s: Step, day: Day): boolean {
+/** Days on and off are counted from where this cycle began, so a dose change in the middle does not restart it. */
+function cycleStart(steps: Step[], i: number): Day {
+  const c = steps[i].schedule.cycle;
+  while (c && i > 0 && steps[i - 1].schedule.cycle?.on === c.on && steps[i - 1].schedule.cycle?.off === c.off) i--;
+  return steps[i].from;
+}
+function onDay(s: Step, day: Day, cycleFrom: Day): boolean {
   const n = daysBetween(s.from, day);
   const c = s.schedule.cycle;
-  if (c && c.on > 0 && c.off > 0 && n % (c.on + c.off) >= c.on) return false;
+  if (c && c.on > 0 && c.off > 0 && daysBetween(cycleFrom, day) % (c.on + c.off) >= c.on) return false;
   if (s.schedule.every === 'days') return n % Math.max(1, Math.round(s.schedule.n)) === 0;
   if (s.schedule.every === 'weekdays') return s.schedule.days.includes(weekday(day));
   return false;
@@ -32,7 +43,7 @@ export function slots(p: Protocol, from: Day, to: Day): Slot[] {
   while (day <= end) {
     while (i + 1 < steps.length && steps[i + 1].from <= day) i++;
     const s = steps[i];
-    if (onDay(s, day)) {
+    if (!p.pauses?.some((x) => day >= x.from && day <= x.to) && onDay(s, day, cycleStart(steps, i))) {
       const times = s.schedule.times.length ? [...s.schedule.times].sort() : ['08:00'];
       times.forEach((time, k) => out.push({ key: `${day}#${k}`, day, time, step: s, protocolId: p.id }));
     }
@@ -90,6 +101,22 @@ export function answered(p: Protocol, doses: Dose[], from: Day, to: Day): Map<st
   return out;
 }
 
+/**
+ * The planned dose that one taken at this time answers: the same day's, else a recent one still waiting,
+ * else one coming up soon that this must be an early dose of.
+ */
+export function matchSlot(p: Protocol, doses: Dose[], at: Stamp): string | undefined {
+  const day = at.slice(0, 10);
+  const done = answered(p, doses, addDays(day, -14), addDays(day, 14));
+  const open = slots(p, addDays(day, -14), addDays(day, 14)).filter((s) => !done.has(s.key));
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const same = open.filter((s) => s.day === day).sort((a, b) => Math.abs(mins(a.time) - mins(at.slice(11))) - Math.abs(mins(b.time) - mins(at.slice(11))))[0];
+  if (same) return same.key;
+  const late = open.filter((s) => s.day < day && daysBetween(s.day, day) <= graceDays(s.step.schedule)).at(-1);
+  if (late) return late.key;
+  return open.find((s) => s.day > day && daysBetween(day, s.day) < gapDays(s.step.schedule) / 2)?.key;
+}
+
 export interface Due { protocol: Protocol; slot: Slot; lateDays: number; dose?: Dose }
 
 /** Today's doses, answered or not, then any recent ones still waiting. */
@@ -103,6 +130,7 @@ export function dueOn(protocols: Protocol[], doses: Dose[], day: Day): Due[] {
     for (const slot of list) {
       const late = daysBetween(slot.day, day);
       const dose = done.get(slot.key);
+      if (late > 0 && p.endDate && p.endDate < day) continue; // stopped: nothing is waiting any more
       if (late === 0) out.push({ protocol: p, slot, lateDays: 0, dose });
       else if (!dose && late <= graceDays(slot.step.schedule)) {
         // a newer dose of the same thing closes the question
