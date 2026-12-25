@@ -46,7 +46,7 @@ describe('strength verdict', () => {
     expect(r.verdict).toBe('holding');
     expect(r.perKg!).toBeCloseTo(r.ratio! / 0.9, 4);
   });
-  it('has a three percent band', () => { expect(verdictOf(1.03)).toBe('holding'); expect(verdictOf(1.031)).toBe('up'); expect(verdictOf(0.96)).toBe('below'); });
+  it('has a three percent band', () => { expect(verdictOf(1.03)).toBe('holding'); expect(verdictOf(1.034)).toBe('holding'); expect(verdictOf(1.036)).toBe('up'); expect(verdictOf(0.96)).toBe('below'); });
 });
 
 describe('records', () => {

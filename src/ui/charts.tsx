@@ -31,6 +31,8 @@ export function monthTicks(from: Day, to: Day, width: number): Day[] {
   const step = Math.ceil(out.length / Math.max(1, Math.floor(width / 52)));
   return out.filter((_, i) => i % step === 0);
 }
+/** A January says which year it opens. */
+const tickText = (d: Day, first: boolean) => (d.slice(5, 7) === '01' || first ? d.slice(0, 4) : fmtDay(d).split(' ')[1]);
 const at = (pts: P[], day: Day): number | null => {
   let hit: number | null = null;
   for (const p of pts) { if (p.day <= day) hit = p.v; else break; }
@@ -71,7 +73,7 @@ export function GapChart({ start, end, weight, strength, dots, steps, height = 2
       {w > 0 && (
         <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight since you started. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)}>
           <line class="base" x1={padL} x2={padL + W} y1={y(1)} y2={y(1)} />
-          {monthTicks(start, end, W).filter((d) => x(d) < padL + W - 20).map((d) => <text key={d} class="tick" x={x(d)} y={padT + H + 15}>{fmtDay(d).split(' ')[1]}</text>)}
+          {monthTicks(start, end, W).filter((d) => x(d) < padL + W - 20).map((d) => <text key={d} class="tick" x={x(d)} y={padT + H + 15}>{tickText(d, false)}</text>)}
           {gap && <path class="fill" d={gap} />}
           {dots.map((p) => <circle key={p.day} class="dot" cx={x(p.day)} cy={y(p.v)} r="1.6" />)}
           {B.length > 1 && <path class="lw" d={path(B)} />}
@@ -91,7 +93,7 @@ export function GapChart({ start, end, weight, strength, dots, steps, height = 2
 }
 
 /** A plain line with optional dots. Used for one lift, bodyweight and the level estimate. */
-export function LineChart({ pts, dots, height = 150, label, fmt, marks, area, from, to, zero, mark }: { pts: P[]; dots?: (P & { faint?: boolean })[]; height?: number; label: string; fmt: (v: number) => string; marks?: { day: Day; label?: string }[]; area?: boolean; from?: Day; to?: Day; zero?: boolean; mark?: { v: number; label: string } }) {
+export function LineChart({ pts, dots, height = 150, label, fmt, marks, area, from, to, zero, mark, bands, hold }: { pts: P[]; dots?: (P & { faint?: boolean })[]; height?: number; label: string; fmt: (v: number) => string; marks?: { day: Day; label?: string }[]; area?: boolean; from?: Day; to?: Day; zero?: boolean; mark?: { v: number; label: string }; bands?: { from: Day; to: Day; label: string }[]; /** half-width of the band round the mark that counts as no change */ hold?: number }) {
   const [ref, w] = useWidth();
   const all = [...pts, ...(dots ?? [])];
   if (!all.length) return <div ref={ref} />;
@@ -99,22 +101,25 @@ export function LineChart({ pts, dots, height = 150, label, fmt, marks, area, fr
   // points can carry an hour as "2026-01-01T06"
   const pos = (d: Day) => daysBetween(a, d) + (d.length > 10 ? Number(d.slice(11, 13)) / 24 : 0);
   const span = Math.max(1, pos(b));
-  const vs = [...all.map((p) => p.v), ...(mark ? [mark.v] : [])];
+  // easy days are on the chart but do not stretch it
+  const vs = [...[...pts, ...(dots ?? []).filter((p) => !p.faint || !pts.length)].map((p) => p.v), ...(mark ? [mark.v] : [])];
   let lo = zero ? 0 : Math.min(...vs), hi = Math.max(...vs);
   if (hi === lo) { hi += Math.abs(hi) * 0.02 || 1; lo -= zero ? 0 : Math.abs(lo) * 0.02 || 1; }
-  const padR = 52, padT = 10, padB = 20, padL = 4;
+  const padR = 52, padT = bands?.length ? 28 : 10, padB = 20, padL = 4;
   if (!zero) { const p = (hi - lo) * 0.12; lo -= p; } hi += (hi - lo) * 0.08;
   const W = Math.max(0, w - padL - padR), H = height - padT - padB;
-  const x = (d: Day) => padL + (pos(d) / span) * W, y = (v: number) => padT + ((hi - v) / (hi - lo)) * H;
+  const x = (d: Day) => padL + (pos(d) / span) * W, y = (v: number) => padT + ((hi - Math.max(lo, v)) / (hi - lo)) * H;
   const L = pts.map((p) => [x(p.day), y(p.v)] as [number, number]);
   const top = Math.max(...vs), low = Math.min(...vs), end = pts.at(-1) ?? dots!.at(-1)!;
   return (
     <div ref={ref} class="chart line" style={{ height }}>
       {w > 0 && (
         <svg width={w} height={height} role="img" aria-label={label}>
+          {bands?.filter((s) => s.to > a && s.from < b).map((s, i) => { const l = x(s.from < a ? a : s.from), r = x(s.to > b ? b : s.to); return <g key={s.from}><rect class={`dband${i % 2 ? ' odd' : ''}`} x={l} y={padT - 18} width={Math.max(0, r - l)} height={H + 18} />{r - l > s.label.length * 7 + 4 && <text class="tick" x={l + 5} y={padT - 6}>{s.label}</text>}</g>; })}
+          {mark && hold && <rect class="hold" x={padL} width={W} y={y(mark.v * (1 + hold))} height={Math.max(0, y(mark.v * (1 - hold)) - y(mark.v * (1 + hold)))} />}
           {[top, zero ? 0 : low].filter((v, i, s) => s.indexOf(v) === i).map((v) => <g key={v}><line class="grid" x1={padL} x2={padL + W} y1={y(v)} y2={y(v)} /><text class="axis" x={padL + W + 6} y={y(v) + 4}>{fmt(v)}</text></g>)}
-          {mark && <g><line class="mark" x1={padL} x2={padL + W} y1={y(mark.v)} y2={y(mark.v)} /></g>}
-          {(span < 45 ? [a, b.slice(0, 10)] : monthTicks(a, b.slice(0, 10), W)).map((d, i, s) => <text key={d + i} class="tick" x={x(d)} y={height - 4} text-anchor={span < 45 && i === s.length - 1 ? 'end' : 'start'}>{span < 45 ? fmtDay(d) : fmtDay(d).split(' ')[1]}</text>)}
+          {mark && <g><line class="mark" x1={padL} x2={padL + W} y1={y(mark.v)} y2={y(mark.v)} />{[top, zero ? 0 : low].every((v) => Math.abs(y(v) - y(mark.v)) > 13) && <text class="axis" x={padL + W + 6} y={y(mark.v) + 4}>{mark.label}</text>}</g>}
+          {(span < 45 ? [a, b.slice(0, 10)] : monthTicks(a, b.slice(0, 10), W)).map((d, i, s) => <text key={d + i} class="tick" x={x(d)} y={height - 4} text-anchor={span < 45 && i === s.length - 1 ? 'end' : 'start'}>{span < 45 ? fmtDay(d) : tickText(d, i === 0 && span > 300)}</text>)}
           {marks?.map((m, i) => <g key={i}><line class="shot" x1={x(m.day)} x2={x(m.day)} y1={padT} y2={padT + H} /></g>)}
           {area && L.length > 1 && <path class="area" d={`${path(L)}L${L.at(-1)![0]} ${y(lo)}L${L[0][0]} ${y(lo)}Z`} />}
           {dots?.map((p, i) => <circle key={i} class={p.faint ? 'pt faint' : 'pt'} cx={x(p.day)} cy={y(p.v)} r={dots.length > 60 ? 1.8 : 3} />)}

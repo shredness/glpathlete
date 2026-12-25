@@ -333,3 +333,16 @@ dialog::backdrop { background: rgb(4 24 30 / .62); }
 h3.sub { margin: 22px 0 8px; } .lot { display: inline; font-weight: 400; }
 .tick.line { margin: 0; } .tick.off { opacity: .7; cursor: default; }
 .rows .tick input { accent-color: var(--green); }
+
+/* how the headline and the doses are read */
+.dream { display: block; width: 100%; max-width: 460px; margin: 12px 0 4px; } .hero .dream path { fill: var(--plate); opacity: .12; } .hero .dream .a, .hero .dream .b { fill: none; opacity: .7; stroke-width: 3; stroke-dasharray: 2 7; stroke-linecap: round; } .hero .dream .a { stroke: var(--plate); } .hero .dream .b { stroke: var(--aqua); }
+.todo button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; } .todo b, .todo small { display: block; } .todo small { color: #a9cbd1; } .todo .ok b { font-weight: 500; }
+.hero.start .win { display: flex; gap: 9px; align-items: flex-start; color: var(--plate); font-weight: 600; } .win .ic { margin-top: 2px; }
+.dots { list-style: disc; padding-left: 18px; margin-top: 6px; font-size: .9375rem; } .dots li + li { margin-top: 3px; }
+.doses { background: var(--surface); border-radius: var(--r); } .doses > li { padding: 13px 14px; } .doses > li + li { border-top: 1px solid var(--line); } .doses .now { box-shadow: inset 4px 0 0 var(--plate); border-radius: var(--r) var(--r) 0 0; }
+.doses h3 { font-size: 1.125rem; font-weight: 750; font-stretch: 108%; } .doses h3 small { margin-left: 4px; }
+.doses dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 7px; } .doses dt { font-size: .8125rem; color: var(--soft); } .doses dd { font-weight: 650; } .doses dd small { display: block; font-size: .8125rem; line-height: 1.25; } .doses li > p { margin-top: 7px; font-size: .9375rem; }
+.tn { background: var(--surface); border-radius: var(--r); } .tn li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 12px; padding: 12px 14px; } .tn li + li { border-top: 1px solid var(--line); } .tn h3 { grid-column: 1 / -1; } .tn small, .tn b, .tn p span { display: block; } .tn b { font-size: 1.125rem; font-stretch: 106%; } .tn p span { color: var(--soft); font-size: .875rem; } .tn .is b { color: var(--green); }
+.line .dband { fill: var(--sunk); opacity: .75; } .line .dband.odd { opacity: .3; } .line .hold { fill: var(--strength); opacity: .13; }
+.chart + .seg { margin: 10px 0; }
+@media (min-width: 900px) { .doses > li { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 0 20px; } .doses dl { margin-top: 0; } .doses li > p { grid-column: 2; } .doses h3 small { display: block; margin: 2px 0 0; } .tn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .tn li + li { border-top: 0; border-left: 1px solid var(--line); } }

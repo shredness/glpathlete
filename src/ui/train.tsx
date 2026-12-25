@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'preact/hooks';
-import { daysBetween, fmtDay, fmtTime, fmtWeekday } from '../core/dates';
+import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday } from '../core/dates';
 import { STARTERS } from '../core/exercises';
 import { baseline, evenly, HOLD, isWork, lighterBody, RECENT_DAYS, reportLift, sessionsOf, type LiftReport } from '../core/strength';
 import type { Routine, Workout } from '../core/types';
 import { num, showKg, withKg } from '../core/units';
 import { data, day, put, remove, save, settings, uid, view } from '../store';
-import { Field, Icon, Num, Sheet, toast } from './bits';
+import { Field, Icon, Num, Seg, Sheet, toast } from './bits';
 import { LineChart } from './charts';
 import { ImportSheet } from './files';
+import { doseBands } from './today';
 import { arg, go } from './route';
 import { draft, exById, ExercisePicker, setDraft, setText, startWorkout } from './workout';
 
@@ -88,13 +89,18 @@ export function LiftPage() {
   const all = useMemo(() => sessionsOf(ex, d.workouts, d.body), [d, ex.id]);
   const line = useMemo(() => evenly(all), [all]);
   const r = o && all.length ? reportLift(ex, all, o.start, day.value) : null;
+  const [span, setSpan] = useState<'90' | '365' | 'all'>('all');
+  const long = line.length > 1 && daysBetween(line[0].day, line.at(-1)!.day) > 120;
+  const cut = span === 'all' || !long ? '' : addDays(day.value, -Number(span)), drawn = line.filter((s) => s.day >= cut);
+  const val = (kg: number) => Number(showKg(kg, u, 2).replace(/,/g, ''));
   const base = o ? new Set(baseline(all, o.start).map((s) => s.workoutId)) : new Set();
   return (
     <main>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
       {!all.length ? <p class="empty">{ex.kind !== 'weight' && d.workouts.some((w) => !w.deleted && w.entries.some((e) => e.exerciseId === ex.id)) ? 'This lift moves your bodyweight, so it needs a weigh-in within three weeks of the workout.' : 'No working sets yet.'}</p> : (<>
-        <section class="block"><LineChart label={`Estimated one-rep max for ${ex.name}`} height={190} fmt={(v) => `${num(v, 0)} ${u}`} pts={line.filter((s) => !s.easy).map((s) => ({ day: s.day, v: Number(showKg(s.best.est, u, 2).replace(/,/g, '')) }))} dots={line.map((s) => ({ day: s.day, v: Number(showKg(s.best.est, u, 2).replace(/,/g, '')), faint: s.easy }))} mark={r?.base ? { v: Number(showKg(r.base.est, u, 2).replace(/,/g, '')), label: 'Start' } : undefined} />
-          <p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started.</p></section>
+        <section class="block"><LineChart label={`Estimated one-rep max for ${ex.name}`} height={190} fmt={(v) => `${num(v, 0)} ${u}`} pts={drawn.filter((s) => !s.easy).map((s) => ({ day: s.day, v: val(s.best.est) }))} dots={drawn.map((s) => ({ day: s.day, v: val(s.best.est), faint: s.easy }))} mark={r?.base ? { v: val(r.base.est), label: 'Start' } : undefined} hold={HOLD} bands={doseBands(d, day.value)} />
+          {long && <Seg label="Period" value={span} onChange={setSpan} options={[{ v: '90', l: '3 months' }, { v: '365', l: '1 year' }, { v: 'all', l: 'All' }]} />}
+          <p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started, and inside the band round it counts as holding.{doseBands(d, day.value)?.length ? ' Along the top: the dose you were on.' : ''}{line.some((s) => s.easy) ? ' Open dots are easy sessions.' : ''}</p></section>
         {r && <section class="block"><h2>{verdictText(r)}</h2><p>{explain(r)}.</p>{r.perKg && r.verdict !== 'unclear' ? <p>For your size, that is {num(r.perKg * 100, 0)}% of your start.</p> : null}<p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Within {HOLD * 100}% counts as holding.</p></section>}
         <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText({ kg: s.best.kg, reps: s.best.reps, done: true }, ex)}{ex.kind === 'weight' ? ` ${u}` : ''}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
       </>)}

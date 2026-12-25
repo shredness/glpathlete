@@ -18,6 +18,8 @@ export const RECENT_DAYS = 28;
 /** The baseline window is as long as the recent one: the best of a longer window is higher by luck alone. */
 export const BASE_BEFORE = 20;
 export const BASE_AFTER = 7;
+/** How far back to reach for a lift trained too seldom to have two sessions in that window. */
+export const SELDOM_DAYS = 60;
 /** Within this of your start is "holding": day-to-day strength moves by about this much on its own. */
 export const HOLD = 0.03;
 /** Estimates from long sets are guesses, so more reps than this count as this many: at least that strong. */
@@ -106,6 +108,10 @@ function startOf(all: Session[], start: Day): { sessions: Session[]; late: boole
   const hard = all.filter((s) => !s.easy);
   const near = hard.filter((s) => s.day >= addDays(start, -BASE_BEFORE) && s.day <= addDays(start, BASE_AFTER));
   if (near.length >= 2) return { sessions: near, late: false };
+  // trained before, but seldom enough that one or none fell in the window: the last few before you began still say
+  // where it stood
+  const before = hard.filter((s) => s.day >= addDays(start, -SELDOM_DAYS) && s.day <= addDays(start, BASE_AFTER));
+  if (before.length >= 2) return { sessions: before.slice(-3), late: false };
   // a lift picked up later starts from its own first two sessions
   const after = hard.filter((s) => s.day >= addDays(start, -BASE_BEFORE));
   return { sessions: after.slice(0, 2), late: true };
@@ -153,9 +159,10 @@ export function compare(base: Session[], recent: Session[]): { ratio: number; ba
 }
 
 /** A bodyweight lift reads lower only because the body does: at least as many reps, with less of you to lift. */
-export const lighterBody = (l: LiftReport) => l.exercise.kind === 'bodyweight' && l.verdict === 'below' && !!l.base && !!l.now && l.now.reps + (l.now.rir ?? 0) >= l.base.reps + (l.base.rir ?? 0) && l.now.kg >= l.base.kg - 0.01;
+export const lighterBody = (l: LiftReport) => l.exercise.kind !== 'weight' && l.verdict === 'below' && !!l.base && !!l.now && l.now.reps + (l.now.rir ?? 0) >= l.base.reps + (l.base.rir ?? 0) && (l.exercise.kind === 'assisted' ? l.now.kg <= l.base.kg + 0.01 : l.now.kg >= l.base.kg - 0.01);
 
-export const verdictOf = (ratio: number): Verdict => (ratio > 1 + HOLD ? 'up' : ratio < 1 - HOLD ? 'below' : 'holding');
+/** Judged on the whole percent that is shown, so two lifts that both say 3% never get different words. */
+export const verdictOf = (ratio: number): Verdict => { const n = Math.round((ratio - 1) * 100); return n > HOLD * 100 ? 'up' : n < -HOLD * 100 ? 'below' : 'holding'; };
 
 export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day): LiftReport {
   const seen = all.filter((s) => s.day <= asOf);
@@ -213,7 +220,7 @@ export const median = (xs: number[]): number | null => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftReport[]; counted: number; /** set when no lift goes back to the start, so all of it is measured from here */ since: Day | null }
+export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftReport[]; counted: number; /** lifts in the headline that are under their start, furthest first */ down: LiftReport[]; /** enough of them are down that the middle result alone would hide it */ split: boolean; /** set when no lift goes back to the start, so all of it is measured from here */ since: Day | null }
 
 export type SessionMap = Map<string, Session[]>;
 export function sessionMap(exercises: Exercise[], workouts: Workout[], body: BodyDay[]): SessionMap {
@@ -241,7 +248,9 @@ export function strengthIndex(exercises: Exercise[], map: SessionMap, start: Day
   const use = old.length ? old : known;
   const ratios = use.map((l) => l.ratio!);
   lifts.sort((a, b) => b.totalSessions - a.totalSessions || a.exercise.name.localeCompare(b.exercise.name));
-  return { asOf, ratio: median(ratios), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0] };
+  const down = use.filter((l) => l.verdict === 'below' && !lighterBody(l)).sort((a, b) => a.ratio! - b.ratio!);
+  const ratio = median(ratios);
+  return { asOf, ratio, down, split: ratio !== null && verdictOf(ratio) !== 'below' && down.length >= 2 && (down.length >= 3 || down.length >= ratios.length / 4), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0] };
 }
 
 /** The index at each of the given days, for a chart. */
@@ -254,7 +263,7 @@ export function indexSeries(exercises: Exercise[], map: SessionMap, start: Day, 
   return out;
 }
 
-export interface Record_ { exercise: Exercise; kind: 'strongest' | 'pound for pound'; best: Best; before: number }
+export interface Record_ { exercise: Exercise; kind: 'strongest' | 'most for reps' | 'pound for pound'; best: Best; before: number }
 /** Personal bests set in one workout, against everything before it. Needs three earlier sessions, so a new lift is not all records. */
 export function records(w: Workout, exercises: Exercise[], map: SessionMap): Record_[] {
   const out: Record_[] = [];
@@ -266,6 +275,9 @@ export function records(w: Workout, exercises: Exercise[], map: SessionMap): Rec
     if (prev.length < 3) continue;
     const was = Math.max(...prev.map((s) => s.best.est));
     if (against(me, prev, (xs) => Math.max(...xs)) > 1.001) { out.push({ exercise: ex, kind: 'strongest', best: me.best, before: was }); continue; }
+    // more on the bar than any earlier set of at least as many reps: true whatever was written down about reps left
+    const flat = Math.max(...prev.map((s) => s.plain.est));
+    if (me.plain.est > flat * 1.001 && prev.every((s) => s.plain.load < me.plain.load)) { out.push({ exercise: ex, kind: 'most for reps', best: me.plain, before: flat }); continue; }
     if (me.best.bw) {
       const uneven = mixed([me, ...prev]), at = (x: Session) => (uneven ? x.plain : x.best).est / x.best.bw!;
       const rel = prev.filter((s) => s.best.bw).map(at);

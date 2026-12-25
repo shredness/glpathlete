@@ -2,8 +2,8 @@ import { addDays, dayNum, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
 import { sortedSteps } from './schedule';
-import { against, bestOf, indexSeries, median, sessionMap, smaller, strengthIndex, type SessionMap } from './strength';
-import type { Data, Day, Protocol, Step } from './types';
+import { against, baseline, bestOf, indexSeries, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, weightOn, type Best, type Session, type SessionMap } from './strength';
+import type { Data, Day, Exercise, Protocol, Step } from './types';
 
 export interface Overview {
   start: Day;
@@ -50,7 +50,10 @@ export function overview(d: Data, asOf: Day): Overview | null {
 }
 
 /** Weekly points for the main chart, both lines as a share of the start. */
-export function gapSeries(d: Data, o: Overview): { weight: { day: Day; v: number }[]; strength: { day: Day; v: number }[]; dots: { day: Day; v: number }[] } {
+const kept = <T,>(run: (d: Data, o: Overview) => T) => { const m = new WeakMap<Overview, T>(); return (d: Data, o: Overview): T => { if (!m.has(o)) m.set(o, run(d, o)); return m.get(o)!; }; };
+/** Worked out once for each overview, since several screens ask for it. */
+export const gapSeries = kept(gapPoints);
+function gapPoints(d: Data, o: Overview): { weight: { day: Day; v: number }[]; strength: { day: Day; v: number }[]; dots: { day: Day; v: number }[] } {
   const days: Day[] = [];
   const span = daysBetween(o.start, o.asOf);
   const stepD = span > 400 ? 14 : span > 120 ? 7 : 4;
@@ -91,6 +94,7 @@ export interface StepRow {
   kg: number | null; pctPerWeek: number | null;
   /** last two weeks of the step / the two weeks before it, over lifts done twice in both */
   strength: number | null;
+  lifts: LiftChange[];
   sessions: number;
   effects: { id: string; days: number }[];
   protein: number | null;
@@ -117,11 +121,12 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
     const body = d.body.filter((x) => !x.deleted && x.id >= m.from && x.id <= m.to);
     const eff: Record<string, number> = {};
     for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff[k] = (eff[k] ?? 0) + 1;
+    const lifts = around(d, o.map, m.from, m.to);
     const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!);
     return {
       step: m.step, from: m.from, to: m.to, days, current: i === all.length - 1 && !p.endDate,
       kg, pctPerWeek: kg !== null && a ? ((kg / a) * 100 * 7) / days : null,
-      strength: days >= 14 ? around(o.map, m.from, m.to) : null,
+      strength: days >= 14 && lifts.length >= 2 ? median(lifts.map((x) => x.ratio)) : null, lifts,
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),
       protein: prot.length >= 5 ? prot.reduce((x, y) => x + y, 0) / prot.length : null,
@@ -129,19 +134,75 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
   });
 }
 
-/** The two weeks before a step against its own last two weeks, so a change lands on the dose it happened on. */
-function around(map: SessionMap, from: Day, to: Day): number | null {
-  const rs: number[] = [];
-  for (const all of map.values()) {
+export interface LiftChange { exercise: Exercise; ratio: number; /** how it was already moving in the month before the step; null when there is too little to say */ before: number | null }
+const NAMED = 0.95;
+/** Lifts far enough down over a step to be named. Single lifts swing more than the middle of them all, so the bar is higher. */
+export const fell = (xs: LiftChange[]) => xs.filter((x) => x.ratio <= NAMED).sort((a, b) => a.ratio - b.ratio);
+
+/** Two stretches of one lift, read as the best of the same number of sessions. Null under two on either side. */
+function change(a: Session[], b: Session[]): number | null {
+  if (a.length < 2 || b.length < 2) return null;
+  const k = Math.min(a.length, b.length);
+  const r = (f: 'best' | 'plain') => bestOf(b.map((s) => s[f].est), k) / bestOf(a.map((s) => s[f].est), k);
+  const some = [...a, ...b].filter((s) => s.best.rir !== undefined).length;
+  return some > 0 && some < a.length + b.length ? smaller(r('best'), r('plain')) : r('best');
+}
+/** The two weeks before a step against its own last two weeks, lift by lift, so a change lands on the dose it happened on. */
+function around(d: Data, map: SessionMap, from: Day, to: Day): LiftChange[] {
+  const out: LiftChange[] = [];
+  for (const [id, all] of map) {
     const hard = all.filter((s) => !s.easy);
-    const a = hard.filter((s) => s.day >= addDays(from, -14) && s.day < from), b = hard.filter((s) => s.day > addDays(to, -14) && s.day <= to);
-    if (a.length < 2 || b.length < 2) continue;
-    const k = Math.min(a.length, b.length);
-    const r = (f: 'best' | 'plain') => bestOf(b.map((s) => s[f].est), k) / bestOf(a.map((s) => s[f].est), k);
-    const some = [...a, ...b].filter((s) => s.best.rir !== undefined).length;
-    rs.push(some > 0 && some < a.length + b.length ? smaller(r('best'), r('plain')) : r('best'));
+    const cut = (x: Day, y: Day) => hard.filter((s) => s.day >= x && s.day <= y);
+    const prior = cut(addDays(from, -14), addDays(from, -1)), late = addDays(to, -13);
+    const ratio = change(prior, cut(late > from ? late : from, to));
+    if (ratio !== null) out.push({ exercise: d.exercises.find((e) => e.id === id)!, ratio, before: change(cut(addDays(from, -28), addDays(from, -15)), prior) });
   }
-  return rs.length >= 2 ? median(rs) : null;
+  return out;
+}
+
+export interface DoseCheck { amount: number; day: number; /** two full weeks are in, so both sides are the same length */ full: boolean; lifts: LiftChange[]; trained: number; down: LiftChange[]; ends: Day }
+/** While a dose is new: which lifts have been done twice on it, and how they compare with the two weeks before. */
+export function doseCheck(d: Data, p: Protocol, o: Overview): DoseCheck | null {
+  const rows = byDose(d, p, o), now = rows.at(-1);
+  if (!now?.current || rows.length < 2 || now.days > 28 || now.step.amount === rows.at(-2)!.step.amount) return null;
+  const trained = [...o.map.values()].filter((all) => all.filter((s) => !s.easy && s.day >= addDays(now.from, -14) && s.day < now.from).length >= 2).length;
+  if (!trained) return null;
+  return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts: now.lifts, trained, down: fell(now.lifts), ends: addDays(now.from, 13) };
+}
+
+export interface ThenNow { exercise: Exercise; then: Best; now: Best; thenKg: number; nowKg: number; gain: number }
+/**
+ * Pairs of sets on one lift where the later one is at least as heavy for at least as many reps, lifted by a lighter
+ * body. Nothing is estimated: both sets happened.
+ */
+export function thenAndNow(d: Data, o: Overview): ThenNow[] {
+  const tr = trend(weighIns(d.body)), out: ThenNow[] = [];
+  for (const l of o.strength.lifts) {
+    if (l.since || !l.base) continue;
+    const all = o.map.get(l.exercise.id) ?? [];
+    const then = baseline(all, o.start).map((s) => s.plain).reduce((m, s) => (s.est > m.est ? s : m));
+    const thenKg = weightOn(then.day, tr);
+    if (!thenKg) continue;
+    const helped = l.exercise.kind === 'assisted';
+    const hits = all.filter((s) => s.day > addDays(o.asOf, -RECENT_DAYS) && s.day > then.day).map((s) => s.plain).filter((s) => (helped ? s.kg <= then.kg + 0.01 : s.kg >= then.kg - 0.01) && s.reps >= then.reps);
+    const now = hits.sort((a, b) => b.est - a.est)[0];
+    const nowKg = now && weightOn(now.day, tr);
+    if (!nowKg || nowKg > thenKg * 0.98) continue;
+    out.push({ exercise: l.exercise, then, now, thenKg, nowKg, gain: now.est / nowKg / (then.est / thenKg) });
+  }
+  return out.sort((a, b) => b.gain - a.gain);
+}
+
+/** Before there are enough sessions for a line: the clearest step up so far, set against set. */
+export function firstWin(o: Overview): { exercise: Exercise; then: Best; now: Best } | null {
+  let hit: { exercise: Exercise; then: Best; now: Best } | null = null, best = 1;
+  for (const l of o.strength.lifts) {
+    const all = (o.map.get(l.exercise.id) ?? []).filter((s) => !s.easy);
+    if (all.length < 2 || l.exercise.kind !== 'weight') continue;
+    const then = all[0].plain, now = all.at(-1)!.plain;
+    if (now.load >= then.load && now.reps >= then.reps && now.est / then.est > best) { best = now.est / then.est; hit = { exercise: l.exercise, then, now }; }
+  }
+  return hit;
 }
 
 export interface ShotDay { day: number; sessions: number; score: number | null; feltDays: number; felt: number | null }
@@ -171,7 +232,7 @@ export function shotWeek(d: Data, p: Protocol, map: SessionMap, asOf: Day): Shot
     return n <= 6 ? n : null;
   };
   const scores: number[][] = Array.from({ length: 7 }, () => []);
-  let blocked = 0;
+  let blocked = 0, seen = 0;
   for (const w of d.workouts) {
     if (w.deleted || w.easy) continue;
     const day = w.start.slice(0, 10);
@@ -183,7 +244,7 @@ export function shotWeek(d: Data, p: Protocol, map: SessionMap, asOf: Day): Shot
       if (!me) continue;
       const near = all.filter((s) => s.workoutId !== w.id && !s.easy && Math.abs(dayNum(s.day) - dayNum(day)) <= 17);
       const other = near.filter((s) => { const x = since(s.day); return x !== null && x !== n; });
-      if (near.length >= 2 && !other.length) blocked++;
+      if (near.length >= 2) { seen++; if (other.length < 2) blocked++; }
       if (other.length >= 2) rel.push(against(me, other, (xs) => median(xs)!));
     }
     const m = median(rel);
@@ -203,6 +264,6 @@ export function shotWeek(d: Data, p: Protocol, map: SessionMap, asOf: Day): Shot
   const se = (i: number) => { const xs = scores[i], m = avg(xs)!; return xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1) / xs.length; };
   // picking the two ends out of several days inflates the gap, hence well over the usual two
   const clear = ready && spread >= 0.02 && spread > 4 * Math.sqrt(se(known[0].day) + se(known.at(-1)!.day));
-  return { days, ready, clear, fixed: !ready && blocked >= 6, best: ready ? known[0] : null, worst: ready ? known.at(-1)! : null, spread };
+  return { days, ready, clear, fixed: !ready && blocked >= 6 && blocked >= seen * 0.8, best: ready ? known[0] : null, worst: ready ? known.at(-1)! : null, spread };
 }
 
