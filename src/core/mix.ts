@@ -1,6 +1,6 @@
 import type { Compound } from './compounds';
-import { addHours, fmtDay, fmtTime, fmtWeekday, hoursBetween } from './dates';
-import { gapHours } from './schedule';
+import { addHours, fmtDay, fmtTime, fmtWeekday, hoursBetween, offsetAt } from './dates';
+import { minGapHours } from './schedule';
 import type { BarrelId, Dose, DoseUnit, Protocol, Schedule, Stamp } from './types';
 import { convert, num, showDose, toMg } from './units';
 
@@ -68,19 +68,24 @@ export function checkSize(dose: number | null, unit: DoseUnit, c: Compound | nul
 
 const sayHours = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} minutes` : h < 120 ? `${Math.floor(h)} ${Math.floor(h) === 1 ? 'hour' : 'hours'}` : `${Math.floor(h / 24)} days`);
 /** Doses closer together than the plan, across midnight too. `clear` is when the label's gap is over. */
-export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c: Compound | null): (Check & { clear?: Stamp }) | null {
-  let h = Infinity, near: Dose | null = null;
-  for (const d of others) if (!d.deleted && d.protocolId === p.id && d.status === 'taken') { const x = Math.abs(hoursBetween(d.at, at)); if (x < h) { h = x; near = d; } }
+export function checkGap(p: Protocol, at: Stamp, others: Dose[], s: Schedule, c: Compound | null, same: Set<string> = new Set([p.id])): (Check & { clear?: Stamp }) | null {
+  let h = Infinity, near: Dose | null = null, moved = 0, before = true;
+  const off = offsetAt(at);
+  for (const d of others) if (!d.deleted && same.has(d.protocolId) && d.status === 'taken') {
+    // the clock can jump on a flight; the hours in between do not
+    const zone = d.off === undefined ? 0 : (d.off - off) / 60, x = hoursBetween(d.at, at) + zone;
+    if (Math.abs(x) < h) { h = Math.abs(x); near = d; moved = zone; before = x >= 0; }
+  }
   if (!near) return null;
-  const said = near.at <= at ? `Your last dose was ${sayHours(h)} before this one.` : `You have a dose logged ${sayHours(h)} after this one.`;
+  const said = before ? `Your last dose was ${sayHours(h)} before this one.` : `You have a dose logged ${sayHours(h)} after this one.`;
   if (c?.minGapH && p.route === 'injection' && h < c.minGapH) {
-    const clear = near.at <= at ? addHours(near.at, c.minGapH) : undefined;
+    const clear = before ? addHours(near.at, c.minGapH - moved) : undefined;
     return { level: 'stop', about: 'time', clear, text: `${said} The label says to leave at least ${c.minGapH} hours.${clear ? ` That is ${fmtWeekday(clear.slice(0, 10))} ${fmtDay(clear)}, ${fmtTime(clear)}.` : ''}` };
   }
   if (s.every === 'asNeeded') return null;
-  const plan = gapHours(s);
+  const plan = minGapHours(s);
   if (h >= plan * 0.4) return null;
-  return { level: plan >= 72 ? 'stop' : 'care', about: 'time', text: `${said} Your plan has them ${sayHours(plan)} apart.` };
+  return { level: plan >= 72 ? 'stop' : 'care', about: 'time', text: `${said} Your plan never has them closer than ${sayHours(plan)}.` };
 }
 
 export interface Late { hours: number; /** last moment the label allows it, when it says */ closes: Stamp | null; past: boolean }
@@ -91,14 +96,15 @@ export function lateness(slot: Stamp, next: Stamp | null, at: Stamp, c: Compound
   return { hours: hoursBetween(slot, at), closes, past: !!closes && at > closes };
 }
 
-/** Compare a dose about to be logged with the last one taken. */
+/** Compare a dose about to be logged with the last one taken and with the plan. Both, or an overdose logged once would excuse the next. */
 export function checkJump(dose: number, unit: DoseUnit, last: { amount: number; unit: DoseUnit } | null, planned: number | null): Check | null {
   const ref = last ? convert(last.amount, last.unit, unit) : null;
   if (planned !== null && Math.abs(dose - planned) <= planned * 0.001 && (ref === null || dose / ref < 5)) return null;
-  const base = ref ?? planned;
-  if (!base || !(dose > 0)) return null;
-  const x = dose / base;
-  const what = ref !== null ? 'your last dose' : 'the dose you planned';
+  if (!(dose > 0)) return null;
+  const vsLast = ref ? dose / ref : 0, vsPlan = planned ? dose / planned : 0;
+  // a step up you planned and are partway into is measured from the plan; five times either one is a stop
+  const x = Math.max(vsLast, vsPlan);
+  const what = vsLast >= vsPlan ? 'your last dose' : 'the dose you planned';
   if (x >= 5) {
     return { level: 'stop', text: `${showDose(dose, unit)} is ${num(x, 1)} times ${what}. The FDA has reports of tenfold overdoses from mixing up mg, mL and units. Read the vial and the syringe again.` };
   }

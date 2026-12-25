@@ -73,13 +73,22 @@ export function gapDays(s: Schedule): number {
 export const gapHours = (s: Schedule): number => (gapDays(s) * 24) / Math.max(1, s.times.length);
 /** How many hours late a dose can be and still be shown as waiting: halfway to the next, and never over four days. */
 export const graceHours = (s: Schedule): number => (gapDays(s) >= 5 ? 96 : gapHours(s) / 2);
+/** The closest two planned doses ever come, in hours. Monday and Tuesday is a day, whatever the average says. */
+export function minGapHours(s: Schedule): number {
+  const times = (s.times.length ? [...s.times].sort() : ['08:00']).map((t) => Number(t.slice(0, 2)) + Number(t.slice(3)) / 60);
+  let day = s.every === 'days' ? Math.max(1, s.n) : 7;
+  if (s.every === 'weekdays' && s.days.length > 1) { const ds = [...s.days].sort((a, b) => a - b); day = Math.min(...ds.map((x, i) => (i ? x - ds[i - 1] : x + 7 - ds.at(-1)!))); }
+  return Math.min(day * 24 + times[0] - times.at(-1)!, ...times.slice(1).map((t, i) => t - times[i]));
+}
+/** Label advice about a late dose is written for one shot a week, so it is only shown for that. */
+export const isWeekly = (s: Schedule) => s.every !== 'asNeeded' && Math.abs(gapHours(s) - 168) < 1;
 const slotAt = (s: Slot): Stamp => `${s.day}T${s.time}`;
 
 /** Whether a dose taken at one time could be meant for a planned one, as hours of distance. Null when it could not. */
 function reach(s: Slot, at: Stamp): number | null {
   const h = hoursBetween(slotAt(s), at); // positive is late
   const sch = s.step.schedule;
-  if (h >= 0 ? h <= Math.max(graceHours(sch), s.day === at.slice(0, 10) ? 24 : 0) : -h < gapHours(sch) / 2 || s.day === at.slice(0, 10)) return h >= 0 ? h : -h * 1.5;
+  if (h >= 0 ? h <= Math.max(graceHours(sch), s.day === at.slice(0, 10) ? 24 : 0) : -h < Math.min(gapHours(sch) / 2, 84) || s.day === at.slice(0, 10)) return h >= 0 ? h : -h * 1.5;
   return null;
 }
 
@@ -90,11 +99,15 @@ function reach(s: Slot, at: Stamp): number | null {
 export function answered(p: Protocol, doses: Dose[], from: Day, to: Day): Map<string, Dose> {
   const list = slots(p, addDays(from, -7), addDays(to, 7));
   const byKey = new Map(list.map((s) => [s.key, s]));
+  const often = p.steps.some((s) => s.schedule.times.length > 1);
   const out = new Map<string, Dose>();
   const mine = doses.filter((d) => d.protocolId === p.id && !d.deleted).sort((a, b) => a.at.localeCompare(b.at));
   const loose: Dose[] = [];
   for (const d of mine) {
-    if (d.slot && byKey.has(d.slot) && !out.has(d.slot)) out.set(d.slot, d);
+    const was = d.slot ? out.get(d.slot) : undefined;
+    // skipped in the morning and taken after all: the dose taken is the answer
+    if (was && was.status !== d.status) { if (d.status === 'taken') out.set(d.slot!, d); }
+    else if (d.slot && byKey.has(d.slot) && !was) out.set(d.slot, d);
     else loose.push(d);
   }
   for (const d of loose) {
@@ -104,8 +117,8 @@ export function answered(p: Protocol, doses: Dose[], from: Day, to: Day): Map<st
       if (out.has(s.key)) continue;
       const h = reach(s, d.at);
       if (h === null || h >= bestD) continue;
-      // it answered a time that has since been moved: a morning dose is not this evening's
-      if (d.slot && d.slot.slice(0, 10) === s.day && Math.abs(hoursBetween(d.slot.replace('#', 'T'), slotAt(s))) > 6) continue;
+      // it answered one of several times that has since been moved: a morning dose is not this evening's
+      if (often && d.slot && d.slot.slice(0, 10) === s.day && Math.abs(hoursBetween(d.slot.replace('#', 'T'), slotAt(s))) > 6) continue;
       best = s; bestD = h;
     }
     if (best) out.set(best.key, d);
@@ -120,7 +133,7 @@ export function matchSlot(p: Protocol, doses: Dose[], at: Stamp): string | undef
   let best: string | undefined;
   let bestD = Infinity;
   for (const s of slots(p, addDays(day, -14), addDays(day, 14))) {
-    if (done.has(s.key)) continue;
+    if (done.has(s.key) && !(done.get(s.key)!.status === 'skipped' && s.day === day)) continue;
     const h = reach(s, at);
     if (h !== null && h < bestD) { best = s.key; bestD = h; }
   }
@@ -210,11 +223,16 @@ export function saySchedule(s: Schedule): string {
 export const midSchedule = (s: Schedule) => saySchedule(s).replace(/^(Every|Once|As|Weekdays)/, (x) => x.toLowerCase());
 export const sayTimes = (s: Schedule) => list(s.times.map(fmtTime));
 
-/** Hours since the last dose taken, or null. */
-export function lastTaken(p: Protocol, doses: Dose[], before?: Stamp): Dose | null {
+/** Every entry for the same drug. Someone with a pen and a vial of it can have two, and a dose of one is a dose of the other. */
+export function kin(p: Protocol, all: Protocol[]): Set<string> {
+  const name = (x: Protocol) => x.name.trim().toLowerCase();
+  return new Set([p.id, ...all.filter((x) => !x.deleted && x.route === p.route && (p.compoundId ? x.compoundId === p.compoundId : !x.compoundId && name(x) === name(p))).map((x) => x.id)]);
+}
+/** The last dose taken, or null. */
+export function lastTaken(p: Protocol, doses: Dose[], before?: Stamp, same: Set<string> = new Set([p.id])): Dose | null {
   let hit: Dose | null = null;
   for (const d of doses) {
-    if (d.deleted || d.protocolId !== p.id || d.status !== 'taken') continue;
+    if (d.deleted || !same.has(d.protocolId) || d.status !== 'taken') continue;
     if (before && d.at > before) continue;
     if (!hit || d.at > hit.at) hit = d;
   }

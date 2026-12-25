@@ -76,18 +76,21 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   const show = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v.toFixed(4))));
   const [text, setText] = useState(show(value));
   const own = useRef<number | null | undefined>(value);
-  useEffect(() => { if (value !== own.current) { own.current = value; setText(show(value)); } }, [value]);
+  // a parent that keeps 0 for "nothing yet" must not wipe what is half typed
+  useEffect(() => { if (own.current === null && value === 0) return; if (value !== own.current) { own.current = value; setText(show(value)); } }, [value]);
   const either = !int && ambiguous(text);
-  const read = (t: string) => (!int && ambiguous(t) ? null : parseNum(t));
+  /** three and a half days is not four: a field that wants a whole number says so and waits */
+  const read = (t: string) => { const n = !int && ambiguous(t) ? null : parseNum(t); return int && n !== null && !Number.isInteger(n) ? null : n; };
+  const part = !!int && !/^\d*$/.test(text.trim()) && parseNum(text) !== null;
   const bad = text.trim() !== '' && read(text) === null;
   const uid = useId();
   return (
     <span class={`num${big ? ' big' : ''}${bad ? ' bad' : ''}`}>
       <input id={id} aria-label={label} aria-invalid={bad || undefined} aria-describedby={[unit && `${uid}-u`, describedBy, bad && `${uid}-e`].filter(Boolean).join(' ') || undefined} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
         onFocus={(e) => e.currentTarget.select()} onBlur={onBlur}
-        onInput={(e) => { const t = e.currentTarget.value; setText(t); let n = read(t); if (n !== null && int) n = Math.round(n); if (keep && n === null && t.trim()) return; own.current = n; onChange(n); }} />
+        onInput={(e) => { const t = e.currentTarget.value; setText(t); const n = read(t); if (keep && n === null && t.trim()) return; own.current = n; onChange(n); }} />
       {unit && <span class="unit" id={`${uid}-u`}>{unit}</span>}
-      {bad && !either && <span class="err" id={`${uid}-e`} role="alert">Not a number</span>}
+      {bad && !either && <span class="err" id={`${uid}-e`} role="alert">{part ? 'Whole numbers only' : 'Not a number'}</span>}
       {either && <span class="err" id={`${uid}-e`} role="alert">{text.trim().replace(',', '.').replace(/0+$/, '')} or {text.trim().replace(',', '')}? Use a point for decimals and no comma.</span>}
     </span>
   );

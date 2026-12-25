@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, relDay } from '../core/dates';
 import { APPROVAL_WORD, CHECKED, compound, PILL, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
 import { adherence, answered, dueOn, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
-import { holder, holders, plan, portion } from '../core/portion';
+import { holder, holders, needsMix, plan, portion } from '../core/portion';
 import { siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
@@ -74,7 +74,8 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
   const color = edit?.color ?? [0, 1, 2, 3, 4, 5, 6].find((i) => !live.some((p) => p.color === i && isRunning(p, day.value))) ?? live.length % 7;
   const make = (): Protocol => ({ ...edit, id: edit?.id ?? newId, updatedAt: 0, name: name.trim(), compoundId: picked.c?.id ?? null, route, unit, steps: edit?.steps ?? [{ id: uid(), from, amount: amount ?? 0, schedule: sch }], endDate: edit?.endDate ?? null, color, ...(notes.trim() ? { notes: notes.trim() } : {}) });
   const past = !edit && from < day.value && !schErr && sch.every !== 'asNeeded' ? slots(make(), from, addDays(day.value, -1)) : [];
-  const size = edit ? null : checkSize(amount, unit, picked.c);
+  const cur = edit && stepNear(edit, day.value);
+  const size = edit ? (unit !== edit.unit ? checkSize(cur!.amount, unit, picked.c) : null) : checkSize(amount, unit, picked.c);
   const blocked = size?.level === 'stop' && !sure;
   const badAmt = !edit && !(amount && amount > 0);
   const used = edit && data.value.doses.some((x) => !x.deleted && x.protocolId === edit.id);
@@ -102,7 +103,9 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
         {past.length > 0 && <Switch label={`Log the ${past.length} ${past.length === 1 ? 'dose' : 'doses'} since then as taken`} hint="At this amount. If your dose changed on the way, add the changes afterwards and correct any that differ." on={fill} onChange={setFill} />}
       </>}
       {picked.c && !edit && <><h3 class="sub">Check these with your prescriber</h3><Facts c={picked.c} brief /></>}
-      {edit && <Field label="Unit" hint={used ? 'Fixed once doses are logged, so old entries keep their meaning.' : undefined}>{(id, h) => <select id={id} aria-describedby={h} disabled={!!used} value={unit} onChange={(e) => setUnit(e.currentTarget.value as DoseUnit)}>{UNITS.map((u) => <option key={u.v}>{u.v}</option>)}</select>}</Field>}
+      {edit && <Field label="Unit" hint={used ? 'Fixed once doses are logged, so old entries keep their meaning.' : undefined}>{(id, h) => <select id={id} aria-describedby={h} disabled={!!used} value={unit} onChange={(e) => { setUnit(e.currentTarget.value as DoseUnit); setSure(false); }}>{UNITS.map((u) => <option key={u.v}>{u.v}</option>)}</select>}</Field>}
+      {edit && unit !== edit.unit && <p class="check care" role="status">The number stays: {showDose(cur!.amount, edit.unit)} becomes {showDose(cur!.amount, unit)}. If the dose itself is right, change it under Change dose instead.</p>}
+      {edit && size && <SizeCheck c={size} sure={sure} set={setSure} />}
       <Field label="Notes">{(id) => <textarea id={id} rows={2} value={notes} onInput={(e) => setNotes(e.currentTarget.value)} />}</Field>
     </Sheet>
   );
@@ -151,7 +154,8 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const ok = !!amount && amount > 0 && !err;
   const coming = ok && sch.every !== 'asNeeded' ? slots(plan2, addDays(start, -13) > t ? addDays(start, -13) : t, addDays(start > t ? start : t, 60)).slice(0, 5) : [];
   const b = barrel(settings.value.barrel);
-  const was = plan(p, d.vials, d.doses, cur.amount, t, b).text, will = ok && amount !== cur.amount ? plan(p, d.vials, d.doses, amount!, t, b).text : '';
+  const p0 = plan(p, d.vials, d.doses, cur.amount, t, b), p1 = ok && amount !== cur.amount ? plan(p, d.vials, d.doses, amount!, t, b) : null;
+  const was = p0.pick.enough ? p0.text : '', will = p1?.pick.enough ? p1.text : '';
   async function submit() {
     setTried(true);
     if (!ok || clash || blocked) return;
@@ -180,25 +184,29 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
 function RestartSheet({ p, onClose }: { p: Protocol; onClose: () => void }) {
   const t = day.value, s = stepNear(p, t), lt = lastTaken(p, data.value.doses);
   const ahead = sortedSteps(p).filter((x) => x.from > p.endDate!);
-  const to = (x: Step) => addDays(t, Math.max(1, Math.ceil(daysBetween(addDays(p.endDate!, 1), x.from) / 7)) * 7);
+  const to = (x: Step) => addDays(first, Math.max(1, Math.ceil(daysBetween(addDays(p.endDate!, 1), x.from) / 7)) * 7);
   const [cycle, setCycle] = useState<'new' | 'old'>('new');
   const [keep, setKeep] = useState(true);
+  // back before the next dose would have been due anyway: today is too soon, the old day is not
+  const n = s.schedule.every === 'days' ? s.schedule.n : 1, usual = lt ? addDays(lt.at.slice(0, 10), n) : t;
+  const early = n > 1 && usual > t;
+  const [on, setOn] = useState<'usual' | 'today'>(early ? 'usual' : 'today');
+  const first = on === 'usual' ? usual : t;
   async function go2() {
-    const steps = [...sortedSteps(p).filter((x) => x.from <= p.endDate!), { ...s, id: uid(), from: t, ...(s.schedule.cycle && cycle === 'new' ? { newCycle: true } : { newCycle: undefined }) }, ...(keep ? ahead.map((x) => ({ ...x, from: to(x) })) : [])];
-    if (await put('protocols', { ...p, endDate: null, pauses: [...(p.pauses ?? []), ...(addDays(p.endDate!, 1) <= addDays(t, -1) ? [{ from: addDays(p.endDate!, 1), to: addDays(t, -1) }] : [])], steps })) { onClose(); toast(`${p.name} restarted`, () => put('protocols', p)); }
+    const steps = [...sortedSteps(p).filter((x) => x.from <= p.endDate! && x.from !== first), { ...s, id: uid(), from: first, ...(s.schedule.cycle && cycle === 'new' ? { newCycle: true } : { newCycle: undefined }) }, ...(keep ? ahead.map((x) => ({ ...x, from: to(x) })) : [])];
+    if (await put('protocols', { ...p, endDate: null, pauses: [...(p.pauses ?? []), ...(addDays(p.endDate!, 1) <= addDays(first, -1) ? [{ from: addDays(p.endDate!, 1), to: addDays(first, -1) }] : [])], steps })) { onClose(); toast(`${p.name} restarted`, () => put('protocols', p)); }
   }
   return (
-    <Sheet title={`Restart ${p.name}`} onClose={onClose} foot={<button type="button" class="btn" onClick={go2}>Restart today at {showDose(s.amount, p.unit)}</button>}>
+    <Sheet title={`Restart ${p.name}`} onClose={onClose} foot={<button type="button" class="btn" onClick={go2}>Restart {first === t ? 'today' : sayDay(first)} at {showDose(s.amount, p.unit)}</button>}>
       <p>{lt ? `Last taken ${relDay(lt.at.slice(0, 10), t)}. ` : ''}{showDose(s.amount, p.unit)} is the dose you stopped on. After a break some labels restart lower, so ask whoever prescribes for you first. You can change the dose afterwards.</p>
+      {early && <><Seg show label="First dose" value={on} onChange={setOn} options={[{ v: 'usual', l: sayDay(usual) }, { v: 'today', l: 'Today' }]} />{on === 'today' ? <p class="check care" role="status">Your last dose was {relDay(lt!.at.slice(0, 10), t)}, and your plan has them {n} days apart.</p> : <p class="hint">That keeps the {n} days between doses.</p>}</>}
       {s.schedule.cycle && <Seg show label={`${s.schedule.cycle.on} days on, ${s.schedule.cycle.off} off`} value={cycle} onChange={setCycle} options={[{ v: 'new', l: 'Begin a new cycle today' }, { v: 'old', l: 'Carry on the old one' }]} />}
       {ahead.length > 0 && <Switch label={`Keep the ${ahead.length} planned ${ahead.length === 1 ? 'change' : 'changes'}, moved along`} hint={ahead.map((x) => `${showDose(x.amount, p.unit)}: ${fmtDay(x.from, t)} becomes ${fmtDay(to(x), t)}`).join('. ')} on={keep} onChange={setKeep} />}
     </Sheet>
   );
 }
 
-/** Injections and sprays are mixed with water. Capsules and creams are only opened. */
-export const needsWater = (r: Route) => r === 'injection' || r === 'nasal';
-export const openIt = (p: Protocol, v: Vial) => put('vials', { ...v, mixedOn: day.value, useWithinDays: needsWater(p.route) ? v.useWithinDays : null } as Vial);
+export const openIt = (p: Protocol, v: Vial) => put('vials', { ...v, mixedOn: day.value, useWithinDays: p.route === 'injection' || p.route === 'nasal' ? v.useWithinDays : null } as Vial);
 
 /** Mixing and drawing. With a vial it saves; on its own it is a calculator. */
 export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onClose: () => void }) {
@@ -223,6 +231,8 @@ export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onCl
   const back = amt && dose && want ? waterFor(amt, vu, dose, du, want, b) : null;
   const stop = checks.some((c) => c.level === 'stop');
   const [sure, setSure] = useState(false);
+  // a tick given for one set of numbers says nothing about the next
+  useEffect(() => setSure(false), [amt, vu, water, dose, du, bid]);
   async function submit() {
     if (!p || !vial || !water || !amt) return;
     if (await save([{ c: 'vials', r: { ...vial, amount: amt, unit: vu, waterMl: water, mixedOn: on, useWithinDays: keep || null, ...(nasal && spray ? { sprayMl: spray } : {}) } as Vial }], { barrel: bid })) { onClose(); toast(vial.mixedOn ? 'Vial corrected' : 'Vial mixed', () => put('vials', vial)); }
@@ -240,6 +250,7 @@ export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onCl
       {d && <div class="drawbox" aria-live="polite"><p class="drawn">Draw to <b>{num(d.units, 1)}</b> units<small> on a {barrelKind(b)} syringe</small></p><Syringe units={d.units} barrelId={bid} /><p class="hint">{sayDose(dose!, du, d, b)}</p><p class="hint">{num(Math.floor(d.dosesInVial + 1e-9), 0)} doses in the vial. Each unit on the syringe holds {showDose(convert(d.perUnit, vu, du) ?? d.perUnit, du)}.</p></div>}
       {!d && !mixed && !nasal && <p class="empty">Fill in the vial, the water and one dose to see how far to draw.</p>}
       <Checks list={checks} />
+      {d && <Pharmacy units={d.units} b={b} />}
       {vial && stop && <label class="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.currentTarget.checked)} /><span>I have checked, and this is right</span></label>}
       {!nasal && <details open={!!vial && !vial.mixedOn && !water}><summary>Not mixed yet? Choose an easy mark to draw to</summary><Field label="I want one dose to be">{(id) => <Num id={id} value={want} onChange={setWant} unit="units" />}</Field>
         {back !== null && back > 0 && <p>Add <b>{num(back, 2)} mL</b> of water.{back > 3 ? ' Many vials only hold 3 mL, so check it fits.' : ''} <button type="button" class="link" onClick={() => setWater(Number(back.toFixed(2)))}>Use this</button></p>}</details>}
@@ -254,68 +265,114 @@ function GoneSheet({ p, vial, onClose }: { p: Protocol; vial: Vial; onClose: () 
   const [on, setOn] = useState<Day>(day.value);
   return (
     <Sheet title={some ? `${showDose(l, vial.unit)} is still in it` : 'All used up?'} onClose={onClose} foot={<button type="button" class="btn" onClick={async () => { await put('vials', { ...vial, finishedOn: on, ...(some ? { thrownAway: l } : {}) } as Vial); onClose(); toast(some ? 'Marked as thrown away' : 'Marked as empty', () => put('vials', vial)); }}>{some ? 'Mark as thrown away' : 'Mark as empty'}</button>}>
-      <p>{some ? `By your log there is ${showDose(l, vial.unit)} left. If it really is empty, that is fine too: this takes it out of your stock.` : `It moves to your finished ${holder(p.route)}s, with its doses.`} You can put it back in use later.</p>
+      <p>{some ? `By your log there is ${showDose(l, vial.unit)} left. If it really is empty, that is fine too: this takes it out of your stock.` : `It moves to your finished ${holder(p.route, vial)}s, with its doses.`} You can put it back in use later.</p>
       <Field label="On">{(id) => <input id={id} type="date" max={day.value} value={on} onChange={(e) => e.currentTarget.value && setOn(e.currentTarget.value)} />}</Field>
     </Sheet>
   );
 }
 
+type Form = 'powder' | 'ready' | 'pen';
+const formOf = (v?: Vial): Form => (v?.pen ? 'pen' : v?.ready ? 'ready' : 'powder');
 function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Vial; onClose: () => void; onMix: (v: Vial) => void }) {
-  const last = vialsFor(p, data.value.vials)[0], f0 = vial ?? last;
-  const [f, setF] = useState<Vial>(vial ?? { id: uid(), updatedAt: 0, protocolId: p.id, amount: last?.amount ?? 0, unit: last?.unit ?? (p.unit === 'IU' ? 'IU' : 'mg'), waterMl: null, mixedOn: null, useWithinDays: needsWater(p.route) ? last?.useWithinDays ?? 28 : null, each: last?.each, sprayMl: last?.sprayMl, lost: 0, addedOn: day.value, blend: last?.blend });
+  const last = vialsFor(p, data.value.vials)[0], f0 = vial ?? last, t = day.value;
+  const oral = p.route === 'oral', wet = p.route === 'injection' || p.route === 'nasal';
+  const st = stepNear(p, t);
+  const [form, setForm] = useState<Form | null>(!wet ? 'powder' : f0 ? formOf(f0) : null);
+  const [pen, setPen] = useState<'single' | 'dial'>(f0?.pen ?? 'single');
+  const [f, setF] = useState<Vial>(vial ?? { id: uid(), updatedAt: 0, protocolId: p.id, amount: last?.pen === 'single' ? 0 : last?.amount ?? 0, unit: last?.unit ?? (p.unit === 'IU' ? 'IU' : p.unit === 'mcg' && !wet ? 'mcg' : 'mg'), waterMl: null, mixedOn: null, useWithinDays: wet && !last?.pen ? last?.useWithinDays ?? 28 : last?.useWithinDays ?? null, each: last?.each, sprayMl: last?.sprayMl, lost: 0, addedOn: t, blend: last?.blend });
   const [count, setCount] = useState<number | null>(1);
-  const [liquid, setLiquid] = useState(false);
-  const oral = p.route === 'oral', wet = needsWater(p.route), word = holder(p.route), t = day.value;
-  const [caps, setCaps] = useState<number | null>(oral && f0?.each ? Math.round((f0.amount / f0.each) * 100) / 100 : null);
+  /** capsules in a bottle, or pens in a box */
+  const [inside, setInside] = useState<number | null>(f0?.each ? Math.round((f0.amount / f0.each) * 100) / 100 : null);
   const [gone, setGone] = useState(false);
-  const [ml, setMl] = useState<number | null>(null);
+  const [per, setPer] = useState<'ml' | 'all'>('ml');
+  const [ml, setMl] = useState<number | null>(f0?.ready ? f0.waterMl : null);
+  const [strength, setStrength] = useState<number | null>(f0?.ready && f0.waterMl ? f0.amount / f0.waterMl : null);
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
   const set = (x: Partial<Vial>) => setF({ ...f, ...x });
+  const single = form === 'pen' && pen === 'single', dial = form === 'pen' && pen === 'dial', ready = form === 'ready', counted = oral || single;
+  const each = single && !vial && f.each === undefined ? convert(st.amount, p.unit, f.unit) ?? undefined : f.each;
+  const amount = counted ? (inside ?? 0) * (each ?? 0) : ready ? (per === 'ml' ? (strength ?? 0) * (ml ?? 0) : strength ?? 0) : f.amount;
+  const made: Vial = { ...f, amount, each: counted ? each : undefined, waterMl: ready ? ml : form === 'pen' ? null : f.waterMl, pen: form === 'pen' ? pen : undefined, ready: ready || undefined };
+  const word = holder(p.route, form ? made : null);
   // can be under zero when more was logged out of it than it held, and the correction has to start from there
   const raw = vial ? vial.amount - used(vial, data.value.doses) : null;
   const now = vial ? left(vial, data.value.doses) : null;
-  const [busy, setBusy] = useState(false);
   const [real, setReal] = useState<number | null>(now);
-  const st = stepNear(p, day.value);
   const need = convert(st.amount, p.unit, f.unit);
-  const tiny = need !== null && f.amount > 0 && need > f.amount;
-  async function submit(then?: 'mix') {
-    if (!(f.amount > 0)) return;
+  const tiny = need !== null && amount > 0 && need > amount * 1.0001 && !single;
+  const other = single && need !== null && !!each && Math.abs(need - each) > each * 0.001;
+  const b = barrel(settings.value.barrel);
+  const one = ready && p.route === 'injection' && amount > 0 && ml ? portion(made, st.amount, p.unit, p.route, b) : null;
+  const full = amount > 0 && (!ready || !!ml);
+  async function submit(then?: 'open') {
+    setTried(true);
+    if (!full || busy) return;
+    setBusy(true);
     if (vial) {
       const lost = real !== null && now !== null && Math.abs(real - now) > 1e-6 ? f.lost + (raw! - real) : f.lost;
-      if (await put('vials', { ...f, lost })) { onClose(); toast('Saved', () => put('vials', vial)); }
+      if (await put('vials', { ...made, lost })) { onClose(); toast('Saved', () => put('vials', vial)); } else setBusy(false);
       return;
     }
-    if (busy) return;
-    setBusy(true);
-    const n = Math.min(50, Math.max(1, count ?? 1));
-    const base: Vial = liquid ? { ...f, waterMl: ml, mixedOn: null } : f;
+    const n = single ? 1 : Math.min(50, Math.max(1, count ?? 1));
+    // single-use pens are ready to go: there is nothing to open ahead of time and no clock that starts
+    const base: Vial = { ...made, mixedOn: single ? t : null, useWithinDays: single ? null : made.useWithinDays };
     const all = Array.from({ length: n }, (_, i) => ({ ...base, id: i ? uid() : base.id }));
-    if ((liquid && ml) || (!wet && then)) all[0] = { ...all[0], mixedOn: t };
-    if (await save(all.map((r) => ({ c: 'vials' as const, r })))) { onClose(); if (then && wet) onMix(all[0]); else toast(n > 1 ? `${n} ${word}s added` : `${word[0].toUpperCase()}${word.slice(1)} added`); }
+    if (then && !needsMix(p.route, all[0])) all[0] = { ...all[0], mixedOn: t };
+    if (await save(all.map((r) => ({ c: 'vials' as const, r })))) { onClose(); if (then && needsMix(p.route, all[0])) onMix(all[0]); else toast(single ? `${inside} ${inside === 1 ? 'pen' : 'pens'} added` : n > 1 ? `${n} ${word}s added` : `${word[0].toUpperCase()}${word.slice(1)} added`); } else setBusy(false);
   }
   if (vial && gone) return <GoneSheet p={p} vial={vial} onClose={onClose} />;
+  const unitSeg = <Seg label="Unit" value={f.unit} onChange={(v) => set({ unit: v })} options={UNITS} />;
+  const miss = (bad: boolean, text: string) => (tried && bad ? text : null);
   return (
-    <Sheet title={vial ? `Edit ${word}` : `Add ${p.name} ${word}s`} onClose={onClose} foot={vial ? <><button type="button" class="btn ghost" onClick={async () => { const u = await remove('vials', vial.id); onClose(); toast('Deleted', u); }}>Delete</button><button type="button" class="btn" onClick={() => submit()}>Save changes</button></> : <><button type="button" class="btn ghost" disabled={!(f.amount > 0)} onClick={() => submit()}>{liquid ? 'Add' : 'Add sealed'}</button>{!liquid && <button type="button" class="btn" disabled={!(f.amount > 0)} onClick={() => submit('mix')}>Add and {wet ? 'mix' : 'open'} one</button>}</>}>
-      {oral && <Field label={`Capsules or tablets in each ${word}`}>{(id) => <Num id={id} int value={caps} onChange={(v) => { setCaps(v); set({ amount: (v ?? 0) * (f.each ?? 0) }); }} big />}</Field>}
-      <div class="two"><Field label={oral ? 'In each capsule' : `In each ${word}`}>{(id) => (oral ? <Num id={id} value={f.each} onChange={(v) => set({ each: v ?? undefined, amount: (v ?? 0) * (caps ?? 0) })} big /> : <Num id={id} value={f.amount || null} onChange={(v) => set({ amount: v ?? 0 })} big />)}</Field><Seg label="Unit" value={f.unit} onChange={(v) => set({ unit: v })} options={UNITS} /></div>
-      {tiny && <p class="check stop" role="alert">One dose of {showDose(st.amount, p.unit)} is more than this whole {word}. Check mg against mcg.</p>}
-      {need === null && <p class="check stop" role="alert">Your doses are in {p.unit}, and this vial is in {f.unit}. They cannot be compared, so the {word} would not count down.</p>}
-      {!vial && <Field label="How many">{(id) => <Num id={id} int value={count} onChange={setCount} />}</Field>}
-      {!vial && wet && <Switch label="Already liquid" hint="A pen or a ready-mixed vial, so there is no water to add." on={liquid} onChange={setLiquid} />}
-      {!vial && liquid && <Field label="Volume in each">{(id) => <Num id={id} value={ml} onChange={setMl} unit="mL" />}</Field>}
-      {p.route === 'nasal' && (vial || liquid) && <Field label="One spray gives" hint="Printed on the pump or its box, often 0.1 mL.">{(id, h) => <Num id={id} describedBy={h} value={f.sprayMl} onChange={(v) => set({ sprayMl: v ?? undefined })} unit="mL" />}</Field>}
-      {vial && vialState(vial) === 'open' && <Field label={`Left in the ${word}`} hint="Correct this if some was spilled or wasted.">{(id, h) => <Num id={id} describedBy={h} value={real} onChange={setReal} unit={f.unit} />}</Field>}
-      {vial && wet && vialState(vial) === 'open' && <button type="button" class="btn ghost wide" onClick={() => { onClose(); onMix(vial); }}>Correct the water or the date</button>}
-      {vial && vialState(vial) === 'open' && <button type="button" class="btn ghost wide" onClick={() => setGone(true)}>Empty or thrown away</button>}
-      {vial?.finishedOn && <button type="button" class="btn ghost wide" onClick={async () => { await put('vials', { ...vial, finishedOn: null, thrownAway: undefined } as Vial); onClose(); toast('Back in use', () => put('vials', vial)); }}>Put it back in use</button>}
-      <details open={!!(f.batch || f.cost || f.expiresOn || f.blend?.length)}><summary>Batch, expiry, cost, blend</summary>
-        <div class="two"><Field label="Batch or lot">{(id) => <input id={id} value={f.batch ?? ''} onInput={(e) => set({ batch: e.currentTarget.value || undefined })} />}</Field><Field label="Cost each">{(id) => <Num id={id} value={f.cost} onChange={(v) => set({ cost: v ?? undefined })} />}</Field></div>
-        <Field label="Printed expiry">{(id) => <input id={id} type="date" value={f.expiresOn ?? ''} onChange={(e) => set({ expiresOn: e.currentTarget.value || null })} />}</Field>
-        {f.expiresOn && <button type="button" class="link" onClick={() => set({ expiresOn: null })}>Clear expiry</button>}
-        <fieldset><legend>Also in the {word}</legend><p class="hint">The amount above is what your dose counts. Each part here is shown beside a dose in proportion.</p>{(f.blend ?? []).map((x, i) => <div class="blend" key={i}><input aria-label={`Blend part ${i + 1}`} placeholder="Name" value={x.name} onInput={(e) => set({ blend: f.blend!.map((y, k) => (k === i ? { ...y, name: e.currentTarget.value } : y)) })} /><Num label={`Blend part ${i + 1} amount`} unit="mg" value={x.amount || null} onChange={(v) => set({ blend: f.blend!.map((y, k) => (k === i ? { ...y, amount: v ?? 0 } : y)) })} /><button type="button" class="icon" aria-label={`Remove part ${i + 1}`} onClick={() => set({ blend: f.blend!.filter((_, k) => k !== i) })}><Icon n="x" size={16} /></button></div>)}<button type="button" class="link" onClick={() => set({ blend: [...(f.blend ?? []), { name: '', amount: 0, unit: 'mg' }] })}>Add a part</button></fieldset>
-      </details>
+    <Sheet title={vial ? `Edit ${word}${single ? 's' : ''}` : form ? `Add ${p.name} ${word}s` : `Add ${p.name}`} onClose={onClose} foot={!form ? undefined : vial ? <button type="button" class="btn" disabled={busy} onClick={() => submit()}>Save changes</button> : single ? <button type="button" class="btn" disabled={busy} onClick={() => submit()}>Add pens</button> : <><button type="button" class="btn ghost" disabled={busy} onClick={() => submit()}>Add sealed</button><button type="button" class="btn" disabled={busy} onClick={() => submit('open')}>Add and {needsMix(p.route, made) ? 'mix' : 'open'} one</button></>}>
+      {wet && !vial && (form ? <Seg show label="How it comes" value={form} onChange={(v) => setForm(v)} options={FORMS} /> : <fieldset><legend>How does it come?</legend><ul class="rows pick">{FORMS.map((o) => <li key={o.v}><button type="button" class="line" onClick={() => setForm(o.v)}><span class="grow"><b>{o.l}</b><small>{o.hint}</small></span><Icon n="next" size={18} /></button></li>)}</ul></fieldset>)}
+      {form && <>
+        {form === 'pen' && !vial && <Seg show label="Each pen" value={pen} onChange={(v) => setPen(v)} options={[{ v: 'single', l: 'Holds one dose' }, { v: 'dial', l: 'Is set to a dose' }]} />}
+        {counted && <><div class="two"><Field label={single ? 'In each pen' : 'In each capsule'} error={miss(!each, 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={each} onChange={(v) => set({ each: v ?? undefined })} big />}</Field>{unitSeg}</div>
+          <Field label={single ? 'How many pens' : `Capsules or tablets in each ${word}`} error={miss(!inside, 'Enter how many.')}>{(id, h) => <Num id={id} describedBy={h} int value={inside} onChange={setInside} big={!single} />}</Field></>}
+        {!counted && !ready && <div class="two"><Field label={`In each ${word}`} hint={dial ? 'All the doses in it together.' : undefined} error={miss(!(amount > 0), 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={f.amount || null} onChange={(v) => set({ amount: v ?? 0 })} big />}</Field>{unitSeg}</div>}
+        {ready && <>
+          <Seg show label="The label gives the amount" value={per} onChange={(v) => { setPer(v); if (strength && ml) setStrength(v === 'all' ? strength * ml : strength / ml); }} options={[{ v: 'ml', l: 'In each mL' }, { v: 'all', l: 'In the whole vial' }]} />
+          <div class="two"><Field label={per === 'ml' ? 'Strength in 1 mL' : 'In the whole vial'} error={miss(!strength, 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={strength} onChange={setStrength} big />}</Field>{unitSeg}</div>
+          <Field label="Liquid in the vial" error={miss(!ml, 'Enter how many mL are in it.')}>{(id, h) => <Num id={id} describedBy={h} value={ml} onChange={setMl} unit="mL" />}</Field>
+          {full && <p class="note" aria-live="polite"><b>{showDose(amount, f.unit)} in {num(ml!, 2)} mL, which is {showDose(amount / ml!, f.unit)} in each mL.</b> Check both against the label.{one?.draw ? ` One dose of ${showDose(st.amount, p.unit)} is ${num(one.count, 1)} units on your ${barrelKind(b)} syringe.` : ''}</p>}
+          {one?.draw && <Pharmacy units={one.count} b={b} />}
+        </>}
+        {tiny && <p class="check stop" role="alert">One dose of {showDose(st.amount, p.unit)} is more than this whole {word}. Check mg against mcg{ready ? ', and whether the label means each mL or the whole vial' : ''}.</p>}
+        {other && <p class="check care" role="status">Your plan has {showDose(st.amount, p.unit)} now. These are kept for when it reaches {showDose(each!, f.unit)}.</p>}
+        {need === null && <p class="check stop" role="alert">Your doses are in {p.unit}, and this {word} is in {f.unit}. They cannot be compared, so it would not count down.</p>}
+        {!vial && !single && <Field label={`How many ${word}s`}>{(id) => <Num id={id} int value={count} onChange={setCount} />}</Field>}
+        {p.route === 'nasal' && (vial || ready) && <Field label="One spray gives" hint="Printed on the pump or its box, often 0.1 mL.">{(id, h) => <Num id={id} describedBy={h} value={f.sprayMl} onChange={(v) => set({ sprayMl: v ?? undefined })} unit="mL" />}</Field>}
+        {(dial || ready) && <Field label="Once opened, use within" hint={dial ? 'On the leaflet that came with it. It differs from pen to pen.' : 'Go by the label. 28 days is the usual rule for opened multi-dose vials.'}>{(id, h) => <Num id={id} describedBy={h} int value={f.useWithinDays} onChange={(v) => set({ useWithinDays: v })} unit="days" />}</Field>}
+        {vial && (dial || ready || oral) && vial.mixedOn && <Field label="Opened on">{(id) => <input id={id} type="date" max={t} value={f.mixedOn ?? ''} onChange={(e) => e.currentTarget.value && set({ mixedOn: e.currentTarget.value })} />}</Field>}
+        {vial && vialState(vial) === 'open' && (counted && vial.each ? <Field label={single ? 'Pens left' : 'Left in the bottle'} hint="Correct this if some were lost or wasted.">{(id, h) => <Num id={id} describedBy={h} value={real === null ? null : real / vial.each!} onChange={(v) => setReal(v === null ? null : v * vial.each!)} />}</Field>
+          : <Field label={`Left in the ${word}`} hint="Correct this if some was spilled or wasted.">{(id, h) => <Num id={id} describedBy={h} value={real} onChange={setReal} unit={f.unit} />}</Field>)}
+        {vial && wet && needsMix(p.route, vial) && vialState(vial) === 'open' && <button type="button" class="btn ghost wide" onClick={() => { onClose(); onMix(vial); }}>Correct the water or the date</button>}
+        {vial && vialState(vial) === 'open' && <button type="button" class="btn ghost wide" onClick={() => setGone(true)}>{single ? 'All used or thrown away' : 'Empty or thrown away'}</button>}
+        {vial?.finishedOn && <button type="button" class="btn ghost wide" onClick={async () => { await put('vials', { ...vial, finishedOn: null, thrownAway: undefined } as Vial); onClose(); toast('Back in use', () => put('vials', vial)); }}>Put it back in use</button>}
+        <details open={!!(f.batch || f.cost || f.expiresOn || f.blend?.length)}><summary>{form === 'pen' ? 'Batch, expiry, cost' : 'Batch, expiry, cost, blend'}</summary>
+          <div class="two"><Field label="Batch or lot">{(id) => <input id={id} value={f.batch ?? ''} onInput={(e) => set({ batch: e.currentTarget.value || undefined })} />}</Field><Field label={single ? 'Cost of them all' : 'Cost each'}>{(id) => <Num id={id} value={f.cost} onChange={(v) => set({ cost: v ?? undefined })} />}</Field></div>
+          <Field label="Printed expiry">{(id) => <input id={id} type="date" value={f.expiresOn ?? ''} onChange={(e) => set({ expiresOn: e.currentTarget.value || null })} />}</Field>
+          {f.expiresOn && <button type="button" class="link" onClick={() => set({ expiresOn: null })}>Clear expiry</button>}
+          {form !== 'pen' && <fieldset><legend>Also in the {word}</legend><p class="hint">The amount above is what your dose counts. Each part here is shown beside a dose in proportion.</p>{(f.blend ?? []).map((x, i) => <div class="blend" key={i}><input aria-label={`Blend part ${i + 1}`} placeholder="Name" value={x.name} onInput={(e) => set({ blend: f.blend!.map((y, k) => (k === i ? { ...y, name: e.currentTarget.value } : y)) })} /><Num label={`Blend part ${i + 1} amount`} unit="mg" value={x.amount || null} onChange={(v) => set({ blend: f.blend!.map((y, k) => (k === i ? { ...y, amount: v ?? 0 } : y)) })} /><button type="button" class="icon" aria-label={`Remove part ${i + 1}`} onClick={() => set({ blend: f.blend!.filter((_, k) => k !== i) })}><Icon n="x" size={16} /></button></div>)}<button type="button" class="link" onClick={() => set({ blend: [...(f.blend ?? []), { name: '', amount: 0, unit: 'mg' }] })}>Add a part</button></fieldset>}
+        </details>
+        {vial && <button type="button" class="link bad" onClick={async () => { const u = await remove('vials', vial.id); onClose(); toast('Deleted', u); }}>Delete {single ? 'these pens' : `this ${word}`}</button>}
+      </>}
     </Sheet>
   );
+}
+const FORMS: { v: Form; l: string; hint: string }[] = [{ v: 'powder', l: 'Powder to mix', hint: 'You add bacteriostatic water' }, { v: 'ready', l: 'Ready-made liquid', hint: 'A vial you draw from with a syringe' }, { v: 'pen', l: 'Pens', hint: 'Zepbound, Wegovy, Ozempic and others' }];
+
+/** The draw worked out here against the one printed by the pharmacy. The two disagreeing is the moment to stop. */
+function Pharmacy({ units, b }: { units: number; b: ReturnType<typeof barrel> }) {
+  const [said, setSaid] = useState<number | null>(null);
+  const off = said !== null && said > 0 && Math.abs(said - units) > Math.max(0.5, units * 0.02);
+  return (<>
+    <Field label="Does your pharmacy or prescriber give a number of units?" hint="Optional, and not saved. A second check on the numbers above.">{(id, h) => <Num id={id} describedBy={h} value={said} onChange={setSaid} unit="units" />}</Field>
+    <div role="alert">{off && <p class="check stop">They say {num(said!, 1)} units and these numbers make {num(units, 1)} on a {barrelKind(b)} syringe. Do not draw until you know why. The strength, the water, the dose or the syringe is different from what they had in mind, so ask them.</p>}</div>
+    {said !== null && said > 0 && !off && <p class="check ok" role="status">Same as here.</p>}
+  </>);
 }
 
 export function Facts({ c, brief }: { c: Compound; brief?: boolean }) {
@@ -333,6 +390,7 @@ export function Facts({ c, brief }: { c: Compound; brief?: boolean }) {
   );
 }
 
+const count = (n: number, word: string) => `${num(n, 0)} ${word}${n === 1 ? '' : 's'}`;
 const span = (n: number) => (n < 14 ? `${n} ${n === 1 ? 'day' : 'days'}` : `${Math.round(n / 7)} weeks`);
 export function VialRow({ v, p, onEdit, onMix }: { v: Vial; p: Protocol; onEdit: () => void; onMix: () => void }) {
   const st = vialState(v), l = left(v, data.value.doses), until = goodUntil(v), t = day.value;
@@ -341,9 +399,9 @@ export function VialRow({ v, p, onEdit, onMix }: { v: Vial; p: Protocol; onEdit:
   return (
     <li class={`vial ${st}`}>
       <svg viewBox="0 0 28 44" width="28" height="44" aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={`var(--cap${p.color % 7})`} /><path class="glass" d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{st === 'open' && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}{st === 'sealed' && <rect class="powder" x="6" y="37" width="16" height="5" rx="1.5" />}</svg>
-      <button type="button" class="grow plain" onClick={onEdit}><b>{showDose(v.amount, v.unit)}{v.blend?.length ? ' blend' : ''}{v.batch ? <small class="lot"> batch {v.batch}</small> : null}</b>
-        <small class={old ? 'err' : ''}>{st === 'open' ? `${v.each ? `${num(l / v.each, 0)} of ${num(v.amount / v.each, 0)} capsules` : showDose(l, v.unit)} left${each ? `, ${num(Math.floor(l / each + 1e-6), 0)} doses` : ''}` : st === 'sealed' ? 'Sealed' : `${v.thrownAway ? `Thrown away ${fmtDay(v.finishedOn!, t)} with ${showDose(v.thrownAway, v.unit)} left` : `Finished ${fmtDay(v.finishedOn!, t)}`}`}{until && st !== 'finished' ? `. ${old ? 'Was good until' : 'Good until'} ${fmtDay(until, t)}` : ''}{per && st !== 'finished' ? `. ${num(per, 2)} per dose` : ''}</small></button>
-      {st === 'sealed' && <button type="button" class="btn small ghost" onClick={onMix}>{needsWater(p.route) ? 'Mix' : 'Open'}</button>}
+      <button type="button" class="grow plain" onClick={onEdit}><b>{v.pen === 'single' ? `${showDose(v.each!, v.unit)} pens` : `${showDose(v.amount, v.unit)}${v.pen ? ' pen' : ''}`}{v.blend?.length ? ' blend' : ''}{v.batch ? <small class="lot"> batch {v.batch}</small> : null}</b>
+        <small class={old ? 'err' : ''}>{st === 'open' ? `${v.each ? `${num(l / v.each, 1)} of ${num(v.amount / v.each, 0)} ${v.pen ? 'pens' : 'capsules'}` : showDose(l, v.unit)} left${each && !v.pen ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : v.pen === 'single' && each !== v.each ? `. Your dose now is ${showDose(step.amount, p.unit)}` : v.pen === 'dial' && each ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : ''}` : st === 'sealed' ? 'Sealed' : `${v.thrownAway ? `Thrown away ${fmtDay(v.finishedOn!, t)} with ${showDose(v.thrownAway, v.unit)} left` : `Finished ${fmtDay(v.finishedOn!, t)}`}`}{until && st !== 'finished' ? `. ${old ? 'Was good until' : 'Good until'} ${fmtDay(until, t)}` : ''}{per && st !== 'finished' ? `. ${num(per, 2)} per dose` : ''}</small></button>
+      {st === 'sealed' && <button type="button" class="btn small ghost" onClick={onMix}>{needsMix(p.route, v) ? 'Mix' : 'Open'}</button>}
     </li>
   );
 }
@@ -358,7 +416,7 @@ export function ProtocolPage() {
   const [edit, setEdit] = useState(false);
   const [back, setBack] = useState(false);
   const [remind, setRemind] = useState(false);
-  const mixOrOpen = async (v: Vial) => { if (needsWater(p!.route)) setMix(v); else { await openIt(p!, v); toast('Opened', () => put('vials', v)); } };
+  const mixOrOpen = async (v: Vial) => { if (needsMix(p!.route, v)) setMix(v); else { await openIt(p!, v); toast('Opened', () => put('vials', v)); } };
   const [more, setMore] = useState(12);
   const c = compound(p?.compoundId ?? null);
   const mine = useMemo(() => (p ? d.doses.filter((x) => !x.deleted && x.protocolId === p.id).sort((a, b) => b.at.localeCompare(a.at)) : []), [d.doses, p?.id]);
@@ -382,14 +440,14 @@ export function ProtocolPage() {
       <div class="stack row"><button type="button" class="btn" onClick={() => setDose({ protocol: p, slot: dueOn([p], d.doses, t).find((x) => !x.dose)?.slot })}>Log a dose</button>{live && <button type="button" class="btn ghost" onClick={() => setStep('new')}>Change dose</button>}</div>
       {nx && <p class="hint">Next dose {relDay(nx.day, t)}, {fmtTime(nx.time)}.{lt ? ` Last taken ${relDay(lt.at.slice(0, 10), t)}.` : ''} <button type="button" class="link" onClick={() => setRemind(true)}>Remind me</button></p>}
       <div class="cols">
-        <section class="block"><div class="bh"><h2>{holders(p.route)}</h2><button type="button" class="link" onClick={() => setVial('new')}>Add</button></div>
-          {vials.length ? <ul class="rows">{vials.filter((v) => vialState(v) !== 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => mixOrOpen(v)} />)}</ul> : <div class="empty"><p>Add a {holder(p.route)} and each dose you log comes out of it. You will see {p.route === 'injection' ? 'how much to draw and ' : ''}when it runs out.</p></div>}
+        <section class="block"><div class="bh"><h2>{vials.some((v) => v.pen) ? (vials.every((v) => v.pen) ? 'Pens' : 'Vials and pens') : holders(p.route)}</h2><button type="button" class="link" onClick={() => setVial('new')}>Add</button></div>
+          {vials.length ? <ul class="rows">{vials.filter((v) => vialState(v) !== 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => mixOrOpen(v)} />)}</ul> : <div class="empty"><p>Add {p.route === 'injection' ? 'your vials or pens' : `a ${holder(p.route)}`} and each dose you log comes out of {p.route === 'injection' ? 'them' : 'it'}. You will see {p.route === 'injection' ? 'how much to draw and ' : ''}when it runs out.</p></div>}
           {sup && <p class="hint">{sup.runsOut ? (sup.doses ? `Enough for ${sup.doses} more ${sup.doses === 1 ? 'dose' : 'doses'}. The first one it cannot cover is ${fmtDay(sup.runsOut, t)}.${sup.wasted ? ' Some of what you have passes its date before then.' : ''}` : 'Not enough for the next dose.') : cur?.schedule.every === 'asNeeded' ? '' : 'Enough for more than a year.'}</p>}
           {vials.some((v) => vialState(v) === 'finished') && <details><summary>Finished</summary><ul class="rows">{vials.filter((v) => vialState(v) === 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => {}} />)}</ul></details>}
         </section>
         <section class="block"><div class="bh"><h2>Doses over time</h2></div>
           <ol class="steps">{steps.map((s, i) => <li key={s.id} class={s.from > t ? 'plan' : s.id === cur?.id ? 'now' : ''}><button type="button" class="line" onClick={() => setStep(s)}><span class="grow"><b>{showDose(s.amount, p.unit)}</b><small>{saySchedule(s.schedule)}{s.schedule.every !== 'asNeeded' ? `, ${sayTimes(s.schedule)}` : ''}</small></span><small>{s.from > t ? 'Planned ' : ''}{fmtDay(s.from, t)}{steps[i + 1] ? `, ${span(runDays(p, s.from, steps[i + 1].from))}` : ''}</small></button></li>)}</ol>
-          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped on purpose` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.</p>}
+          {a.planned > 0 && <p class="hint">Last 90 days: {a.taken} of {a.planned} planned doses taken{a.skipped ? `, ${a.skipped} skipped` : ''}{a.missed ? `, ${a.missed} not logged` : ''}.</p>}
         </section>
         {(curve || c) && <section class="block"><div class="bh"><h2>Estimated level</h2></div>
           {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. It is an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}

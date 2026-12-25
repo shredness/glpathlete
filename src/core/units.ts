@@ -36,4 +36,4 @@ export function convert(v: number, from: DoseUnit, to: DoseUnit): number | null 
   if (from === 'mcg' && to === 'mg') return v / 1000;
   return null;
 }
-export const showDose = (v: number, u: DoseUnit) => `${num(v, u === 'mg' ? 3 : 1)} ${u}`;
+export const showDose = (v: number, u: DoseUnit) => `${num(v, u === 'mg' ? 4 : u === 'IU' ? 3 : 1)} ${u}`;

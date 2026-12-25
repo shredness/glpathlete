@@ -1,6 +1,6 @@
 import { addDays, daysBetween, today as now } from './dates';
 import { slots, stepNear } from './schedule';
-import type { Day, Dose, Protocol, Vial } from './types';
+import type { Day, Dose, DoseUnit, Protocol, Vial } from './types';
 import { convert } from './units';
 
 export type VialState = 'open' | 'sealed' | 'finished';
@@ -33,13 +33,15 @@ export function vialOrder(a: Vial, b: Vial): number {
   return (a.mixedOn ?? a.expiresOn ?? '9999').localeCompare(b.mixedOn ?? b.expiresOn ?? '9999') || a.addedOn.localeCompare(b.addedOn);
 }
 export const vialsFor = (p: Protocol, vials: Vial[]) => vials.filter((v) => !v.deleted && v.protocolId === p.id).sort(vialOrder);
+/** A pen with one dose in it only serves that dose: two 2.5 mg pens are not a 5 mg one. */
+export const penFits = (v: Vial, amount: number | null, unit: DoseUnit) => v.pen !== 'single' || !v.each || amount === null || Math.abs((convert(amount, unit, v.unit) ?? -1) - v.each) <= v.each * 0.001;
 export interface Pick { vial: Vial | null; /** the one to finish the dose from, when no single vial covers it */ second: Vial | null; /** how much the first gives, in the protocol's unit; under the dose when it falls short */ first: number; enough: boolean; /** more than one vial is open, so the one meant has to be named */ several: boolean }
 /**
  * Which vial a dose comes out of. One that covers the whole dose beats an older one that does not, because a draw
  * worked out for one vial is a different dose from another. A vial past its date is used only if nothing else is open.
  */
 export function pickVial(p: Protocol, vials: Vial[], doses: Dose[], amount: number | null, day: Day = now()): Pick {
-  const all = vialsFor(p, vials).filter((v) => vialState(v) === 'open' && left(v, doses) > v.amount * 1e-6);
+  const all = vialsFor(p, vials).filter((v) => vialState(v) === 'open' && left(v, doses) > v.amount * 1e-6 && penFits(v, amount, p.unit));
   const fresh = all.filter((v) => (goodUntil(v) ?? day) >= day);
   const open = fresh.length ? fresh : all;
   const has = (v: Vial) => convert(left(v, doses), v.unit, p.unit) ?? 0;
@@ -68,6 +70,7 @@ export function supply(p: Protocol, vials: Vial[], doses: Dose[], today: Day): S
     if (taken.has(s.key)) continue;
     let need = s.step.amount;
     for (const pool of pools) {
+      if (!penFits(pool.v, s.step.amount, p.unit)) continue;
       if (pool.until && pool.until < s.day) { if (pool.left > pool.v.amount * 0.01) wasted = true; continue; }
       const have = convert(pool.left, pool.v.unit, p.unit) ?? 0;
       const use = Math.min(have, need);

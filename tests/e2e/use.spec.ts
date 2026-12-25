@@ -13,8 +13,9 @@ test('from nothing: add a peptide, mix a vial, log the dose, and it is all there
   await page.getByRole('button', { name: 'Add to my plan' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Tirzepatide');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: /^Powder to mix/ }).click();
   await page.getByLabel('In each vial').fill('10');
-  await page.getByLabel('How many').fill('2');
+  await page.getByLabel('How many vials').fill('2');
   await page.getByRole('button', { name: 'Add and mix one' }).click();
   await page.getByLabel('Water added').fill('1');
   await expect(page.locator('.drawn')).toHaveText(/^Draw to 25 units/);

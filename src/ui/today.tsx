@@ -7,7 +7,7 @@ import { barrel, checkGap } from '../core/mix';
 import { plan } from '../core/portion';
 import { compound } from '../core/compounds';
 import { notices, type Notice } from '../core/notices';
-import { answered, dueOn, isRunning, lastTaken, nextSlot, sortedSteps, type Due } from '../core/schedule';
+import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, sortedSteps, type Due } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data } from '../core/types';
 import { convert, num, showDose, withKg } from '../core/units';
@@ -87,9 +87,9 @@ function DueRow({ x, onOpen }: { x: Due; onOpen: (t: DoseTarget) => void }) {
   const p = x.protocol, d = data.value;
   const done = x.dose, amount = x.slot.step.amount, t = day.value;
   const pl = done ? null : plan(p, d.vials, d.doses, amount, t, barrel(settings.value.barrel));
-  const last = done ? null : lastTaken(p, d.doses), was = last ? convert(last.amount, last.unit, p.unit) : null;
+  const same = kin(p, d.protocols), last = done ? null : lastTaken(p, d.doses, undefined, same), was = last ? convert(last.amount, last.unit, p.unit) : null;
   const changed = was !== null && Math.abs(was - amount) > amount * 0.001 ? `First at ${showDose(amount, p.unit)}. Last was ${showDose(last!.amount, last!.unit)}` : '';
-  const gap = done || x.missed ? null : checkGap(p, now(), d.doses, x.slot.step.schedule, compound(p.compoundId));
+  const gap = done || x.missed ? null : checkGap(p, now(), d.doses, x.slot.step.schedule, compound(p.compoundId), same);
   const soon = gap?.clear && gap.clear > `${x.slot.day}T${x.slot.time}` ? `Too soon until ${gap.clear.slice(0, 10) === t ? '' : `${relDay(gap.clear.slice(0, 10), t)}, `}${fmtTime(gap.clear)}` : '';
   return (
     <li class={done ? 'done' : ''}>

@@ -56,6 +56,8 @@ export interface Dose extends Rec {
   status: 'taken' | 'skipped';
   amount: number;
   unit: DoseUnit;
+  /** minutes ahead of UTC where it was taken, so hours between doses stay true across time zones */
+  off?: number;
   site?: string;
   vialId?: string;
   /** the part that came from a second vial, when one could not cover it */
@@ -80,6 +82,10 @@ export interface Vial extends Rec {
   thrownAway?: number;
   /** capsules and tablets: how much one holds, in `unit` */
   each?: number;
+  /** a pen instead of a vial: 'single' holds one dose (`each`) and is thrown away, 'dial' is set to the dose */
+  pen?: 'single' | 'dial';
+  /** came as a liquid, so nobody added water; `waterMl` is then its volume */
+  ready?: boolean;
   /** nasal sprays: mL in one spray */
   sprayMl?: number;
   /** correction for waste, in the vial's unit; positive means less left */

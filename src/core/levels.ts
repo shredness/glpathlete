@@ -1,4 +1,4 @@
-import { hoursBetween } from './dates';
+import { hoursBetween, offsetAt } from './dates';
 import type { Dose, Stamp } from './types';
 import { toMg } from './units';
 
@@ -26,9 +26,10 @@ export function remaining(t: number, halfLifeH: number, tmaxH: number): number {
 /** Estimated amount in the body at each time, in mg (or IU), summed over logged doses. */
 export function levelAt(at: Stamp, doses: Dose[], halfLifeH: number, tmaxH: number): number {
   let sum = 0;
+  const here = doses.some((d) => d.off !== undefined) ? offsetAt(at) : 0;
   for (const d of doses) {
     if (d.deleted || d.status !== 'taken') continue;
-    const h = hoursBetween(d.at, at);
+    const h = hoursBetween(d.at, at) + (d.off === undefined ? 0 : (d.off - here) / 60);
     if (h <= 0 || h > halfLifeH * 12) continue;
     sum += (toMg(d.amount, d.unit) ?? d.amount) * remaining(h, halfLifeH, tmaxH);
   }

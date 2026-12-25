@@ -2,7 +2,7 @@ import { addDays, daysBetween, fmtDay, relDay } from './dates';
 import { effectName, rate, weighIns } from './body';
 import { compound } from './compounds';
 import { byDose, doseCheck, mainProtocol, overview, thenAndNow, type Overview } from './insight';
-import { adherence, isRunning, stepOn, gapDays } from './schedule';
+import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
 import { lighterBody, reportLift, slipping, type LiftReport } from './strength';
 import type { Data, Day } from './types';
 import { holder } from './portion';
@@ -133,6 +133,15 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     });
   }
   for (const p of live) {
+    const twins = live.filter((x) => kin(p, live).has(x.id));
+    if (twins.length < 2 || twins[0].id !== p.id) continue;
+    out.push({
+      id: `twice-${twins.map((x) => x.id).join('-')}`, tone: 'look', title: `${compound(p.compoundId)?.name ?? p.name} is in your plan ${twins.length === 2 ? 'twice' : `${twins.length} times`}`,
+      body: `${twins.map((x) => `${x.name}, ${showDose(stepOn(x, today)!.amount, x.unit)}`).join(', and ')}. If one replaced the other, stop the old one. A dose logged under either counts for both when the app checks how far apart doses are.`,
+      because: 'Two running entries for the same compound, taken the same way.', go: { label: 'Open peptides', to: 'peptides' },
+    });
+  }
+  for (const p of live) {
     const a = adherence(p, d.doses, addDays(today, -45), today);
     const step = stepOn(p, today)!;
     if (a.missedRun >= 2 && gapDays(step.schedule) >= 5) {
@@ -147,9 +156,9 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const until = v && goodUntil(v);
     if (v && until && until < today) {
       olds.push({
-        id: `old-${v.id}`, tone: 'look', title: `Your ${p.name} ${holder(p.route)} is past its date`,
+        id: `old-${v.id}`, tone: 'look', title: `Your ${p.name} ${holder(p.route, v)} is past its date`,
         body: `It was good until ${fmtDay(until, today)}. Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.`,
-        because: v.mixedOn ? `Mixed ${fmtDay(v.mixedOn, today)}, with ${v.useWithinDays} days to use it.` : 'The expiry date you entered.',
+        because: v.mixedOn && v.useWithinDays ? `${v.waterMl && !v.ready ? 'Mixed' : 'Opened'} ${fmtDay(v.mixedOn, today)}, with ${v.useWithinDays} days to use it.` : 'The expiry date you entered.',
         source: { label: 'CDC on multi-dose vials', url: 'https://www.cdc.gov/injection-safety/hcp/clinical-safety' }, go: { label: 'Open vials', to: `protocol/${p.id}` },
       });
     }
