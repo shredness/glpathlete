@@ -152,7 +152,7 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const blocked = size?.level === 'stop' && !sure;
   const up = !!prev && !!amount && amount > prev.amount;
   const ok = !!amount && amount > 0 && !err;
-  const coming = ok && sch.every !== 'asNeeded' ? slots(plan2, addDays(start, -13) > t ? addDays(start, -13) : t, addDays(start > t ? start : t, 60)).slice(0, 5) : [];
+  const coming = ok && sch.every !== 'asNeeded' ? slots(plan2, addDays(start, -13) > t ? addDays(start, -13) : t, addDays(start > t ? start : t, 60)).filter((s) => !answered(plan2, d.doses, t, addDays(t, 14)).has(s.key)).slice(0, 5) : [];
   const b = barrel(settings.value.barrel);
   const p0 = plan(p, d.vials, d.doses, cur.amount, t, b), p1 = ok && amount !== cur.amount ? plan(p, d.vials, d.doses, amount!, t, b) : null;
   const was = p0.pick.enough ? p0.text : '', will = p1?.pick.enough ? p1.text : '';
@@ -381,7 +381,7 @@ export function Facts({ c, brief }: { c: Compound; brief?: boolean }) {
     <div class="facts">
       {!brief && <p>{c.what}</p>}
       <dl><div><dt>{APPROVAL_WORD[c.approval]}</dt><dd>{c.approvalNote}</dd></div>
-        {(t || !brief) && <div class={t && (c.sport === 'prohibited' || c.sport === 'unapproved') ? 'warn' : ''}><dt>{SPORT_WORD[c.sport]}</dt><dd>{c.sportNote} <Link href={USADA}>USADA, 2027 list</Link>, <Link href={GLOBAL_DRO}>Global DRO</Link></dd></div>}
+        <div class={t && (c.sport === 'prohibited' || c.sport === 'unapproved') ? 'warn' : ''}><dt>{SPORT_WORD[c.sport]}</dt><dd>{c.sportNote} <Link href={USADA}>USADA, 2027 list</Link>, <Link href={GLOBAL_DRO}>Global DRO</Link></dd></div>
         {!brief && <div><dt>{c.halfLife ? `Half-life ${c.halfLife >= 48 ? `about ${num(c.halfLife / 24, 1)} days` : c.halfLife >= 1 ? `about ${num(c.halfLife, 1)} hours` : `about ${num(c.halfLife * 60, 0)} minutes`}` : 'Half-life not established'}</dt><dd>{c.halfLifeNote} {c.source && <Link href={c.source.url}>{c.source.label}</Link>}</dd></div>}
         {c.warns && <div><dt>{brief ? 'The label warns' : 'Also on the label'}</dt>{c.warns.map((w) => <dd key={w}>{w}</dd>)}<dd>{c.source && <Link href={c.source.url}>{c.source.label}</Link>}</dd></div>}
         {!brief && c.late && <div><dt>If a weekly shot is late</dt><dd>{c.late.text} <Link href={c.late.url}>{c.late.label}</Link></dd></div>}</dl>
@@ -396,11 +396,14 @@ export function VialRow({ v, p, onEdit, onMix }: { v: Vial; p: Protocol; onEdit:
   const st = vialState(v), l = left(v, data.value.doses), until = goodUntil(v), t = day.value;
   const step = stepNear(p, t), each = convert(step.amount, p.unit, v.unit), per = costPerDose(v, step.amount, p);
   const old = st !== 'finished' && until && until < t;
+  // what is in it can outlast the date on it
+  const plannedN = st === 'open' && until && !old && each && step.schedule.every !== 'asNeeded' ? slots(p, t, until).filter((s) => !answered(p, data.value.doses, t, until).has(s.key)).length : null;
+  const fits = plannedN !== null && each && plannedN < Math.floor(l / each + 1e-6) ? plannedN : null;
   return (
     <li class={`vial ${st}`}>
       <svg viewBox="0 0 28 44" width="28" height="44" aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={`var(--cap${p.color % 7})`} /><path class="glass" d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{st === 'open' && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}{st === 'sealed' && <rect class="powder" x="6" y="37" width="16" height="5" rx="1.5" />}</svg>
       <button type="button" class="grow plain" onClick={onEdit}><b>{v.pen === 'single' ? `${showDose(v.each!, v.unit)} pens` : `${showDose(v.amount, v.unit)}${v.pen ? ' pen' : ''}`}{v.blend?.length ? ' blend' : ''}{v.batch ? <small class="lot"> batch {v.batch}</small> : null}</b>
-        <small class={old ? 'err' : ''}>{st === 'open' ? `${v.each ? `${num(l / v.each, 1)} of ${num(v.amount / v.each, 0)} ${v.pen ? 'pens' : 'capsules'}` : showDose(l, v.unit)} left${each && !v.pen ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : v.pen === 'single' && each !== v.each ? `. Your dose now is ${showDose(step.amount, p.unit)}` : v.pen === 'dial' && each ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : ''}` : st === 'sealed' ? 'Sealed' : `${v.thrownAway ? `Thrown away ${fmtDay(v.finishedOn!, t)} with ${showDose(v.thrownAway, v.unit)} left` : `Finished ${fmtDay(v.finishedOn!, t)}`}`}{until && st !== 'finished' ? `. ${old ? 'Was good until' : 'Good until'} ${fmtDay(until, t)}` : ''}{per && st !== 'finished' ? `. ${num(per, 2)} per dose` : ''}</small></button>
+        <small class={old ? 'err' : ''}>{st === 'open' ? `${v.each ? `${num(l / v.each, 1)} of ${num(v.amount / v.each, 0)} ${v.pen ? 'pens' : 'capsules'}` : showDose(l, v.unit)} left${each && !v.pen ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : v.pen === 'single' && each !== v.each ? `. Your dose now is ${showDose(step.amount, p.unit)}` : v.pen === 'dial' && each ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : ''}` : st === 'sealed' ? 'Sealed' : `${v.thrownAway ? `Thrown away ${fmtDay(v.finishedOn!, t)} with ${showDose(v.thrownAway, v.unit)} left` : `Finished ${fmtDay(v.finishedOn!, t)}`}`}{until && st !== 'finished' ? `. ${old ? 'Was good until' : 'Good until'} ${fmtDay(until, t)}${fits !== null ? `, so ${fits ? `only ${count(fits, 'planned dose')} before then` : 'before your next planned dose'}` : ''}` : ''}{per && st !== 'finished' ? `. ${num(per, 2)} per dose` : ''}</small></button>
       {st === 'sealed' && <button type="button" class="btn small ghost" onClick={onMix}>{needsMix(p.route, v) ? 'Mix' : 'Open'}</button>}
     </li>
   );

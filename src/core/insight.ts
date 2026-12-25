@@ -2,7 +2,8 @@ import { addDays, dayNum, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
 import { sortedSteps } from './schedule';
-import { against, baseline, bestOf, indexSeries, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, weightOn, type Best, type Session, type SessionMap } from './strength';
+import { against, BASE_BEFORE, baseline, bestOf, indexSeries, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
+import { convert } from './units';
 import type { Data, Day, Exercise, Protocol, Step } from './types';
 
 export interface Overview {
@@ -89,6 +90,24 @@ const weekly = (p: Protocol) => {
   return s.every === 'days' ? s.n >= 4 && s.n <= 14 : s.every === 'weekdays' && s.days.length === 1;
 };
 
+/**
+ * The doses as they were really started. A planned rise that was skipped has not happened yet, so it begins on the day
+ * the new amount was first taken. Someone who logs no doses is taken at their plan's word.
+ */
+export function stepsTaken(d: Data, p: Protocol, asOf: Day): { step: Step; from: Day }[] {
+  const steps = sortedSteps(p).filter((s) => s.from <= asOf);
+  const mine = d.doses.filter((x) => !x.deleted && x.protocolId === p.id && x.status === 'taken').map((x) => ({ day: x.at.slice(0, 10), amount: convert(x.amount, x.unit, p.unit) })).sort((a, b) => a.day.localeCompare(b.day));
+  if (!mine.length) return steps.map((step) => ({ step, from: step.from }));
+  return steps.flatMap((step, i) => {
+    const end = steps[i + 1]?.from ?? '9999';
+    const first = mine.find((x) => x.day >= addDays(step.from, -1) && x.day < end && x.amount !== null && Math.abs(x.amount - step.amount) <= step.amount * 0.001);
+    if (first) return [{ step, from: i && first.day > step.from ? first.day : step.from }];
+    // nothing at all logged in it says nothing; other amounts, or a dose still to come, say it has not begun
+    const some = mine.some((x) => x.day >= step.from && x.day < end);
+    return i === 0 || (!some && i < steps.length - 1) ? [{ step, from: step.from }] : [];
+  });
+}
+
 export interface StepRow {
   step: Step; from: Day; to: Day; days: number; current: boolean;
   kg: number | null; pctPerWeek: number | null;
@@ -101,16 +120,16 @@ export interface StepRow {
 }
 /** One row per dose: what weight, strength and side effects did while on it. */
 export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
-  const steps = sortedSteps(p).filter((s) => s.from <= o.asOf);
+  const steps = stepsTaken(d, p, o.asOf);
   // consecutive steps at the same amount are one dose
   const merged: { step: Step; from: Day; to: Day }[] = [];
-  steps.forEach((s, i) => {
+  steps.forEach(({ step: s, from }, i) => {
     const next = steps[i + 1];
     let to = next ? addDays(next.from, -1) : o.asOf;
     if (p.endDate && p.endDate < to) to = p.endDate;
     const prev = merged.at(-1);
     if (prev && prev.step.amount === s.amount) prev.to = to;
-    else merged.push({ step: s, from: s.from, to });
+    else merged.push({ step: s, from, to });
   });
   const tr = trend(weighIns(d.body));
   return merged.filter((m) => m.to >= m.from).map((m, i, all) => {
@@ -135,7 +154,8 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
 }
 
 export interface LiftChange { exercise: Exercise; ratio: number; /** how it was already moving in the month before the step; null when there is too little to say */ before: number | null }
-const NAMED = 0.95;
+/** Two sessions against two carry about 4% of noise, so at 5% a lift that did nothing was named one time in three. */
+const NAMED = 0.92;
 /** Lifts far enough down over a step to be named. Single lifts swing more than the middle of them all, so the bar is higher. */
 export const fell = (xs: LiftChange[]) => xs.filter((x) => x.ratio <= NAMED).sort((a, b) => a.ratio - b.ratio);
 
@@ -145,7 +165,8 @@ function change(a: Session[], b: Session[]): number | null {
   const k = Math.min(a.length, b.length);
   const r = (f: 'best' | 'plain') => bestOf(b.map((s) => s[f].est), k) / bestOf(a.map((s) => s[f].est), k);
   const some = [...a, ...b].filter((s) => s.best.rir !== undefined).length;
-  return some > 0 && some < a.length + b.length ? smaller(r('best'), r('plain')) : r('best');
+  const out = some > 0 && some < a.length + b.length ? smaller(r('best'), r('plain')) : r('best');
+  return tooFar(top(a)!, top(b)!, out) ? null : out;
 }
 /** The two weeks before a step against its own last two weeks, lift by lift, so a change lands on the dose it happened on. */
 function around(d: Data, map: SessionMap, from: Day, to: Day): LiftChange[] {
@@ -165,9 +186,11 @@ export interface DoseCheck { amount: number; day: number; /** two full weeks are
 export function doseCheck(d: Data, p: Protocol, o: Overview): DoseCheck | null {
   const rows = byDose(d, p, o), now = rows.at(-1);
   if (!now?.current || rows.length < 2 || now.days > 28 || now.step.amount === rows.at(-2)!.step.amount) return null;
+  // the verdict on the first two weeks stands once they are over, or it would be read again every day until it said something
+  const lifts = now.days > 14 ? around(d, o.map, now.from, addDays(now.from, 13)) : now.lifts;
   const trained = [...o.map.values()].filter((all) => all.filter((s) => !s.easy && s.day >= addDays(now.from, -14) && s.day < now.from).length >= 2).length;
   if (!trained) return null;
-  return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts: now.lifts, trained, down: fell(now.lifts), ends: addDays(now.from, 13) };
+  return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts, trained, down: fell(lifts), ends: addDays(now.from, 13) };
 }
 
 export interface ThenNow { exercise: Exercise; then: Best; now: Best; thenKg: number; nowKg: number; gain: number }
@@ -197,7 +220,7 @@ export function thenAndNow(d: Data, o: Overview): ThenNow[] {
 export function firstWin(o: Overview): { exercise: Exercise; then: Best; now: Best } | null {
   let hit: { exercise: Exercise; then: Best; now: Best } | null = null, best = 1;
   for (const l of o.strength.lifts) {
-    const all = (o.map.get(l.exercise.id) ?? []).filter((s) => !s.easy);
+    const all = (o.map.get(l.exercise.id) ?? []).filter((s) => !s.easy && s.day >= addDays(o.start, -BASE_BEFORE));
     if (all.length < 2 || l.exercise.kind !== 'weight') continue;
     const then = all[0].plain, now = all.at(-1)!.plain;
     if (now.load >= then.load && now.reps >= then.reps && now.est / then.est > best) { best = now.est / then.est; hit = { exercise: l.exercise, then, now }; }

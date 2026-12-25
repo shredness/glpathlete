@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { BackupError, makeBackup, readBackup } from '../core/backup';
 import { toCsv } from '../core/csv';
 import { empty } from '../core/defaults';
@@ -13,6 +13,8 @@ import { num } from '../core/units';
 import { data, day, eraseAll, restore, save, setSettings, settings } from '../store';
 import { download, Field, Seg, Sheet, Switch, toast } from './bits';
 import { exById, setDraft } from './workout';
+import { trend, weighIns } from '../core/body';
+import { weightOn } from '../core/strength';
 
 export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
   const [text, setText] = useState('');
@@ -31,6 +33,12 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   const oldDays = new Set(settings.value.sample ? [] : data.value.body.filter((b) => !b.deleted && b.kg).map((b) => b.id));
   const freshBody = res?.body.filter((b) => !oldDays.has(b.id)) ?? [];
   const n = fresh.length + freshBody.length;
+  const unweighed = useMemo(() => {
+    if (!res?.workouts.length) return [];
+    const ex = new Map([...data.value.exercises, ...res.newExercises].map((e) => [e.id, e])), tr = trend(weighIns(settings.value.sample ? [] : data.value.body)), miss = new Map<string, [number, number]>();
+    for (const w of res.workouts) { const has = weightOn(w.start.slice(0, 10), tr) !== null; for (const e of w.entries) { const x = ex.get(e.exerciseId); if (x && (x.kind === 'bodyweight' || x.kind === 'assisted')) { const m = miss.get(x.name) ?? [0, 0]; m[has ? 1 : 0]++; miss.set(x.name, m); } } }
+    return [...miss].filter(([, [no, yes]]) => no > yes).sort((a, b) => b[1][0] - a[1][0]).map(([k]) => k);
+  }, [res]);
   async function go() {
     setBusy(n);
     // the sample makes way first, or a real history would be thrown out with it later
@@ -52,6 +60,7 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
       {res && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
       {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop" role="alert">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
       {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
+        {unweighed.length > 0 && <p><b>{unweighed.slice(0, 5).join(', ')}{unweighed.length > 5 ? ` and ${unweighed.length - 5} more` : ''}</b> move your bodyweight, so they count toward strength only near a weigh-in, and most of these workouts have none within three weeks. Import a list of dates and weights as well, and they join in.</p>}
         {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} exercises are new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}
         {res.skipped.length > 0 && <details><summary>{res.skipped.length} rows cannot be used{res.lost.length ? `, ${res.lost.length} ${res.lost.length === 1 ? 'exercise' : 'exercises'} left out` : ''}</summary>{res.lost.length > 0 && <p>Left out altogether: {res.lost.join(', ')}.</p>}<ul>{res.skipped.slice(0, 30).map((s) => <li key={s.row}>Row {s.row}{s.name ? `, ${s.name}` : ''}: {s.why}</li>)}</ul></details>}</div>}
     </Sheet>

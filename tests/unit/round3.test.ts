@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { addDays } from '../../src/core/dates';
+import { empty } from '../../src/core/defaults';
+import { importCsv } from '../../src/core/importers';
+import { doseCheck, firstWin, overview, stepsTaken } from '../../src/core/insight';
+import { notices } from '../../src/core/notices';
 import { compound } from '../../src/core/compounds';
 import { barrel, checkGap, checkJump } from '../../src/core/mix';
 import { alongside, needsMix, plan, portion, vialName } from '../../src/core/portion';
-import { answered, dueOn, isWeekly, kin, lastTaken, matchSlot, minGapHours } from '../../src/core/schedule';
-import type { Dose, Protocol, Schedule, Vial } from '../../src/core/types';
+import { adherence, answered, dueOn, isWeekly, kin, lastTaken, matchSlot, minGapHours } from '../../src/core/schedule';
+import type { Dose, Protocol, Schedule, Vial, Workout } from '../../src/core/types';
 import { showDose } from '../../src/core/units';
 import { pickVial, supply } from '../../src/core/vials';
 
@@ -97,3 +102,47 @@ it('says so when a draw does not fit the syringe', () => {
 it('does not call a sliver of a capsule none', () => { expect(portion(V('c', { each: 10, amount: 300, waterMl: null }), 0.25, 'mg', 'oral', U100)).toMatchObject({ count: 0.025, note: expect.any(String) }); });
 it('keeps small amounts whole when it writes them', () => { expect(showDose(0.0625, 'mg')).toBe('0.0625 mg'); expect(showDose(0.125, 'IU')).toBe('0.125 IU'); });
 it('works out the rest of a blend from the part each vial gave', () => { expect(alongside(V('b', { blend: [{ name: 'X', amount: 5, unit: 'mg' }] }), 2, 'mg')).toEqual([{ name: 'X', amount: 1, unit: 'mg' }]); });
+
+describe('strength claims', () => {
+  const W = (day: string, id: string, kg: number, reps = 5, x: Partial<Workout> = {}): Workout => ({ id: `${day}-${id}`, updatedAt: 1, name: 'w', start: `${day}T10:00`, end: `${day}T11:00`, entries: [{ exerciseId: id, sets: [{ kg, reps, done: true }] }], ...x });
+  const plan = P([['2026-01-01', 2.5], ['2026-02-02', 5]]);
+  const lift = (days: [number, number, number?][], id = 'bench') => days.map(([n, kg, reps]) => W(addDays('2026-02-02', n), id, kg, reps));
+  const data = (workouts: Workout[], doses: Dose[] = []) => ({ ...empty(), protocols: [plan], workouts, doses });
+  const check = (d: ReturnType<typeof data>, day: string) => doseCheck(d, plan, overview(d, day)!);
+  it('does not name a lift for a dip that chance makes', () => {
+    const c = check(data(lift([[-10, 100], [-5, 100], [3, 94], [8, 94]])), '2026-02-16')!;
+    expect(c.lifts).toHaveLength(1); expect(c.down).toHaveLength(0);
+    expect(notices(data(lift([[-10, 100], [-5, 100], [3, 94], [8, 94]])), '2026-02-16').find((n) => n.id.startsWith('dose-'))?.title).toBe('Two weeks on 5 mg: the lift you repeated is lower');
+  });
+  it('keeps the verdict of the first two weeks', () => {
+    const w = lift([[-10, 100], [-5, 100], [3, 100], [8, 100], [16, 80], [20, 80]]);
+    expect(check(data(w), '2026-02-16')!.down).toHaveLength(0); expect(check(data(w), '2026-02-24')!.down).toHaveLength(0);
+  });
+  it('does not compare fives with twelves that closely', () => { expect(check(data(lift([[-10, 100, 5], [-5, 100, 5], [3, 77, 12], [8, 77, 12]])), '2026-02-16')!.lifts).toHaveLength(0); });
+  it('starts a dose on the day it was first taken, not the day it was planned', () => {
+    const doses = [D('2026-01-26T08:00', 2.5), D('2026-02-02T08:00', 2.5), D('2026-02-09T08:00', 5)];
+    expect(stepsTaken(data([], doses), plan, '2026-02-20').map((x) => x.from)).toEqual(['2026-01-01', '2026-02-09']);
+    expect(stepsTaken(data([], doses.slice(0, 2)), plan, '2026-02-05').map((x) => x.step.amount)).toEqual([2.5]);
+    expect(stepsTaken(data([]), plan, '2026-02-20').map((x) => x.from)).toEqual(['2026-01-01', '2026-02-02']);
+  });
+  it('does not celebrate a win from years ago', () => {
+    const d = { ...data([W('2022-01-01', 'bench', 60), W('2022-06-01', 'bench', 100)], [D('2026-01-01T08:00', 2.5)]) };
+    expect(firstWin(overview(d, '2026-01-10')!)).toBeNull();
+  });
+});
+it('counts a dose taken today, and waits for one that was not', () => {
+  const p = P([['2026-01-01', 1, every(1)]]);
+  expect(adherence(p, [D('2026-01-01T08:00', 1), D('2026-01-02T08:00', 1)], '2026-01-01', '2026-01-02')).toMatchObject({ planned: 2, taken: 2 });
+  expect(adherence(p, [D('2026-01-01T08:00', 1)], '2026-01-01', '2026-01-02')).toMatchObject({ planned: 1, taken: 1 });
+});
+describe('imports', () => {
+  const H = 'title,start_time,end_time,exercise_title,exercise_notes,set_index,set_type,weight_lbs,reps,duration_seconds\n';
+  it('keeps a note of several lines once', () => {
+    const r = importCsv(`${H}A,"25 Dec 2026, 10:00","25 Dec 2026, 11:00",Bench Press (Barbell),"Seat 4\nSeat 4 again",0,normal,100,5,\nA,"25 Dec 2026, 10:00","25 Dec 2026, 11:00",Bench Press (Barbell),"Seat 4\nSeat 4 again",1,normal,100,5,\n`, 'lb', empty().exercises, 1);
+    expect(r.workouts[0].entries[0].note).toBe('Seat 4\nSeat 4 again');
+  });
+  it('takes plank taps as reps', () => {
+    const r = importCsv(`${H}A,"25 Dec 2026, 10:00","25 Dec 2026, 11:00",Plank Taps,,0,normal,,12,\n`, 'lb', empty().exercises, 1);
+    expect(r.sets).toBe(1); expect(r.newExercises[0].kind).toBe('bodyweight');
+  });
+});

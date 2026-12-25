@@ -3,7 +3,7 @@ import { effectName, rate, weighIns } from './body';
 import { compound } from './compounds';
 import { byDose, doseCheck, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
-import { lighterBody, reportLift, slipping, type LiftReport } from './strength';
+import { lighterBody, reportLift, slipping, verdictOf, type LiftReport } from './strength';
 import type { Data, Day } from './types';
 import { holder } from './portion';
 import { convert, num, showDose, withKg } from './units';
@@ -214,13 +214,13 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   // 6. How the lifts took a new dose
   const p0 = mainProtocol(d), chk = o && p0 && isRunning(p0, today) ? doseCheck(d, p0, o) : null;
   if (chk && p0) {
-    const amt = showDose(chk.amount, p0.unit), held = chk.lifts.length - chk.down.length;
+    const amt = showDose(chk.amount, p0.unit), held = chk.lifts.filter((x) => verdictOf(x.ratio) !== 'below').length;
     const names = chk.down.map((x) => `${x.exercise.name.toLowerCase()} −${num((1 - x.ratio) * 100, 0)}%${x.before !== null && x.before <= 0.97 ? ', and it was already falling before' : ''}`).join('. ');
     const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase());
     if (chk.full && chk.lifts.length) out.push({
-      id: `dose-${p0.id}-${chk.amount}-full`, tone: chk.down.length ? 'look' : 'good', title: `Two weeks on ${amt}: ${chk.down.length ? `${held} of ${chk.lifts.length} lifts held` : chk.lifts.length === 1 ? 'the lift you repeated held' : `all ${chk.lifts.length} lifts held`}`,
-      body: `${names ? `${cap(names)}. ` : ''}This is what happened, not proof of why.`,
-      because: 'Each lift done at least twice in the two weeks before the change and twice in the last two weeks. A lift has to be 5% down to be named.', go: { label: 'See each dose', to: 'progress' },
+      id: `dose-${p0.id}-${chk.amount}-full`, tone: chk.down.length ? 'look' : held < chk.lifts.length ? 'todo' : 'good', title: `Two weeks on ${amt}: ${held < chk.lifts.length ? (chk.lifts.length === 1 ? 'the lift you repeated is lower' : `${held} of ${chk.lifts.length} lifts held`) : chk.lifts.length === 1 ? 'the lift you repeated held' : `all ${chk.lifts.length} lifts held`}`,
+      body: `${names ? `${cap(names)}. ` : held < chk.lifts.length ? 'None fell far enough to call it more than an off week. ' : ''}This is what happened, not proof of why.`,
+      because: 'Each lift done at least twice in the two weeks before the change and twice in the two weeks after it. A lift has to be 8% down to be named, because two sessions against two can differ by several percent on their own.', go: { label: 'See each dose', to: 'progress' },
     }); else if (!chk.full) out.push({
       id: `dose-${p0.id}-${chk.amount}-early`, tone: 'todo', title: `Day ${chk.day} on ${amt}`,
       body: `${chk.lifts.length ? `${chk.lifts.length} of ${chk.trained} lifts checked so far. ${names ? `${cap(names)}.` : 'Holding.'}` : `Do your usual lifts twice each and this will say how they took it.`} Full picture on ${fmtDay(chk.ends)}.`,
@@ -231,10 +231,13 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   // 7. Something worth being glad about, kept to one and made only of sets that happened
   if (o && o.weeks >= 4) {
     // down a month or two ago and level again now is worth more than any total
-    const back = o.strength.lifts.find((l) => !l.since && (l.verdict === 'holding' || l.verdict === 'up') && [28, 56].some((n) => {
-      const was = reportLift(l.exercise, o.map.get(l.exercise.id)!, o.start, addDays(today, -n));
+    const back = o.strength.lifts.find((l) => !l.since && (l.verdict === 'holding' || l.verdict === 'up') && [28, 56].some((n) => [n, n + 7].every((m) => {
+      // low on two readings a week apart, and not while the first weeks were still being counted
+      const day = addDays(today, -m);
+      if (day < addDays(o.start, 21)) return false;
+      const was = reportLift(l.exercise, o.map.get(l.exercise.id)!, o.start, day);
       return was.verdict === 'below' && was.ratio! <= 0.95 && !lighterBody(was);
-    }));
+    })));
     const kept = thenAndNow(d, o), tn = kept[Math.floor(daysBetween('2020-01-06', today) / 7) % Math.max(1, Math.min(3, kept.length))];
     if (back) out.push({
       id: `back-${back.exercise.id}-${today.slice(0, 7)}`, tone: 'good', title: `${back.exercise.name} is back`,

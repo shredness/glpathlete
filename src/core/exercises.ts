@@ -13,10 +13,14 @@ export const EXERCISES: Exercise[] = [
   E('press', 'Overhead press', 'Shoulders'), E('db-press', 'Dumbbell shoulder press', 'Shoulders'), E('lateral-raise', 'Lateral raise', 'Shoulders'), E('rear-delt', 'Rear delt fly', 'Shoulders'), E('face-pull', 'Face pull', 'Shoulders'),
   E('curl', 'Biceps curl', 'Arms'), E('hammer-curl', 'Hammer curl', 'Arms'), E('pushdown', 'Triceps pushdown', 'Arms'), E('skullcrusher', 'Skullcrusher', 'Arms'), E('close-grip', 'Close-grip bench press', 'Arms'),
   E('cable-crunch', 'Cable crunch', 'Core'), E('leg-raise', 'Hanging leg raise', 'Core', 'bodyweight', 0.5), E('ab-wheel', 'Ab wheel', 'Core', 'bodyweight', 0.5),
+  E('bw-squat', 'Bodyweight squat', 'Legs', 'bodyweight', 0.88), E('sit-to-stand', 'Sit to stand', 'Legs', 'bodyweight', 0.88), E('step-up', 'Step-up', 'Legs', 'bodyweight', 0.88), E('glute-bridge', 'Glute bridge', 'Legs', 'bodyweight', 0.6),
+  E('knee-push-up', 'Knee push-up', 'Chest', 'bodyweight', 0.49), E('incline-push-up', 'Incline push-up', 'Chest', 'bodyweight', 0.5), E('inverted-row', 'Inverted row', 'Back', 'bodyweight', 0.6),
   E('plank', 'Plank', 'Core', 'time'), E('side-plank', 'Side plank', 'Core', 'time'), E('dead-hang', 'Dead hang', 'Back', 'time'), E('wall-sit', 'Wall sit', 'Legs', 'time'),
   E('deadlift', 'Deadlift', 'Full body'), E('sumo', 'Sumo deadlift', 'Full body'), E('rdl', 'Romanian deadlift', 'Legs'), E('trap-bar', 'Trap bar deadlift', 'Full body'),
   E('kb-swing', 'Kettlebell swing', 'Full body'), E('kb-clean-press', 'Kettlebell clean and press', 'Full body'), E('power-clean', 'Power clean', 'Full body'), E('farmer-carry', 'Farmer carry', 'Full body'),
 ];
+/** The lifts most people would name if asked how strong they are. One of these falling is news on its own. */
+export const BIG = new Set(['squat', 'front-squat', 'bench', 'incline-bench', 'db-bench', 'deadlift', 'sumo', 'trap-bar', 'rdl', 'press', 'db-press', 'row', 'pull-up', 'chin-up', 'leg-press', 'chest-press', 'pulldown', 'hip-thrust']);
 export const STARTERS: { name: string; blurb: string; routines: Omit<Routine, 'id' | 'updatedAt' | 'order'>[] }[] = [
   {
     name: 'Two days, whole body', blurb: 'Easy to fit around a shot day', routines: [
@@ -38,6 +42,12 @@ export const STARTERS: { name: string; blurb: string; routines: Omit<Routine, 'i
       { name: 'Machines B', items: [{ exerciseId: 'goblet-squat', sets: 3, reps: 10 }, { exerciseId: 'db-press', sets: 3, reps: 10 }, { exerciseId: 'pulldown', sets: 3, reps: 10 }] },
     ],
   },
+  {
+    name: 'At home, no equipment', blurb: 'Weigh in now and then, since your body is the load', routines: [
+      { name: 'Home A', items: [{ exerciseId: 'bw-squat', sets: 3, reps: 10 }, { exerciseId: 'incline-push-up', sets: 3, reps: 8 }, { exerciseId: 'glute-bridge', sets: 3, reps: 12 }, { exerciseId: 'plank', sets: 3, reps: 20 }] },
+      { name: 'Home B', items: [{ exerciseId: 'step-up', sets: 3, reps: 8 }, { exerciseId: 'knee-push-up', sets: 3, reps: 8 }, { exerciseId: 'sit-to-stand', sets: 3, reps: 8 }, { exerciseId: 'side-plank', sets: 3, reps: 15 }] },
+    ],
+  },
 ];
 const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, (m) => ' ' + m.slice(1, -1)).replace(/[^a-z0-9]+/g, ' ').trim();
 /** Names other apps use, mapped to ours. Anything else is imported under its own name. */
@@ -49,7 +59,7 @@ const ALIASES: Record<string, string> = {
   'pull up': 'pull-up', 'pull up weighted': 'pull-up', 'chin up': 'chin-up', 'chin up weighted': 'chin-up', 'pull up assisted': 'assisted-pull-up', 'dip': 'dip', 'chest dip': 'dip', 'triceps dip': 'dip', 'chest dip weighted': 'dip', 'triceps dip weighted': 'dip',
   'triceps dip assisted': 'assisted-dip', 'chest dip assisted': 'assisted-dip', 'push up': 'push-up', 'bicep curl dumbbell': 'curl', 'hammer curl dumbbell': 'hammer-curl', 'triceps pushdown': 'pushdown',
   'triceps pushdown cable straight bar': 'pushdown', 'lateral raise dumbbell': 'lateral-raise', 'leg extension machine': 'leg-extension', 'lying leg curl machine': 'leg-curl',
-  'hip thrust barbell': 'hip-thrust', 'bulgarian split squat': 'split-squat', 'trap bar deadlift': 'trap-bar', 'hack squat machine': 'hack-squat', 'chest press machine': 'chest-press', 'face pull': 'face-pull', 'face pull cable': 'face-pull',
+  'hip thrust barbell': 'hip-thrust', 'bulgarian split squat': 'split-squat', 'trap bar deadlift': 'trap-bar', 'hack squat machine': 'hack-squat', 'chest press machine': 'chest-press', 'squat bodyweight': 'bw-squat', 'air squat': 'bw-squat', 'chair stand': 'sit-to-stand', 'step up': 'step-up', 'push up knees': 'knee-push-up', 'inverted row bodyweight': 'inverted-row', 'face pull': 'face-pull', 'face pull cable': 'face-pull',
 };
 /** Other names a lift goes by, so a search for the Hevy or Strong name finds it. */
 export const otherNames = (id: string): string => Object.keys(ALIASES).filter((k) => ALIASES[k] === id).join(' ');

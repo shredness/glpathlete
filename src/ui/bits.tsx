@@ -28,7 +28,9 @@ export function Sheet({ title, onClose, children, foot, wide }: { title: string;
   const [leaving, setLeaving] = useState(false);
   /** a stray tap outside or Escape must not throw away what was typed */
   const leave = () => { if (touched.current) setLeaving(true); else onClose(); };
-  const gone = useRef(false);
+  const gone = useRef(false), body = useRef<HTMLDivElement>(null), since = useRef(tid);
+  // the same sheet can turn into another one: start that at its top
+  useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [title]);
   /** a value that cannot be read must stop a save, not quietly save as empty */
   const hold = (e: Event) => {
     const t = (e.target as HTMLElement).closest('.sheet-foot .btn:not(.ghost)'), bad = ref.current!.querySelector<HTMLInputElement>('.num.bad input');
@@ -49,12 +51,12 @@ export function Sheet({ title, onClose, children, foot, wide }: { title: string;
   return (
     <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); leave(); }} onClose={closed} onClickCapture={hold} onMouseDown={(e) => { if (e.target === ref.current) leave(); }} onInput={mark} onClick={mark}>
       <div class="sheet-in">
-        <header class="sheet-head"><h2 id={id} tabIndex={-1} autofocus>{title}</h2><button class="icon" type="button" aria-label="Close" onClick={onClose}><Icon n="x" /></button></header>
-        <div class="sheet-body">{children}</div>
+        <header class="sheet-head"><h2 id={id} tabIndex={-1} autofocus>{title}</h2><button class="icon" type="button" aria-label="Close" onClick={leave}><Icon n="x" /></button></header>
+        <div class="sheet-body" ref={body}>{children}</div>
         {storage.value === 'full' && <p class="check stop inset" role="alert">That was not saved. This device may be out of space. Free some, then try again.</p>}
         {leaving ? <div class="sheet-foot" role="alertdialog" aria-label="Leave without saving?"><button type="button" class="btn ghost" onClick={onClose}>Leave without saving</button><button type="button" class="btn" ref={(b) => b?.focus()} onClick={() => setLeaving(false)}>Keep going</button></div> : foot && <footer class="sheet-foot">{foot}</footer>}
       </div>
-      <Toasts />
+      <Toasts after={since.current} />
     </dialog>
   );
 }
@@ -72,7 +74,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 /** Keeps what was typed as text, so "7." and "7,5" survive, and reports a number or null. */
-export function Num({ value, onChange, id, label, unit, placeholder, describedBy, big, int, onBlur, keep }: { /** saved as it is typed, so leave the last good number in place while the text cannot be read */ keep?: boolean; value: number | null | undefined; onChange: (n: number | null) => void; id?: string; label?: string; unit?: string; placeholder?: string; describedBy?: string; big?: boolean; int?: boolean; onBlur?: () => void }) {
+export function Num({ value, onChange, id, label, unit, placeholder, describedBy, big, int, onBlur, keep, onEnter }: { onEnter?: () => void; /** saved as it is typed, so leave the last good number in place while the text cannot be read */ keep?: boolean; value: number | null | undefined; onChange: (n: number | null) => void; id?: string; label?: string; unit?: string; placeholder?: string; describedBy?: string; big?: boolean; int?: boolean; onBlur?: () => void }) {
   const show = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v.toFixed(4))));
   const [text, setText] = useState(show(value));
   const own = useRef<number | null | undefined>(value);
@@ -87,7 +89,7 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   return (
     <span class={`num${big ? ' big' : ''}${bad ? ' bad' : ''}`}>
       <input id={id} aria-label={label} aria-invalid={bad || undefined} aria-describedby={[unit && `${uid}-u`, describedBy, bad && `${uid}-e`].filter(Boolean).join(' ') || undefined} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
-        onFocus={(e) => e.currentTarget.select()} onBlur={onBlur}
+        onFocus={(e) => e.currentTarget.select()} onBlur={onBlur} onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); e.currentTarget.blur(); onEnter(); } }}
         onInput={(e) => { const t = e.currentTarget.value; setText(t); const n = read(t); if (keep && n === null && t.trim()) return; own.current = n; onChange(n); }} />
       {unit && <span class="unit" id={`${uid}-u`}>{unit}</span>}
       {bad && !either && <span class="err" id={`${uid}-e`} role="alert">{part ? 'Whole numbers only' : 'Not a number'}</span>}
@@ -119,13 +121,14 @@ export function toast(text: string, undo?: () => unknown, bad = false) {
   toasts.value = [{ id, text, undo, bad }];
   // one being read or reached for stays up
   const end = () => { if (document.querySelector('.toast:hover, .toast:focus-within')) setTimeout(end, 2000); else toasts.value = toasts.value.filter((t) => t.id !== id); };
-  setTimeout(end, undo || bad ? 20_000 : 4000);
+  setTimeout(end, undo || bad ? 12_000 : 4000);
 }
 /** A plain confirmation has done its job once you move on. One with an Undo stays until its time is up. */
 export const clearToasts = () => { toasts.value = toasts.value.filter((t) => t.undo || t.bad); };
-export const Toasts = () => (
+/** Over a sheet, only what happened in that sheet: an Undo for something before it would sit on top of the fields. */
+export const Toasts = ({ after = 0 }: { after?: number }) => (
   <div class="toasts" role="status" aria-live="polite">
-    {toasts.value.map((t) => (
+    {toasts.value.filter((t) => t.id > after).map((t) => (
       <div key={t.id} class={`toast${t.bad ? ' bad' : ''}`}><span>{t.text}</span>{t.undo && <button type="button" onClick={() => { t.undo!(); toasts.value = []; }}>Undo</button>}</div>
     ))}
   </div>

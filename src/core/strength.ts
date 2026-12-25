@@ -1,5 +1,6 @@
 import { addDays, dayNum } from './dates';
 import { trend, weighIns, type Point } from './body';
+import { BIG } from './exercises';
 import type { BodyDay, Day, Exercise, Workout, WorkSet } from './types';
 
 /**
@@ -101,8 +102,6 @@ export function against(me: Session, others: Session[], pick: (xs: number[]) => 
   return mixed([me, ...others]) ? smaller(r(me, others), r(plainly([me])[0], plainly(others))) : r(me, others);
 }
 
-const top = (ss: Session[]): Best | null => ss.reduce<Best | null>((m, s) => (!m || s.best.est > m.est ? s.best : m), null);
-
 /** Sessions that define where a lift started. */
 export function baseline(all: Session[], start: Day): Session[] { return startOf(all, start).sessions; }
 function startOf(all: Session[], start: Day): { sessions: Session[]; late: boolean } {
@@ -130,6 +129,10 @@ export function bestOf(xs: number[], k: number): number {
 /** Set schemes this far apart are read by a formula that is only good to about this much between them. */
 export const REP_GAP = 4;
 export const REP_GAP_BAND = 0.1;
+
+/** Two best sets too far apart in reps for a small difference between them to mean anything. */
+export const tooFar = (a: Best, b: Best, ratio: number) => { const eff = (x: Best) => Math.min(MAX_REPS, x.reps + (x.rir ?? 0)); return Math.abs(eff(a) - eff(b)) >= REP_GAP && Math.abs(ratio - 1) < REP_GAP_BAND; };
+export const top = (ss: Session[]): Best | null => ss.reduce<Best | null>((m, s) => (!m || s.best.est > m.est ? s.best : m), null);
 
 export type Verdict = 'up' | 'holding' | 'below' | 'unclear';
 export interface LiftReport {
@@ -191,8 +194,7 @@ export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day):
   if (r.base.bw && c.now.bw) r.perKg = c.ratio / (c.now.bw / r.base.bw);
   const v = verdictOf(c.ratio);
   if (recent.length < 2) { r.why = `Needs a second session in the last ${RECENT_DAYS} days.`; return r; }
-  const eff = (b: Best) => Math.min(MAX_REPS, b.reps + (b.rir ?? 0));
-  if (Math.abs(eff(c.now) - eff(c.base)) >= REP_GAP && v !== 'holding' && Math.abs(c.ratio - 1) < REP_GAP_BAND && !(v === 'up' && c.proof)) {
+  if (v !== 'holding' && tooFar(c.now, c.base, c.ratio) && !(v === 'up' && c.proof)) {
     r.why = `Your sets went from ${c.base.reps} reps to ${c.now.reps}, too far apart to compare this closely.`;
     return r;
   }
@@ -211,6 +213,7 @@ export function slipping(all: Session[], asOf: Day): { sessions: number; drop: n
   const prior = hard.slice(0, -2).filter((s) => s.day >= addDays(last[0].day, -28));
   if (prior.length < 2) return null;
   const left = Math.max(...last.map((s) => against(s, prior, (xs) => median(xs)!)));
+  if (tooFar(top(last)!, top(prior)!, left)) return null;
   return left < 0.95 ? { sessions: 2, drop: 1 - left } : null;
 }
 
@@ -251,7 +254,7 @@ export function strengthIndex(exercises: Exercise[], map: SessionMap, start: Day
   lifts.sort((a, b) => b.totalSessions - a.totalSessions || a.exercise.name.localeCompare(b.exercise.name));
   const down = use.filter((l) => l.verdict === 'below' && !lighterBody(l)).sort((a, b) => a.ratio! - b.ratio!);
   const ratio = median(ratios);
-  return { asOf, ratio, down, split: ratio !== null && verdictOf(ratio) !== 'below' && down.length >= 2 && (down.length >= 3 || down.length >= ratios.length / 4), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0] };
+  return { asOf, ratio, down, split: ratio !== null && verdictOf(ratio) !== 'below' && down.length >= 2 && (down.length >= 3 || down.length >= ratios.length / 4) || ratio !== null && verdictOf(ratio) !== 'below' && down.some((l) => BIG.has(l.exercise.id) && l.ratio! <= 0.92), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0] };
 }
 
 /** The index at each of the given days, for a chart. */

@@ -151,7 +151,10 @@ describe('a headline that owns up', () => {
     const s = make([1, 0.85, 0.9, 1, 1.02]);
     expect(s.ratio).toBeCloseTo(1, 2); expect(s.split).toBe(true); expect(s.down.map((l) => l.exercise.id)).toEqual(['bench', 'row']);
   });
-  it('does not make a headline of one bad lift', () => { expect(make([1, 0.85, 1, 1, 1.02]).split).toBe(false); });
+  it('says so when one main lift falls well under, and leaves a small dip out of the headline', () => {
+    expect(make([1, 0.85, 1, 1, 1.02]).split).toBe(true);
+    expect(make([1, 0.95, 1, 1, 1.02]).split).toBe(false);
+  });
   it('reaches back for a lift trained too seldom for the window', () => { expect(make([1, 1, 1, 1, 1], [-45, -30]).since).toBeNull(); });
 });
 

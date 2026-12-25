@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'preact/hooks';
 import { addDays, daysBetween, fmtTime, now, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
 import { effectName } from '../core/body';
-import { firstWin, gapSeries, mainProtocol, shotWeek, type Overview } from '../core/insight';
+import { firstWin, gapSeries, stepsTaken, mainProtocol, shotWeek, type Overview } from '../core/insight';
 import { verdictOf } from '../core/strength';
 import { barrel, checkGap } from '../core/mix';
 import { plan } from '../core/portion';
 import { compound } from '../core/compounds';
 import { notices, type Notice } from '../core/notices';
-import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, sortedSteps, type Due } from '../core/schedule';
+import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, type Due } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data } from '../core/types';
 import { convert, num, showDose, withKg } from '../core/units';
@@ -24,10 +24,12 @@ import { draft, exById, nextRoutine, setText, startWorkout } from './workout';
 export function doseBands(d: Data, end: string) {
   const p = mainProtocol(d);
   if (!p) return undefined;
-  const st = sortedSteps(p).filter((s) => s.from <= end);
-  return st.map((s, i) => ({ from: s.from, to: st[i + 1]?.from ?? p.endDate ?? end, label: showDose(s.amount, p.unit) }));
+  const st = stepsTaken(d, p, end);
+  return st.map(({ step: s, from }, i) => ({ from, to: st[i + 1]?.from ?? p.endDate ?? end, label: showDose(s.amount, p.unit) }));
 }
 
+/** Whether there is a line to draw yet. Until there is, the top of the screen explains and the doses come first. */
+export const drawable = (o: Overview | null, g: ReturnType<typeof gapSeries> | null) => !!o && !!g && ((g.strength.length > 1 && o.strength.ratio !== null) || g.weight.length > 2);
 /** The sentence and picture at the top. */
 const need = (o: Overview) => {
   const l = [...o.strength.lifts].sort((a, b) => b.totalSessions - a.totalSessions)[0];
@@ -37,16 +39,17 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
   const d = data.value, o = view.value, u = settings.value.weightUnit;
   const g = useMemo(() => (o ? gapSeries(d, o) : null), [d, o]);
   const s = o?.strength.ratio ?? null;
-  const has = o && g && g.strength.length > 1 && s !== null;
-  const kg = o?.startKg && o.nowKg ? o.nowKg - o.startKg : null;
+  const kg = o?.startKg && o.nowKg && d.body.filter((b) => !b.deleted && b.kg).length > 1 ? o.nowKg - o.startKg : null;
   const wTxt = kg === null ? null : Math.abs(kg) < 0.3 ? 'Weight steady' : `${withKg(Math.abs(kg), u, 0)} ${kg < 0 ? 'lighter' : 'heavier'}`;
   const st = o?.strength, dn = st?.down.length ?? 0, v = s === null ? null : verdictOf(s);
-  const share = `${dn} of ${st?.counted} lifts ${dn === 1 ? 'is' : 'are'} down`;
-  const sTxt = s === null ? null : st!.split ? `${v === 'up' ? 'Stronger overall' : 'Holding overall'}, but ${share}` : v === 'up' ? `${num((s - 1) * 100, 0)}% stronger` : v === 'below' ? `Strength is down ${num((1 - s) * 100, 0)}%` : `Strength is holding`;
-  const bad = v === 'below' || !!st?.split, line = bad ? [sTxt, wTxt] : [wTxt, sTxt];
+  const share = dn === 1 ? `${st!.down[0].exercise.name.toLowerCase()} is down ${num((1 - st!.down[0].ratio!) * 100, 0)}%` : `${dn} of ${st?.counted} lifts are down`;
+  // all bodyweight lifts, all at least as many reps: the number is lower because the body is
+  const same = v === 'below' && dn === 0;
+  const sTxt = s === null ? null : st!.split ? `${v === 'up' ? 'Stronger overall' : 'Holding overall'}, but ${share}` : v === 'up' ? `${num((s - 1) * 100, 0)}% stronger` : same ? 'As many reps as at your start' : v === 'below' ? `Strength is down ${num((1 - s) * 100, 0)}%` : `Strength is holding`;
+  const bad = (v === 'below' && !same) || !!st?.split, line = bad ? [sTxt, wTxt] : [wTxt, sTxt];
   const old = !!o && o.strength.lifts.some((l) => l.totalSessions >= 4), since = o?.strength.since;
-  const blank = !!o && v === 'below' && !o.strength.lifts.some((l) => l.now?.rir !== undefined);
-  if (!o || (!has && !(g && g.weight.length > 2))) {
+  const blank = !!o && v === 'below' && !same && !o.strength.lifts.some((l) => l.now?.rir !== undefined);
+  if (!o || !drawable(o, g)) {
     const n = Math.max(0, ...(o?.strength.lifts.map((l) => l.totalSessions) ?? [])), kgs = d.body.some((b) => !b.deleted && b.kg), dosed = d.doses.some((x) => !x.deleted), plan = d.protocols.some((p) => !p.deleted);
     const win = o && firstWin(o), u2 = settings.value.weightUnit;
     const todo: [boolean, string, string, () => void][] = [
@@ -60,14 +63,14 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
         <svg class="dream" viewBox="0 0 340 74" aria-hidden="true"><path d="M0 22C60 20 90 26 150 21S270 17 340 14L340 62C280 58 220 48 150 38S50 26 0 22Z" /><path class="a" d="M0 22C60 20 90 26 150 21S270 17 340 14" /><path class="b" d="M0 22C50 26 80 28 150 38S280 58 340 62" /></svg>
         <p>Two lines start at 100%: your lifts and your bodyweight. The space that opens between them is what you are training for.</p>
         {win && <p class="win"><Icon n="star" size={18} /><span>{win.exercise.name} is already moving: {withKg(win.then.kg, u2)} × {win.then.reps}, then {withKg(win.now.kg, u2)} × {win.now.reps}.</span></p>}
-        <ul class="todo">{todo.map(([ok, t, sub, run]) => <li key={t} class={ok ? 'ok' : ''}><button type="button" onClick={run}><i>{ok && <Icon n="check" size={14} />}</i><span><b>{t}{ok && <span class="sr">, done</span>}</b><small>{sub}</small></span></button></li>)}</ul></section>
+        <ul class="todo">{todo.filter(([ok]) => ok).length > 0 && <li class="ok"><i><Icon n="check" size={14} /></i><span>Done: {todo.filter(([ok]) => ok).map(([, t]) => t.replace(/^./, (c) => c.toLowerCase())).join(', ')}</span></li>}{todo.filter(([ok]) => !ok).map(([, t, sub, run], i) => <li key={t} class={i ? '' : 'next'}><button type="button" onClick={run}><i /><span><b>{t}</b><small>{sub}</small></span></button></li>)}</ul></section>
     );
   }
   return (
     <section class="hero">
-      {!tall && <h1>{(sTxt ? line : [wTxt, old ? 'No lifts to compare in the last 28 days' : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
+      {!tall && <h1>{(sTxt ? line : [wTxt, old ? (o.strength.lifts.some((l) => l.recentSessions > 0) ? 'Not enough yet to compare your lifts' : 'No lifts logged in the last 28 days') : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
       <GapChart start={o.start} end={o.asOf} weight={g!.weight} strength={g!.strength} dots={g!.dots} steps={doseBands(d, o.asOf)} height={tall ? 280 : 216} />
-      <p class="sub">{`Week ${o.weeks + 1}`}{!bad && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. Pound for pound, ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (bad ? `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}` : `. The middle result of ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}`) : !old ? `. ${need(o)}` : ''}.{since ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
+      <p class="sub">{`Week ${o.weeks + 1}`}{!bad && !same && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. Pound for pound, ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (same ? '. Your body is the load on these lifts, so the line falls with your weight even while the reps hold' : bad ? `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}` : `. The middle result of ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}`) : !old ? `. ${need(o)}` : ''}.{since ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
     </section>
   );
 }
@@ -126,19 +129,26 @@ export function Today() {
   const shot = mp && lastTaken(mp, d.doses), since = shot ? daysBetween(shot.at.slice(0, 10), t) : -1;
   const usual = sw?.clear && !doneToday.length ? (since === sw.worst!.day ? `Your lifts have usually run about ${num(sw.spread * 100, 0)}% lighter ${since === 0 ? 'on shot day' : since === 1 ? 'the day after a shot' : `${since} days after a shot`}. A lighter bar today would be normal for you.` : since === sw.best!.day ? `${since === 0 ? 'Shot day' : since === 1 ? 'The day after a shot' : `${since} days after a shot`} has been your strongest day.` : '') : '';
   const effects = Object.entries(body?.effects ?? {}).filter(([, v]) => v > 0).map(([k]) => effectName(k).toLowerCase());
-  return (
-    <main>
-      <p class="date">{WEEKDAYS[weekday(t)]} {fmtDay(t)}</p>
-      <Hero onWeigh={() => setCheck(true)} onAdd={() => setAdding(true)} />
-      {urgent.map((n) => <NoticeCard key={n.id} n={n} />)}
-      <div class="cols">
-        <section class="block"><div class="bh"><h2>Doses</h2>{running.length > 0 && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
+  const line = useMemo(() => drawable(view.value, view.value ? gapSeries(d, view.value) : null), [d, view.value]);
+  // before there is a line to look at, the thing to do right now is worth more than the picture
+  const first = !line && open.length > 0;
+  const doses = (
+    <section class={`block${first ? ' before' : ''}`}><div class="bh"><h2>Doses</h2>{running.length > 0 && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
           {due.length > 0 && <ul class="rows">{due.map((x) => <DueRow key={x.protocol.id + x.slot.key} x={x} onOpen={setDose} />)}</ul>}
           {open.length > 1 && <button type="button" class="btn ghost wide" onClick={() => setAll(true)}>Log several as planned</button>}
           {!due.length && running.length > 0 && <p class="empty">Nothing due today.</p>}
           {upcoming?.n && <p class="hint">Next: {upcoming.p.name}, {showDose(upcoming.n.step.amount, upcoming.p.unit)}, {relDay(upcoming.n.day, t)}.</p>}
           {!running.length && <div class="empty"><p>Add what you take and when. Doses then show up here on their day, with how much to draw.</p><button type="button" class="btn" onClick={() => setAdding(true)}>Add a peptide</button></div>}
-        </section>
+        </section>);
+  return (
+    <main>
+      <p class="date">{WEEKDAYS[weekday(t)]} {fmtDay(t)}</p>
+      {!first && <Hero onWeigh={() => setCheck(true)} onAdd={() => setAdding(true)} />}
+      {urgent.map((n) => <NoticeCard key={n.id} n={n} />)}
+      {first && doses}
+      {first && <div><Hero onWeigh={() => setCheck(true)} onAdd={() => setAdding(true)} /></div>}
+      <div class="cols">
+        {!first && doses}
         <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
           {draft.value ? <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button> : (<>
             {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}

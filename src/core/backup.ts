@@ -114,4 +114,4 @@ export function merge(mine: Data, theirs: Data): { data: Data; changed: Partial<
   return { data, changed, count };
 }
 /** Settings from a restore: theirs, but this device's own housekeeping stays. */
-export const mergeSettings = (mine: Settings, theirs: Settings): Settings => ({ ...mine, ...theirs, lastBackup: mine.lastBackup, firstUse: mine.firstUse ?? theirs.firstUse, sample: false, onboarded: true });
+export const mergeSettings = (mine: Settings, theirs: Settings): Settings => ({ ...mine, ...theirs, lastBackup: [mine.lastBackup, theirs.lastBackup].filter(Boolean).sort().at(-1) ?? null, firstUse: mine.firstUse ?? theirs.firstUse, sample: false, onboarded: true });

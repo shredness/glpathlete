@@ -3,9 +3,10 @@ import { effectName, rate, trend, trendOn, weighIns } from '../core/body';
 import { addDays, daysBetween, fmtDay } from '../core/dates';
 import { compound } from '../core/compounds';
 import { adherence, isRunning, saySchedule, sortedSteps } from '../core/schedule';
-import { num, showDose, withKg } from '../core/units';
+import { fromKg, num, showDose, withKg } from '../core/units';
 import { data, day, settings, view } from '../store';
 import { Icon, Seg, Switch } from './bits';
+import { LineChart } from './charts';
 import { go } from './route';
 import { explain, verdictText } from './train';
 
@@ -14,7 +15,9 @@ export function Report() {
   const d = data.value, t = day.value, o = view.value, u = settings.value.weightUnit;
   const [span, setSpan] = useState('90');
   const [lifts, setLifts] = useState(true);
-  const from = span === 'all' ? o?.start ?? t : addDays(t, -Number(span));
+  // a period cannot begin before the log does, or the empty weeks read as missed ones
+  const firstDay = [...d.doses.filter((x) => !x.deleted).map((x) => x.at.slice(0, 10)), ...d.body.filter((x) => !x.deleted).map((x) => x.id), ...d.workouts.filter((x) => !x.deleted).map((x) => x.start.slice(0, 10))].sort()[0] ?? t;
+  const want = span === 'all' ? o?.start ?? t : addDays(t, -Number(span)), from = want < firstDay ? firstDay : want;
   const ps = d.protocols.filter((p) => !p.deleted && p.steps.length && (!p.endDate || p.endDate >= from));
   const pts = weighIns(d.body), tr = trend(pts), a = trendOn(tr, from) ?? tr.find((x) => x.day >= from)?.kg ?? null, b = tr.at(-1)?.kg ?? null, r = rate(pts, t);
   const body = d.body.filter((x) => !x.deleted && x.id >= from && x.id <= t);
@@ -22,6 +25,7 @@ export function Report() {
   for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v) { const e = eff.get(k) ?? [0, 0, 0]; e[v - 1]++; eff.set(k, e); }
   const answered = body.filter((x) => x.effects).length;
   const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!);
+  const inside = pts.filter((x) => x.day >= from && x.day <= t);
   const notes = body.filter((x) => x.note).slice(-8);
   return (
     <main class="report">
@@ -29,14 +33,17 @@ export function Report() {
       <div class="noprint stack"><Seg label="Period" value={span} onChange={setSpan} options={[{ v: '30', l: '30 days' }, { v: '90', l: '90 days' }, { v: 'all', l: 'Since start' }]} /><Switch label="Include lifts" on={lifts} onChange={setLifts} /><button type="button" class="btn" onClick={() => print()}>Print or save as PDF</button></div>
       <article>
         <h2>Self-reported log, {fmtDay(from, t)} to {fmtDay(t, '1999')}</h2><p class="hint">Entered by the patient in glpathlete. Not verified. {settings.value.sample ? 'This is sample data for an invented person.' : ''}</p>
+        <p class="nameline"><span>Name</span><span>Date of birth</span></p>
         <h3>Taking</h3>
         {!ps.length && <p>Nothing recorded.</p>}
         {ps.map((p) => { const a2 = adherence(p, d.doses, from > sortedSteps(p)[0].from ? from : sortedSteps(p)[0].from, t), c = compound(p.compoundId); return <div key={p.id} class="med"><p><b>{p.name}</b>, {p.route}{c ? `. ${c.approvalNote}` : ''}{isRunning(p, t) ? '' : ` Stopped ${fmtDay(p.endDate!, t)}.`}</p>
           <table><thead><tr><th scope="col">From</th><th scope="col">Dose</th><th scope="col">Schedule</th></tr></thead><tbody>{sortedSteps(p).filter((s) => s.from <= t).map((s) => <tr key={s.id}><td>{fmtDay(s.from, '1999')}</td><td>{showDose(s.amount, p.unit)}</td><td>{saySchedule(s.schedule)}</td></tr>)}</tbody></table>
           {(() => { const m = new Map<string, number>(); for (const x of d.doses) if (!x.deleted && x.protocolId === p.id && x.status === 'taken' && x.at.slice(0, 10) >= from) { const k = showDose(x.amount, x.unit); m.set(k, (m.get(k) ?? 0) + 1); } return m.size > 0 && <p>Logged as taken in this period: {[...m].map(([k, n]) => `${n} of ${k}`).join(', ')}.</p>; })()}
-          {a2.planned > 0 && <p>Against the plan: {a2.taken} of {a2.planned} planned doses logged as taken{a2.skipped ? `, ${a2.skipped} skipped` : ''}{a2.missed ? `, ${a2.missed} with no entry` : ''}.</p>}</div>; })}
+          {a2.planned > 0 && <p>Against the plan: {a2.taken} of {a2.planned} planned doses logged as taken{a2.skipped ? `, ${a2.skipped} skipped` : ''}{a2.missed ? `, ${a2.missed} with no entry` : ''}.</p>}
+          {(() => { const m = new Map<string, number>(); for (const x of d.doses) if (!x.deleted && x.protocolId === p.id && x.status === 'skipped' && x.at.slice(0, 10) >= from) { const k = x.reason?.toLowerCase() || 'no reason given'; m.set(k, (m.get(k) ?? 0) + 1); } return m.size > 0 && <p>Skipped: {[...m].map(([k, n]) => (n > 1 ? `${k} (${n} times)` : k)).join(', ')}.</p>; })()}</div>; })}
         <h3>Weight</h3><p>{a && b ? `${withKg(a, u)} to ${withKg(b, u)} (${b < a ? '−' : '+'}${num(Math.abs(b / a - 1) * 100, 1)}%), smoothed, from ${body.filter((x) => x.kg).length} weigh-ins.` : 'No weigh-ins in this period.'}{r ? ` Latest four weeks: ${r.pctPerWeek < 0 ? '−' : '+'}${num(Math.abs(r.pctPerWeek), 1)}% a week.` : ''}</p>
-        <h3>Side effects</h3>{eff.size ? <table><thead><tr><th scope="col">Effect</th><th scope="col">Mild</th><th scope="col">Moderate</th><th scope="col">Severe</th></tr></thead><tbody>{[...eff].sort((x, y) => y[1][2] * 9 + y[1][1] * 3 + y[1][0] - (x[1][2] * 9 + x[1][1] * 3 + x[1][0])).map(([k, v]) => <tr key={k}><td>{effectName(k)}</td>{v.map((n, i) => <td key={i}>{n || '–'}</td>)}</tr>)}</tbody></table> : <p>None recorded.</p>}<p>Days, out of {answered} with a check-in, over {daysBetween(from, t) + 1} days.</p>
+        {inside.length > 2 && <LineChart label="Bodyweight in this period" height={150} pts={trend(pts).filter((x) => x.day >= from).map((x) => ({ day: x.day, v: fromKg(x.kg, u) }))} dots={inside.map((x) => ({ day: x.day, v: fromKg(x.kg, u) }))} fmt={(v) => num(v, 0)} />}
+        <h3>Side effects</h3>{eff.size ? <table><thead><tr><th scope="col">Effect</th><th scope="col">Mild</th><th scope="col">Moderate</th><th scope="col">Severe</th></tr></thead><tbody>{[...eff].sort((x, y) => y[1][2] * 9 + y[1][1] * 3 + y[1][0] - (x[1][2] * 9 + x[1][1] * 3 + x[1][0])).map(([k, v]) => <tr key={k}><td>{effectName(k)}</td>{v.map((n, i) => <td key={i}>{n || '–'}</td>)}</tr>)}</tbody></table> : <p>None recorded.</p>}<p>{eff.size ? 'Counted in days. ' : ''}Side effects were filled in on {answered} of {daysBetween(from, t) + 1} days.</p>
         {prot.length > 0 && <><h3>Protein</h3><p>Average {num(prot.reduce((x, y) => x + y, 0) / prot.length, 0)} g a day over {prot.length} logged days.</p></>}
         {lifts && o && o.strength.counted > 0 && <><h3>Strength since {fmtDay(o.strength.since ?? o.start, '1999')}</h3><p>Middle result of {o.strength.counted} lifts: {num(o.strength.ratio! * 100, 0)}% of start, from estimated one-rep maxes.{o.strength.since ? ' These lifts were first logged after the start, so earlier change is not known.' : ''}</p><table><thead><tr><th scope="col">Lift</th><th scope="col">Result</th><th scope="col">Best sets</th></tr></thead><tbody>{o.strength.lifts.filter((l) => l.verdict !== 'unclear').slice(0, 10).map((l) => <tr key={l.exercise.id}><td>{l.exercise.name}</td><td>{num(l.ratio! * 100, 0)}%, {verdictText(l).toLowerCase()}</td><td>{explain(l)}</td></tr>)}</tbody></table></>}
         {notes.length > 0 && <><h3>Notes</h3><ul>{notes.map((n) => <li key={n.id}>{fmtDay(n.id, t)}: {n.note}</li>)}</ul></>}

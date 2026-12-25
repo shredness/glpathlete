@@ -169,10 +169,10 @@ export function dueOn(protocols: Protocol[], doses: Dose[], day: Day, clock = '1
 }
 
 export interface Adherence { planned: number; taken: number; skipped: number; missed: number; missedRun: number }
-/** Counts only days that have fully passed, so an evening dose is not "missed" at noon. */
+/** Today's dose counts once it is answered, so an evening dose is not "missed" at noon. */
 export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day): Adherence {
-  const list = slots(p, from, addDays(today, -1));
   const done = answered(p, doses, from, today);
+  const list = slots(p, from, today).filter((s) => s.day < today || done.has(s.key));
   const a = { planned: list.length, taken: 0, skipped: 0, missed: 0, missedRun: 0 };
   for (const s of list) {
     const d = done.get(s.key);

@@ -14,13 +14,13 @@ The app shows the same rules under You, How it works things out. The code is the
 | A lift added later | Starts from its own first two sessions | |
 | Now | Best of the last 28 days | One bad day is not a trend |
 | Equal counts | Both sides are read as the expected best of the same number of sessions | The best of ten beats the best of three by luck |
-| Rep scheme changed | A move of four reps or more needs a change of 10% before it counts | The formula drifts across rep ranges |
+| Rep scheme changed | A move of four reps or more needs a change of 10% before it counts, in every comparison here | The formula drifts across rep ranges |
 | Same reps at a lower bodyweight | Shown as strength for your size, not as new strength | Pull-ups get easier as you get lighter |
 | Holding | Within 3%, judged on the rounded figure shown | Ordinary day-to-day movement |
 | Proof | Matching the old best set outright is never "below" | A formula does not overrule a lift that happened |
 | "Under your start" | Needs two recent sessions | |
 | Headline | Median of the lifts that go back to the start; newer lifts only when none do, and it says so | One lift cannot sink or carry it |
-| Lifts down | Named in the headline when at least two are under their start and they are a quarter of the lifts, or three | A middle result can hide a bench that fell 15% |
+| Lifts down | Named in the headline when at least two are under their start and they are a quarter of the lifts, or three, or when one main lift is 8% down | A middle result can hide a bench that fell 15% |
 | Then and now | The best set of your start weeks beside a later set of at least the same weight and reps, at 2% less bodyweight or lower | Both sets happened. Nothing is estimated |
 | Best ever | Beats every earlier session after at least three, or is heavier than any set before it | |
 | Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
@@ -37,16 +37,23 @@ least 2% and more than four times the scatter: with seven days to pick from, one
 
 ## Strength on each dose
 The last two weeks on a step against the two weeks before it, for lifts done at least twice in both. The figure is
-the middle of at least two lifts. A single lift is named when it fell 5% or more, with a note if it was already
-falling in the two weeks before that. While a dose is under four weeks old the same comparison shows on Today, and
-is called complete after two weeks. It says what happened, and never that the dose did it.
+the middle of at least two lifts. A single lift is named when it fell 8% or more, with a note if it was already
+falling in the two weeks before that. In simulation, steady lifters had a lift named one time in three at 5%, and
+under one in a hundred at 8%. While a dose is under four weeks old the same comparison shows on Today. It is settled
+after two weeks and not read again, since looking every day finds something sooner or later. A planned dose begins on
+the day it was first taken: a rise that was skipped has not happened. It says what happened, and never that the dose did it.
 
 ## Doses
 - A dose change is a dated step. Adding one never changes what came before it.
 - Volume is dose ÷ vial amount × water. mg and mcg convert. IU never converts to either.
-- It stops and asks when a dose is five times the last one or more, more than the vial holds, or more than the syringe holds.
+- It stops and asks when a dose is five times the last one or the planned one, more than the vial holds, or more than the syringe holds.
 - It draws from the vial that covers the whole dose, or splits a dose over two and says how much from each.
-- Late and early are counted in hours, from the label's own limits where it has them.
+- Late and early are counted in hours, from the label's own limits where it has them. Late limits are for weekly shots
+  only, because that is what the labels cover. Each dose keeps its time zone, so a flight does not shorten the gap.
+- Two entries for the same compound, taken the same way, are one drug: a dose of either counts for both.
+- A pen that holds one dose serves only that dose. Two 2.5 mg pens are never offered as 5 mg.
+- For a ready-made liquid it asks whether the label gives mg in each mL or in the whole vial, and says both back.
+- The number of units your pharmacy gave can be typed in as a check. If it differs, the app says not to draw.
 - It warns when two doses are closer than the drug's label allows, when a jump is far larger than your last step, and
   when two incretin drugs run at once. It names the reason, never a number to take instead.
 - "2,500" is refused, because it is 2.5 in one country and 2500 in another.

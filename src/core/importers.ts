@@ -106,7 +106,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
   const rpeCol = col('rpe');
   const secCol = col('duration_seconds', 'seconds'), superCol = hevy ? col('superset_id') : -1, exNoteCol = col('exercise_notes', 'notes', 'exercise_note'), dropCol = ours ? col('drop') : -1;
   const read = new Set<string>();
-  const supers = new Map<Entry, string>();
+  const supers = new Map<Entry, string>(), notes = new Map<Entry, Set<string>>();
   const noteCol = col('description', 'workout_notes');
   const headUnit = wCol >= 0 ? (/kg/.test(head[wCol]) ? 'kg' : /lb/.test(head[wCol]) ? 'lb' : null) : null;
   res.needsUnit = !headUnit && wuCol < 0;
@@ -130,7 +130,8 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     if (!got) return void res.skipped.push({ row: i + 2, why: `Weight not understood: ${r[wCol]}`, name: exName });
     let ex = matchExercise(exName, pool);
     if (!ex) {
-      const g = bare ? { kind: 'time' as const } : guessKind(exName);
+      // a "plank tap" is counted in reps, whatever its name says
+      const guess = guessKind(exName), g = bare ? { kind: 'time' as const } : guess.kind === 'time' ? { kind: 'bodyweight' as const, share: 0.6 } : guess;
       ex = { id: slug(exName), name: exName, area: 'Other', ...g, updatedAt: stampMs };
       pool.push(ex);
       res.newExercises.push(ex);
@@ -152,7 +153,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     let en: Entry | undefined = wo.entries.find((e) => e.exerciseId === ex!.id);
     if (!en) { en = { exerciseId: ex.id, sets: [] }; wo.entries.push(en); }
     const said = exNoteCol >= 0 ? (r[exNoteCol] ?? '').trim() : '';
-    if (said && !(en.note ?? '').split('\n').includes(said)) en.note = en.note ? `${en.note}\n${said}` : said;
+    if (said && !(notes.get(en)?.has(said))) { notes.set(en, (notes.get(en) ?? new Set()).add(said)); en.note = en.note ? `${en.note}\n${said}` : said; }
     const sup = superCol >= 0 ? (r[superCol] ?? '').trim() : '';
     if (sup) supers.set(en, sup);
     const rpe = rpeCol >= 0 ? parseNum(r[rpeCol] ?? '') : null;
