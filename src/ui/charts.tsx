@@ -70,8 +70,9 @@ export function GapChart({ start, end, weight, strength, dots, steps, height = 2
   const sum = `${sEnd ? `Strength ${num(sEnd.v * 100, 0)}% of start. ` : ''}${wEnd ? `Bodyweight ${num(wEnd.v * 100, 0)}% of start.` : ''}`;
   return (
     <div ref={ref} class="chart gap" style={{ height }}>
+      <p class="sr">{monthTicks(start, end, 9999).map((m) => { const a = at(strength, m), b = at(weight, m); return `${fmtDay(m)}: ${[a && `strength ${num(a * 100, 0)}%`, b && `bodyweight ${num(b * 100, 0)}%`].filter(Boolean).join(', ')}.`; }).join(' ')}</p>
       {w > 0 && (
-        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight since you started. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)}>
+        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight since you started. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)} tabIndex={0} onBlur={() => setPick(null)} onKeyDown={(e) => { const by = { ArrowLeft: -7, ArrowRight: 7 }[e.key]; if (by) { e.preventDefault(); setPick(addDays(start, Math.max(0, Math.min(span, daysBetween(start, pick ?? end) + by)))); } }}>
           <line class="base" x1={padL} x2={padL + W} y1={y(1)} y2={y(1)} />
           {monthTicks(start, end, W).filter((d) => x(d) < padL + W - 20).map((d) => <text key={d} class="tick" x={x(d)} y={padT + H + 15}>{tickText(d, false)}</text>)}
           {gap && <path class="fill" d={gap} />}

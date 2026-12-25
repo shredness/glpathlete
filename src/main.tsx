@@ -1,12 +1,12 @@
 import { render, type ComponentChildren } from 'preact';
-import { useEffect, useErrorBoundary } from 'preact/hooks';
+import { useEffect, useErrorBoundary, useRef } from 'preact/hooks';
 import './style.css';
 import { boot, data, day, eraseAll, ready, setSettings, settings, storage } from './store';
-import { ask, AskSheet, download, Icon, Toasts } from './ui/bits';
+import { ask, AskSheet, clearToasts, download, focusHead, Icon, Toasts } from './ui/bits';
 import { Peptides, ProtocolPage } from './ui/protocol';
 import { Progress } from './ui/progress';
 import { Report } from './ui/report';
-import { arg, go, page } from './ui/route';
+import { arg, go, page, route } from './ui/route';
 import { Today } from './ui/today';
 import { LiftPage, LogPage, Train } from './ui/train';
 import { Welcome } from './ui/welcome';
@@ -27,6 +27,16 @@ function Guard({ children }: { children: ComponentChildren }) {
 function App() {
   const s = settings.value, pg = page.value;
   useEffect(() => { if (s.theme === 'auto') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = s.theme; }, [s.theme]);
+  const first = useRef(true), at = route.value;
+  // one page that never reloads has to say where it is by itself
+  useEffect(() => {
+    if (!ready.value || !s.onboarded) return;
+    const head = document.querySelector('main h1')?.textContent;
+    document.title = `${pg === 'today' ? 'Today' : head ?? ''} | glpathlete`;
+    if (first.current) { first.current = false; return; }
+    clearToasts();
+    if (!document.querySelector('dialog[open]')) focusHead();
+  }, [at, ready.value, s.onboarded]);
   if (!ready.value) return <div class="loading" />;
   if (!s.onboarded) return <><Welcome /><Toasts /></>;
   const tab = HOME[pg] ?? pg;

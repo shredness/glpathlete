@@ -178,7 +178,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     out.push({
       id: `pair-${inc.map((p) => p.id).sort().join('-')}`, tone: 'look', title: `${names} are both in your plan`,
       body: 'The labels for these medicines say not to use two of them together. If you switched, stop the old one here. If you did not know, ask your prescriber before the next dose.',
-      because: 'Both act on the GLP-1 receptor and both are running.', source: { label: 'Zepbound label', url: compound('tirzepatide')!.source!.url }, go: { label: 'Open peptides', to: 'peptides' },
+      because: 'Both act on the GLP‑1 receptor and both are running.', source: { label: 'Zepbound label', url: compound('tirzepatide')!.source!.url }, go: { label: 'Open peptides', to: 'peptides' },
     });
   }
   const made = d.settings.calendarMade;

@@ -14,7 +14,7 @@ import { data, day, eraseAll, restore, save, setSettings, settings } from '../st
 import { download, Field, Seg, Sheet, Switch, toast } from './bits';
 import { exById, setDraft } from './workout';
 
-export function ImportSheet({ onClose }: { onClose: () => void }) {
+export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
   const [text, setText] = useState('');
   const [unit, setUnit] = useState<'lb' | 'kg' | ''>('');
   const [res, setRes] = useState<ImportResult | null>(null);
@@ -38,7 +38,7 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
     const merged = freshBody.map((b) => ({ ...(data.value.body.find((x) => x.id === b.id && !x.deleted) ?? {}), ...b }));
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
     if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...merged.map((r) => ({ c: 'body' as const, r }))])) {
-      onClose();
+      onClose(); onDone?.();
       const ids = [...fresh];
       toast(fresh.length ? `${fresh.length} workouts imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save(ids.map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : undefined);
     } else setBusy(0);
@@ -47,10 +47,10 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Import" onClose={onClose} foot={res ? <button type="button" class="btn" disabled={!n || !!busy || (res.needsUnit && !unit)} onClick={go}>{busy ? `Importing ${busy}` : n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
       <p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here. A plain list of dates and weights works too.</p>
       <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } const t = await f.text(); setText(t); run(t, unit || settings.value.weightUnit); }} /></label>
-      {err && <p class="check stop">{err}</p>}
+      {err && <p class="check stop" role="alert">{err}</p>}
       {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(text, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
       {res && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
-      {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
+      {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop" role="alert">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
       {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
         {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} exercises are new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}
         {res.skipped.length > 0 && <details><summary>{res.skipped.length} rows cannot be used{res.lost.length ? `, ${res.lost.length} ${res.lost.length === 1 ? 'exercise' : 'exercises'} left out` : ''}</summary>{res.lost.length > 0 && <p>Left out altogether: {res.lost.join(', ')}.</p>}<ul>{res.skipped.slice(0, 30).map((s) => <li key={s.row}>Row {s.row}{s.name ? `, ${s.name}` : ''}: {s.why}</li>)}</ul></details>}</div>}
@@ -95,7 +95,7 @@ export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?
       <p>{settings.value.sample ? 'The sample data makes way for your backup.' : 'What is already here stays. Where both have the same entry, the one edited last wins.'}</p>
       <label class="btn ghost wide file">Choose a backup file<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; const t = await f.text(); setText(t); setNeed(false); void run(t, ''); }} /></label>
       {need && <Field label="Passphrase">{(id) => <input id={id} type="text" autocomplete="off" autocapitalize="none" spellcheck={false} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />}</Field>}
-      {err && <p class="check stop">{err}</p>}
+      {err && <p class="check stop" role="alert">{err}</p>}
     </Sheet>
   );
 }

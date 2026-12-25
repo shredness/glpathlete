@@ -226,3 +226,30 @@ test('a stray Escape does not lose a half-filled check-in, and an edit writes on
   await page.getByRole('button', { name: 'Save check-in' }).click();
   await expect(page.locator('.tiles')).toContainText('180 lb');
 });
+
+test('a number that cannot be read stops the save instead of erasing what was there', async ({ page }) => {
+  await seed(page, '2026-12-25T10:00:00', { body: [{ id: '2026-12-25', updatedAt: 1, kg: 92.5 }] }, { weightUnit: 'kg' });
+  await page.getByRole('button', { name: /Check in/ }).click();
+  await page.getByLabel('Weight', { exact: true }).fill('92,45x');
+  await page.getByRole('button', { name: 'Save check-in' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByLabel('Weight', { exact: true })).toBeFocused();
+  await page.getByLabel('Weight', { exact: true }).fill('92,45');
+  await page.getByRole('button', { name: 'Save check-in' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('92.5 kg').or(page.getByText('92.45 kg'))).toBeVisible();
+});
+
+test('each screen says its name, and Escape pressed again and again never drops what was typed', async ({ page }) => {
+  await sample(page);
+  await tab(page, 'Progress');
+  await expect(page).toHaveTitle('Progress | glpathlete');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await tab(page, 'Today');
+  await page.getByRole('button', { name: /Check in/ }).click();
+  await page.getByLabel('Protein so far').fill('120');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep going' }).click();
+  await expect(page.getByLabel('Protein so far')).toHaveValue('120');
+});

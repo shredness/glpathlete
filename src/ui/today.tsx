@@ -65,7 +65,7 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
   }
   return (
     <section class="hero">
-      <h1>{(sTxt ? line : [wTxt, old ? 'No lifts to compare in the last 28 days' : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>
+      {!tall && <h1>{(sTxt ? line : [wTxt, old ? 'No lifts to compare in the last 28 days' : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
       <GapChart start={o.start} end={o.asOf} weight={g!.weight} strength={g!.strength} dots={g!.dots} steps={doseBands(d, o.asOf)} height={tall ? 280 : 216} />
       <p class="sub">{`Week ${o.weeks + 1}`}{!bad && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. Pound for pound, ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (bad ? `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}` : `. The middle result of ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}`) : !old ? `. ${need(o)}` : ''}.{since ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
     </section>
@@ -145,8 +145,8 @@ export function Today() {
             {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : <button type="button" class="btn wide" onClick={() => go('train')}>{lastDone.length ? 'Start a workout' : 'Set up your training'}</button>}{usual && <p class="hint">{usual}</p>}</>)}
         </section>
         <section class="block"><div class="bh"><h2>Check-in</h2></div>
-          <button type="button" class="tiles" onClick={() => setCheck(true)} aria-label="Check in: weight, protein, energy and side effects">
-            <span><small>Weight</small><b>{body?.kg ? withKg(body.kg, s.weightUnit) : 'Add'}</b></span>
+          <button type="button" class="tiles" onClick={() => setCheck(true)}>
+            <span><small><span class="sr">Check in. </span>Weight</small><b>{body?.kg ? withKg(body.kg, s.weightUnit) : 'Add'}</b></span>
             <span><small>Protein</small><b>{body?.proteinG !== undefined ? `${body.proteinG} g` : 'Add'}</b>{s.proteinGoal && body?.proteinG !== undefined ? <i class="bar"><i style={{ width: `${Math.min(100, (body.proteinG / s.proteinGoal) * 100)}%` }} /></i> : null}</span>
             <span><small>Feeling</small><b>{body?.energy ? ['Drained', 'Low', 'Okay', 'Good', 'Strong'][body.energy - 1] : effects.length ? 'Logged' : 'Add'}</b></span>
           </button>

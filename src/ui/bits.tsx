@@ -18,6 +18,9 @@ export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
   <svg class="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'more' ? 3 : 1.9} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
 );
 
+/** Moves a screen reader and the keyboard to the top of the screen that is now showing. */
+export const focusHead = () => { const h = document.querySelector<HTMLElement>('main h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
+
 export function Sheet({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -25,21 +28,31 @@ export function Sheet({ title, onClose, children, foot, wide }: { title: string;
   const [leaving, setLeaving] = useState(false);
   /** a stray tap outside or Escape must not throw away what was typed */
   const leave = () => { if (touched.current) setLeaving(true); else onClose(); };
+  const gone = useRef(false);
+  /** a value that cannot be read must stop a save, not quietly save as empty */
+  const hold = (e: Event) => {
+    const t = (e.target as HTMLElement).closest('.sheet-foot .btn:not(.ghost)'), bad = ref.current!.querySelector<HTMLInputElement>('.num.bad input');
+    if (t && bad && !leaving) { e.preventDefault(); e.stopPropagation(); bad.focus(); }
+  };
   const mark = (e: Event) => { const t = e.target as HTMLElement; if (e.type === 'input' ? (t as HTMLInputElement).type !== 'search' : t.closest('[aria-pressed], .chip')) touched.current = true; };
   useEffect(() => {
     const el = ref.current!;
     const back = document.activeElement as HTMLElement | null;
     if (!el.open) el.showModal();
     clearToasts();
-    return () => { if (el.open) el.close(); back?.focus?.(); };
+    return () => { gone.current = true; if (el.open) el.close(); if (back?.isConnected && back !== document.body) back.focus(); else focusHead(); };
   }, []);
+  // when what is inside changes and takes the focused control with it, start again from the title
+  useEffect(() => { const el = ref.current!; if (el.open && !el.contains(document.activeElement)) el.querySelector('h2')?.focus(); });
+  // after a few refusals a browser closes the dialog on Escape by itself: put it back up if something was typed
+  const closed = () => { if (gone.current) return; if (touched.current) { ref.current!.showModal(); setLeaving(true); } else onClose(); };
   return (
-    <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); leave(); }} onMouseDown={(e) => { if (e.target === ref.current) leave(); }} onInput={mark} onClick={mark}>
+    <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); leave(); }} onClose={closed} onClickCapture={hold} onMouseDown={(e) => { if (e.target === ref.current) leave(); }} onInput={mark} onClick={mark}>
       <div class="sheet-in">
         <header class="sheet-head"><h2 id={id} tabIndex={-1} autofocus>{title}</h2><button class="icon" type="button" aria-label="Close" onClick={onClose}><Icon n="x" /></button></header>
         <div class="sheet-body">{children}</div>
         {storage.value === 'full' && <p class="check stop inset" role="alert">That was not saved. This device may be out of space. Free some, then try again.</p>}
-        {leaving ? <div class="sheet-foot" role="alertdialog" aria-label="Leave without saving?"><button type="button" class="btn ghost" onClick={onClose}>Leave without saving</button><button type="button" class="btn" onClick={() => setLeaving(false)}>Keep going</button></div> : foot && <footer class="sheet-foot">{foot}</footer>}
+        {leaving ? <div class="sheet-foot" role="alertdialog" aria-label="Leave without saving?"><button type="button" class="btn ghost" onClick={onClose}>Leave without saving</button><button type="button" class="btn" ref={(b) => b?.focus()} onClick={() => setLeaving(false)}>Keep going</button></div> : foot && <footer class="sheet-foot">{foot}</footer>}
       </div>
       <Toasts />
     </dialog>
@@ -59,7 +72,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 }
 
 /** Keeps what was typed as text, so "7." and "7,5" survive, and reports a number or null. */
-export function Num({ value, onChange, id, label, unit, placeholder, describedBy, big, int, onBlur }: { value: number | null | undefined; onChange: (n: number | null) => void; id?: string; label?: string; unit?: string; placeholder?: string; describedBy?: string; big?: boolean; int?: boolean; onBlur?: () => void }) {
+export function Num({ value, onChange, id, label, unit, placeholder, describedBy, big, int, onBlur, keep }: { /** saved as it is typed, so leave the last good number in place while the text cannot be read */ keep?: boolean; value: number | null | undefined; onChange: (n: number | null) => void; id?: string; label?: string; unit?: string; placeholder?: string; describedBy?: string; big?: boolean; int?: boolean; onBlur?: () => void }) {
   const show = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v.toFixed(4))));
   const [text, setText] = useState(show(value));
   const own = useRef<number | null | undefined>(value);
@@ -67,13 +80,15 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   const either = !int && ambiguous(text);
   const read = (t: string) => (!int && ambiguous(t) ? null : parseNum(t));
   const bad = text.trim() !== '' && read(text) === null;
+  const uid = useId();
   return (
     <span class={`num${big ? ' big' : ''}${bad ? ' bad' : ''}`}>
-      <input id={id} aria-label={label} aria-invalid={bad || undefined} aria-describedby={describedBy} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
+      <input id={id} aria-label={label} aria-invalid={bad || undefined} aria-describedby={[unit && `${uid}-u`, describedBy, bad && `${uid}-e`].filter(Boolean).join(' ') || undefined} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
         onFocus={(e) => e.currentTarget.select()} onBlur={onBlur}
-        onInput={(e) => { const t = e.currentTarget.value; setText(t); let n = read(t); if (n !== null && int) n = Math.round(n); own.current = n; onChange(n); }} />
-      {unit && <span class="unit">{unit}</span>}
-      {either && <span class="err" role="alert">{text.trim().replace(',', '.').replace(/0+$/, '')} or {text.trim().replace(',', '')}? Use a point for decimals and no comma.</span>}
+        onInput={(e) => { const t = e.currentTarget.value; setText(t); let n = read(t); if (n !== null && int) n = Math.round(n); if (keep && n === null && t.trim()) return; own.current = n; onChange(n); }} />
+      {unit && <span class="unit" id={`${uid}-u`}>{unit}</span>}
+      {bad && !either && <span class="err" id={`${uid}-e`} role="alert">Not a number</span>}
+      {either && <span class="err" id={`${uid}-e`} role="alert">{text.trim().replace(',', '.').replace(/0+$/, '')} or {text.trim().replace(',', '')}? Use a point for decimals and no comma.</span>}
     </span>
   );
 }
@@ -99,7 +114,9 @@ let tid = 0;
 export function toast(text: string, undo?: () => unknown, bad = false) {
   const id = ++tid;
   toasts.value = [{ id, text, undo, bad }];
-  setTimeout(() => { toasts.value = toasts.value.filter((t) => t.id !== id); }, undo ? 8000 : bad ? 9000 : 3500);
+  // one being read or reached for stays up
+  const end = () => { if (document.querySelector('.toast:hover, .toast:focus-within')) setTimeout(end, 2000); else toasts.value = toasts.value.filter((t) => t.id !== id); };
+  setTimeout(end, undo || bad ? 20_000 : 4000);
 }
 /** A plain confirmation has done its job once you move on. One with an Undo stays until its time is up. */
 export const clearToasts = () => { toasts.value = toasts.value.filter((t) => t.undo || t.bad); };

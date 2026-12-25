@@ -45,7 +45,7 @@ const NO_PAIR = 'Not recommended together with another GLP‑1 medicine.';
 
 export const COMPOUNDS: Compound[] = [
   {
-    id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP-1 agonist, usually weekly.',
+    id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP‑1 agonist, usually weekly.',
     approval: 'approved', approvalNote: 'FDA approved (Wegovy, Ozempic). Compounded versions are not.',
     farAbove: 60, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 168, tmax: 48, halfLifeNote: 'About a week, from the Wegovy label. Peak one to three days after a shot.', source: { label: 'Wegovy label', url: WEGOVY },
@@ -53,7 +53,7 @@ export const COMPOUNDS: Compound[] = [
     late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Wegovy label', url: WEGOVY },
   },
   {
-    id: 'tirzepatide', name: 'Tirzepatide', aka: ['Zepbound', 'Mounjaro', 'tirz'], what: 'GIP and GLP-1 agonist, usually weekly.',
+    id: 'tirzepatide', name: 'Tirzepatide', aka: ['Zepbound', 'Mounjaro', 'tirz'], what: 'GIP and GLP‑1 agonist, usually weekly.',
     approval: 'approved', approvalNote: 'FDA approved (Zepbound, Mounjaro). Compounded versions are not.',
     farAbove: 30, minGapH: 72, incretin: true, warns: [THYROID, PILL, NO_PAIR],
     halfLife: 130, tmax: 24, halfLifeNote: 'About 5 to 6 days, from the Zepbound label. Peak about a day after a shot.', source: { label: 'Zepbound label', url: ZEPBOUND },
@@ -61,7 +61,7 @@ export const COMPOUNDS: Compound[] = [
     late: { text: 'Take a missed dose within 4 days (96 hours). After that, skip it and take the next one on its usual day. Keep at least 3 days (72 hours) between doses.', within: 96, label: 'Zepbound label', url: ZEPBOUND },
   },
   {
-    id: 'retatrutide', name: 'Retatrutide', aka: ['reta', 'LY3437943'], what: 'GIP, GLP-1 and glucagon agonist in phase 3 trials, usually weekly.',
+    id: 'retatrutide', name: 'Retatrutide', aka: ['reta', 'LY3437943'], what: 'GIP, GLP‑1 and glucagon agonist in phase 3 trials, usually weekly.',
     approval: 'investigational', approvalNote: 'Not approved anywhere. Outside a trial there is no approved product to compare a vial with.',
     farAbove: 25, incretin: true,
     halfLife: 144, tmax: 30, halfLifeNote: 'About 6 days, from the phase 1b study. Peak half a day to two days after a shot.', source: { label: 'Urva 2022, phase 1b', url: 'https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(22)02033-5/abstract' },
@@ -75,7 +75,7 @@ export const COMPOUNDS: Compound[] = [
     sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
   },
   {
-    id: 'liraglutide', name: 'Liraglutide', aka: ['Saxenda', 'Victoza'], what: 'GLP-1 agonist, taken daily.',
+    id: 'liraglutide', name: 'Liraglutide', aka: ['Saxenda', 'Victoza'], what: 'GLP‑1 agonist, taken daily.',
     approval: 'approved', approvalNote: 'FDA approved (Saxenda, Victoza).',
     farAbove: 9, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 13, tmax: 10, halfLifeNote: 'About 13 hours, from the Victoza label.', source: { label: 'Victoza label', url: 'https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=5a9ef4ea-c76a-4d34-a604-27c5b505f5a4' },

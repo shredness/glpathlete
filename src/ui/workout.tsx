@@ -100,7 +100,7 @@ export function ExercisePicker({ onPick, onClose, skip = [], title = 'Add exerci
   return (
     <Sheet title={title} onClose={onClose}>
       <input class="search" type="search" placeholder="Search" aria-label="Search exercises" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-      <ul class="rows pick">{hits.slice(0, 80).map((e) => <li key={e.id}><button type="button" class="line" onClick={() => onPick(e.id)}><span class="grow"><b>{e.name}</b><small>{e.area}{used.get(e.id) ? `, ${used.get(e.id)} sessions` : ''}</small></span><Icon n="plus" size={18} /></button></li>)}</ul>
+      <ul class="rows pick">{hits.slice(0, 80).map((e) => <li key={e.id}><button type="button" class="line" onClick={() => onPick(e.id)}><span class="grow"><b>{e.name}</b><small>{e.area}{used.get(e.id) ? `, ${used.get(e.id)} ${used.get(e.id) === 1 ? 'session' : 'sessions'}` : ''}</small></span><Icon n="plus" size={18} /></button></li>)}</ul>
       {!hits.length && <p class="empty">Nothing called “{q}”.</p>}
       <button type="button" class="btn ghost wide" onClick={() => setNeu({ name: q, area: 'Other', kind: 'weight' })}>Make a new exercise</button>
     </Sheet>
@@ -203,8 +203,8 @@ export function WorkoutPage() {
               {e.sets.map((s, j) => { const n = s.warm ? 'W' : s.drop ? 'D' : String(++k); const nm = `${ex.name} ${s.warm ? 'warm-up' : s.drop ? 'drop set' : 'set'} ${s.warm ? e.sets.slice(0, j + 1).filter((x) => x.warm).length : s.drop ? e.sets.slice(0, j + 1).filter((x) => x.drop).length : n}`; return (
                 <div class={`set${s.done ? ' done' : ''}${s.warm ? ' warm' : ''}${s.drop ? ' drop' : ''}`} key={j}>
                   <button type="button" class="setno" aria-label={`${nm}, change kind or remove`} onClick={() => setSetAt([i, j])}>{n}</button>
-                  <Num label={`${nm} weight`} value={s.kg ? Number(fromKg(s.kg, u).toFixed(2)) : ex.kind === 'weight' ? null : 0} onChange={(v) => updSet(i, j, { kg: toKg(v ?? 0, u) })} />
-                  <Num label={`${nm} ${timed ? 'seconds' : 'reps'}`} int value={s.reps || null} onChange={(v) => updSet(i, j, { reps: v ?? 0 })} />
+                  <Num label={`${nm} weight`} value={s.kg ? Number(fromKg(s.kg, u).toFixed(2)) : ex.kind === 'weight' ? null : 0} keep onChange={(v) => updSet(i, j, { kg: toKg(v ?? 0, u) })} />
+                  <Num label={`${nm} ${timed ? 'seconds' : 'reps'}`} int value={s.reps || null} keep onChange={(v) => updSet(i, j, { reps: v ?? 0 })} />
                   {!timed && <select aria-label={`${nm} reps left in the tank`} value={s.rir === undefined ? '' : String(Math.min(5, Math.round(s.rir)))} onChange={(ev) => updSet(i, j, { rir: ev.currentTarget.value === '' ? undefined : Number(ev.currentTarget.value) })}>{RIR.map((r) => <option key={r.v} value={r.v}>{r.l}</option>)}</select>}
                   <button type="button" class="tickbox" aria-pressed={s.done} aria-label={`${nm} done`} onClick={() => tickSet(i, j)}><Icon n="check" size={20} /></button>
                 </div>); })}

@@ -3,17 +3,18 @@ import { EFFECTS, LEVELS, weighIns } from '../core/body';
 import { daysBetween, relDay } from '../core/dates';
 import type { BodyDay, Day } from '../core/types';
 import { CM_PER_IN, fromKg, toKg, withKg } from '../core/units';
-import { data, day, put, settings } from '../store';
-import { Field, Num, Sheet, toast } from './bits';
+import { data, day, put, setSettings, settings } from '../store';
+import { Field, Link, Num, Sheet, toast } from './bits';
 
 const FEEL = ['Drained', 'Low', 'Okay', 'Good', 'Strong'];
 export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const s = settings.value;
   const [d, setD] = useState<Day>(on ?? day.value);
   const cur = data.value.body.find((b) => b.id === d && !b.deleted);
-  const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? (s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
+  const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? Number((s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm).toFixed(1)) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
   const [f, setF] = useState(init(cur));
   const [from, setFrom] = useState(init(cur));
+  const [goal, setGoal] = useState<number | null | undefined>(undefined);
   const [sure, setSure] = useState(false);
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const kg = f.kg ? toKg(f.kg, s.weightUnit) : null;
@@ -22,7 +23,8 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const jump = kg !== null && near && Math.abs(kg / near.kg - 1) > (Math.abs(daysBetween(near.day, d)) <= 21 ? 0.08 : 0.18);
   const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75);
   async function submit() {
-    if (odd || badFat || (jump && !sure)) return;
+    if (odd || badFat || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
+    if (goal) await setSettings({ proteinGoal: goal });
     // only what was changed here is written, over the record as it is now: another tab may have added to it
     const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
     const eff = Object.fromEntries(Object.entries(f.effects).filter(([, v]) => v > 0));
@@ -45,17 +47,19 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
         <Field label="Weight" error={odd ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.kg} onChange={(v) => { set({ kg: v }); setSure(false); }} unit={s.weightUnit} big />}</Field>
         <Field label="Protein so far">{(id) => <Num id={id} value={f.protein} onChange={(v) => set({ protein: v })} unit="g" big int />}</Field>
       </div>
+      {s.proteinGoal ? <p class="hint">Your protein target is {s.proteinGoal} g a day.</p> : goal === undefined ? <button type="button" class="link" onClick={() => setGoal(null)}>Set a daily protein target</button> : <Field label="Protein target" hint={<>Yours to set. A 2026 review for people on these drugs suggests 1.2 to 1.6 g per kg of bodyweight a day, unless you have kidney disease. <Link href="https://doi.org/10.1016/j.clnesp.2026.103305">Source</Link></>} error={goal !== null && (goal < 20 || goal > 400) ? 'Between 20 and 400 g.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={goal} onChange={setGoal} unit="g" />}</Field>}
       {jump && !odd && <><p class="check care">That is {withKg(Math.abs(kg! - near.kg), s.weightUnit, 0)} {kg! > near.kg ? 'more' : 'less'} than {relDay(near.day, day.value)}. Right unit?</p><label class="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.currentTarget.checked)} /><span>Yes, that is right</span></label></>}
       <fieldset><legend>Energy</legend><div class="feel">{FEEL.map((n, i) => <button type="button" key={n} class={f.energy === i + 1 ? 'on' : ''} aria-pressed={f.energy === i + 1} onClick={() => set({ energy: f.energy === i + 1 ? null : i + 1 })}><i style={{ height: `${8 + i * 6}px` }} />{n}</button>)}</div></fieldset>
       <fieldset><legend>Side effects</legend><p class="hint">Tap to step through mild, moderate and severe.</p>
         <div class="chips">{EFFECTS.map((e) => { const v = f.effects[e.id] ?? 0; return <button type="button" key={e.id} class={`chip lv${v}`} aria-label={`${e.name}: ${LEVELS[v]}`} onClick={() => set({ effects: { ...f.effects, [e.id]: (v + 1) % 4 } })}>{e.name}{v > 0 && <b>{LEVELS[v].toLowerCase()}</b>}</button>; })}</div>
-        {(f.effects.belly ?? 0) >= 3 && <p class="check stop">Severe stomach pain that will not go away can be pancreatitis. Do not wait for the app: call your provider now, or emergency care if you cannot reach them.</p>}
+        {(f.effects.belly ?? 0) >= 3 && <p class="check stop" role="alert">Severe stomach pain that will not go away can be pancreatitis. Do not wait for the app: call your provider now, or emergency care if you cannot reach them.</p>}
       </fieldset>
       <details open={!!(f.waist || f.fat || f.note)}><summary>Waist, body fat, note, another day</summary>
         <div class="two"><Field label="Waist">{(id) => <Num id={id} value={f.waist} onChange={(v) => set({ waist: v })} unit={s.lengthUnit} />}</Field>
           <Field label="Body fat" error={badFat ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.fat} onChange={(v) => set({ fat: v })} unit="%" />}</Field></div>
         <Field label="Note">{(id) => <textarea id={id} rows={2} value={f.note} onInput={(e) => set({ note: e.currentTarget.value })} />}</Field>
-        <Field label="Day">{(id) => <input id={id} type="date" max={day.value} value={d} onChange={(e) => { const v = e.currentTarget.value; if (!v || v > day.value) return; const b = init(data.value.body.find((x) => x.id === v && !x.deleted)); setD(v); setF(b); setFrom(b); setSure(false); }} />}</Field>
+        <Field label="Day">{(id) => <input id={id} type="date" max={day.value} value={d} onChange={(e) => { const v = e.currentTarget.value; if (!v || v > day.value) return; const b = init(data.value.body.find((x) => x.id === v && !x.deleted)); // what was typed before the day was changed moves with it
+                const typed = Object.fromEntries(Object.entries(f).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(from[k as keyof typeof f]))); setD(v); setF({ ...b, ...typed }); setFrom(b); setSure(false); }} />}</Field>
       </details>
     </Sheet>
   );
