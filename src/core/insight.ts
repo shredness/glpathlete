@@ -35,8 +35,8 @@ export function startDay(d: Data): Day | null {
 }
 
 /** Logging a dose does not change a single lift, so the sessions are only worked out again when something in them did. */
-let held: { w: unknown; e: unknown; b: unknown; map: SessionMap } | null = null;
-const sessions = (d: Data, ex: Exercise[]) => { if (!held || held.w !== d.workouts || held.e !== d.exercises || held.b !== d.body) held = { w: d.workouts, e: d.exercises, b: d.body, map: sessionMap(ex, d.workouts, d.body) }; return held.map; };
+let held: { w: unknown; e: unknown; b: unknown; off: unknown; map: SessionMap } | null = null;
+const sessions = (d: Data, ex: Exercise[]) => { if (!held || held.w !== d.workouts || held.e !== d.exercises || held.b !== d.body || held.off !== d.breaks) held = { w: d.workouts, e: d.exercises, b: d.body, off: d.breaks, map: sessionMap(ex, d.workouts, d.body, d.breaks) }; return held.map; };
 const lines = new WeakMap<SessionMap, { at: string; all: ReturnType<typeof indexSeries> }>();
 export function overview(d: Data, asOf: Day): Overview | null {
   const start = startDay(d);

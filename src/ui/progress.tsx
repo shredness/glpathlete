@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { effectName, measured, rate, SCANS, trend, weighIns } from '../core/body';
 import { addDays, fmtDay } from '../core/dates';
+import { offOn } from '../core/breaks';
 import { byDose, fell, gapSeries, lastTrained, mainProtocol, SHOT_MIN, shotWeek, thenAndNow } from '../core/insight';
 import { isRunning } from '../core/schedule';
 import { lighterBody, reading, RECENT_DAYS, verdictOf, type LiftReport } from '../core/strength';
@@ -50,6 +51,7 @@ export function Progress() {
   const known = lifts.filter((l) => l.verdict !== 'unclear').sort((a, b) => a.ratio! - b.ratio!), unknown = lifts.filter((l) => l.verdict === 'unclear');
   /** the best of 28 days can hide the last one: say so when that was a long way under */
   const lately = (l: LiftReport) => { const all = lo!.map.get(l.exercise.id) ?? [], last = all.filter((s) => !s.easy && s.day <= lo!.asOf).at(-1), r = last && l.verdict !== 'below' ? reading(last, all, lo!.start) : null; return r?.under && r.under >= 0.05 ? `. Last session ${setText(last!.best, l.exercise, true)}, ${num(r.under * 100, 0)}% under` : ''; };
+  const aside = (l: LiftReport) => { const b = offOn(d.breaks, t, l.exercise.id); return b?.lifts?.length ? `. Set aside since ${fmtDay(b.from, t)}` : ''; };
   const maxDev = Math.max(0.1, ...known.map((l) => Math.abs(l.ratio! - 1)));
   const lastFrom = pts.length && pts[0].day < addDays(t, -400) ? addDays(t, -400) : undefined;
   const recentPts = lastFrom ? pts.filter((x) => x.day >= lastFrom) : pts;
@@ -81,7 +83,7 @@ export function Progress() {
       <div class="cols">
         {lifts.length > 0 && <section class="block" id="lifts"><div class="bh"><h2>{rested ? `Your lifts on ${fmtDay(rested.asOf, t)}` : 'Your lifts'}</h2></div>
           {rested && <p class="hint">The last day you trained. This is where they stood then, and it moves again after two sessions.</p>}
-          <ul class="lifts">{known.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><span class="lname"><b>{l.exercise.name}</b><small>{explain(l)}{lately(l)}</small></span>
+          <ul class="lifts">{known.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><span class="lname"><b>{l.exercise.name}</b><small>{explain(l)}{lately(l)}{aside(l)}</small></span>
             <span class={`dev ${tone(l)}`} aria-hidden="true">{Math.round((l.ratio! - 1) * 100) !== 0 && <i style={l.ratio! >= 1 ? { left: '50%', width: `${((l.ratio! - 1) / maxDev) * 50}%` } : { right: '50%', width: `${((1 - l.ratio!) / maxDev) * 50}%` }} />}</span>
             <span class={`lv ${tone(l)}`}><b>{lighterBody(l) ? (l.light === 'near' ? 'About even' : repsUp(l) > 0 ? `+${repsUp(l)} ${repsUp(l) === 1 ? 'rep' : 'reps'}` : 'Same reps') : pct(l.ratio!)}</b><small>{lighterBody(l) ? 'with less of you' : verdictText(l)}</small></span></button></li>)}</ul>
           {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}

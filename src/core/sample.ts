@@ -135,5 +135,6 @@ export function sampleData(today: Day): Data {
     if (easy) wo.easy = true;
     d.workouts.push(wo);
   }
+  d.breaks.push({ id: 's-trip', updatedAt: T, from: addDays(start, 63), to: addDays(start, 69), why: 'trip' });
   return d;
 }

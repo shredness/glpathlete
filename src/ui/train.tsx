@@ -13,6 +13,9 @@ import { Field, Icon, Num, Seg, Sheet, toast } from './bits';
 import { LineChart } from './charts';
 import { ImportSheet } from './files';
 import { doseBands } from './today';
+import { Away } from './away';
+import { Week } from './week';
+import { backFrom, days, offOn, sayWhy } from '../core/breaks';
 import { arg, go } from './route';
 import { draft, exById, ExercisePicker, justDone, roughDay, nextRoutine, pastWorkout, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
@@ -25,7 +28,7 @@ export function Train() {
   const log = useMemo(() => d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start)), [d.workouts]);
   const next = nextRoutine()?.id, last = !draft.value && log.length && !routines.some((r) => r.name === log[0].name) ? log[0] : null;
   const [past, setPast] = useState(false);
-  const stars = useMemo(() => new Map(view.value ? log.slice(0, shown).filter((w) => !w.easy).map((w) => [w.id, records(w, d.exercises, view.value!.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id)]) : []), [log, shown]);
+  const stars = useMemo(() => new Map(view.value ? log.slice(0, shown).filter((w) => !w.easy && !offOn(d.breaks, w.start.slice(0, 10))).map((w) => [w.id, records(w, d.exercises, view.value!.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id)]) : []), [log, shown]);
   // titles that came in with an import, or that keep coming back, and are not among your workouts yet
   const known = new Set(routines.map((r) => r.name.toLowerCase()));
   const titles = useMemo(() => { const m = new Map<string, Workout[]>(); for (const w of log) if (w.entries.length > 1 && w.start.slice(0, 10) > addDays(day.value, -120)) m.set(w.name, [...(m.get(w.name) ?? []), w]); /* oldest of the last round first, so the one after your last workout comes up next */ return [...m].filter(([n, ws]) => ws.length >= 3 && n !== 'Workout').slice(0, 8).reverse(); }, [log]).filter(([n]) => !known.has(n.toLowerCase()));
@@ -38,13 +41,13 @@ export function Train() {
       <div class="pagetitle"><h1>Train</h1></div>
       {draft.value && <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button>}
       <div class="cols">
-        <section class="block"><div class="bh"><h2>Your workouts</h2><button type="button" class="link" onClick={() => setEdit('new')}>New</button></div>
+        <div><section class="block"><div class="bh"><h2>Your workouts</h2><button type="button" class="link" onClick={() => setEdit('new')}>New</button></div>
           {routines.length > 0 && <ul class="rows">{routines.map((r) => <li key={r.id} class="line"><button type="button" class="grow plain" onClick={() => setEdit(r)}><b>{r.name}</b><small>{r.items.map((i) => exById(i.exerciseId).name).join(', ')}</small></button><button type="button" class={`btn small${r.id === next ? '' : ' ghost'}`} onClick={() => startWorkout(r)}>Start<span class="sr"> {r.name}</span></button></li>)}</ul>}
           {last && <button type="button" class="btn wide" onClick={() => repeatWorkout(last)}>Repeat last: {liftNames(last)}</button>}
           {!routines.length && <Starters shut={log.length > 0}>{STARTERS.map((s) => <button type="button" key={s.name} class="line boxed" onClick={async () => { if (await save(s.routines.map((r, i) => ({ c: 'routines' as const, r: { ...r, id: uid(), order: i, updatedAt: 0 } })))) toast(`${s.name} added`); }}><span class="grow"><b>{s.name}</b><small>{s.blurb}. {s.routines.map((r) => r.name).join(', ')}.</small></span><Icon n="plus" size={18} /></button>)}</Starters>}
           {titles.length > 0 && <div class="note"><p>From your log: {titles.map(([n]) => n).join(', ')}. Keep {titles.length === 1 ? 'it' : 'them'} here to start with your last numbers filled in.</p><button type="button" class="link" onClick={async () => { const rs = titles.map(([, ws], i) => routineFrom(ws[0], routines.length + i)); if (await save(rs.map((r) => ({ c: 'routines' as const, r })))) toast(`${rs.length} ${rs.length === 1 ? 'workout' : 'workouts'} added`, () => save(rs.map((r) => ({ c: 'routines' as const, r: { ...r, deleted: true } })))); }}>Add {titles.length === 1 ? 'it' : `all ${titles.length}`}</button></div>}
           <button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button>
-        </section>
+        </section><Week /><Away /></div>
         <section class="block"><div class="bh"><h2>Log</h2>{log.length > 0 && <button type="button" class="link" onClick={() => setImp(true)}>Import</button>}</div>
           <button type="button" class="link" onClick={() => setPast(true)}>Add a past workout</button>
           {!log.length && <div class="empty"><p>Bring your history from Hevy or Strong and your strength line starts with it already drawn.</p><button type="button" class="btn ghost" onClick={() => setImp(true)}>Import from Hevy or Strong</button></div>}
@@ -100,10 +103,11 @@ export function LogPage() {
   if (!w) return <main><p class="empty">That workout is no longer here.</p><button type="button" class="btn" onClick={() => go('train')}>Go to training</button></main>;
   const mins = w.mins ?? (w.end ? Math.round(((new Date(w.end).getTime() - new Date(w.start).getTime()) / 60000)) : 0);
   const vol = w.entries.reduce((n, e) => n + (exById(e.exerciseId).kind === 'weight' ? e.sets.filter(isWork).reduce((m, s) => m + s.kg * s.reps, 0) * hands(exById(e.exerciseId).name) : 0), 0);
-  const stars = !w.easy && view.value ? records(w, data.value.exercises, view.value.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id) : [];
+  const off = offOn(data.value.breaks, w.start.slice(0, 10)), light = w.easy || !!off;
+  const stars = !light && view.value ? records(w, data.value.exercises, view.value.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id) : [];
   const tags = new Map<string, [string, string]>();
-  if (!w.easy && view.value) for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
-    const all = view.value.map.get(id) ?? [], me = all.find((s) => s.workoutId === w.id), r = me && reading(me, all, view.value.start);
+  if (!light && view.value) for (const id of new Set(w.entries.map((e) => e.exerciseId))) {
+    const all = view.value.map.get(id) ?? [], me = all.find((s) => s.workoutId === w.id && !s.easy), r = me && reading(me, all, view.value.start);
     if (!r?.word || stars.includes(id)) continue;
     const low = r.under ? `this session ${num(r.under * 100, 0)}% under your start` : '';
     if (r.heaviest) tags.set(id, ['Heaviest yet', 'good']);
@@ -115,7 +119,7 @@ export function LogPage() {
     <main>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{fmtWeekday(w.start)} {fmtDay(w.start, day.value)}, {fmtTime(w.start)}{mins > 0 && mins < 600 ? `, ${mins} min` : ''}{vol ? `, ${Number(showKg(vol, u, 0).replace(/,/g, '')).toLocaleString('en-US')} ${u} lifted` : ''}</p></div></header>
       {justDone.value === w.id && <Moment w={w} />}
-      {w.easy && <p class="note">Easy session, left out of your strength line.</p>}
+      {off ? <p class="note">Done during time off ({sayWhy(off)}), so it is left out of your strength line.</p> : w.easy && <p class="note">Easy session, left out of your strength line.</p>}
       {w.note && <p>{w.note}</p>}
       {w.entries.map((e, i) => { const ex = exById(e.exerciseId); return <section class="block" key={i}><div class="bh"><h2>{ex.name}</h2><button type="button" class="link" onClick={() => go(`lift/${ex.id}`)}>History</button></div><p class="setline">{e.sets.map((s, j) => <span key={j} class={s.warm ? 'warm' : ''}>{setText(s, ex)}{(s.warm || s.drop || s.rir !== undefined) && <small>{[s.warm && 'warm-up', s.drop && 'drop', s.rir !== undefined && `${num(s.rir, 1)} spare`].filter(Boolean).join(', ')}</small>}</span>)}</p>{e.note && <p class="hint pre">{e.note}</p>}{w.entries.findIndex((x) => x.exerciseId === ex.id) !== i ? null : stars.includes(ex.id) ? <p><span class="tag good"><Icon n="star" size={14} />Personal best</span></p> : tags.has(ex.id) ? <p><span class={`tag ${tags.get(ex.id)![1]}`}>{tags.get(ex.id)![0]}</span></p> : null}{e.link && w.entries[i + 1] && <p class="hint">Superset with {exById(w.entries[i + 1].exerciseId).name}.</p>}</section>; })}
       <div class="stack">{w.start.slice(0, 10) === day.value && <button type="button" class="btn wide" onClick={() => go('today')}>Done</button>}<button type="button" class={`btn wide${w.start.slice(0, 10) === day.value ? ' ghost' : ''}`} onClick={() => repeatWorkout(w)}>Do this again</button>{!data.value.routines.some((r) => !r.deleted && r.name === w.name) && <button type="button" class="btn ghost wide" onClick={async () => { const r = routineFrom(w, data.value.routines.filter((x) => !x.deleted).length); if (r.items.length && await put('routines', r)) toast(`${r.name} added to your workouts`, () => remove('routines', r.id)); }}>Save as one of your workouts</button>}</div>
@@ -129,20 +133,20 @@ export function LogPage() {
 function Moment({ w }: { w: Workout }) {
   const d = data.value, o = view.value, u = settings.value.weightUnit;
   useEffect(() => () => { justDone.value = null; }, []);
-  if (!o || w.easy) return null;
+  if (!o || w.easy || offOn(d.breaks, w.start.slice(0, 10))) return null;
   const n = d.workouts.filter((x) => !x.deleted).length, ids = [...new Set(w.entries.map((e) => e.exerciseId))].filter((id) => o.map.get(id)?.some((s) => s.workoutId === w.id));
   const all = records(w, d.exercises, o.map).sort((a, b) => Number(a.kind === 'pound for pound') - Number(b.kind === 'pound for pound') || b.best.est / b.before - a.best.est / a.before), rec = all[0];
   const tr = trend(weighIns(d.body)), kg = weightOn(w.start.slice(0, 10), tr), less = o.startKg && kg && w.start.slice(0, 10) > addDays(o.start, 7) && kg < o.startKg * 0.98 ? o.startKg - kg : null;
   const reads = ids.flatMap((id) => { const all = o.map.get(id)!, r = reading(all.find((s) => s.workoutId === w.id)!, all, o.start); return r.word && r.word !== 'apart' ? [{ id, r }] : []; });
   const ups = reads.filter((x) => x.r.word === 'up'), held = reads.filter((x) => x.r.word === 'held').length;
-  const rough = roughDay(w.start.slice(0, 10)), size = less ? `, with ${withKg(less, u, 0)} less of you` : '';
+  const rough = roughDay(w.start.slice(0, 10)), home = backFrom(d.breaks, w.start.slice(0, 10)), size = less ? `, with ${withKg(less, u, 0)} less of you` : '';
   // more than one best is worth saying, and what was lower is said too: the list under this shows it anyway
   const bests = all.filter((r) => r.kind !== 'pound for pound'), low = reads.filter((x) => x.r.word === 'under').length, lower = low ? ` ${low} ${low === 1 ? 'was' : 'were'} lower than last time.` : '';
   const [big, small] = bests.length > 1 ? [`${bests.length} personal bests`, `${bests.slice(0, 3).map((r) => `${r.exercise.name} ${setText(r.best, r.exercise, true)}`).join(', ')}${size}.${lower}`]
     : rec ? [`${setText(rec.best, rec.exercise, true)}`, `${rec.exercise.name}: ${rec.kind === 'pound for pound' ? 'your best yet for your size' : 'a personal best'}${size}.${lower}`]
     : n === 1 ? ['Your first workout is in', `The next time you do ${ids.length === 1 ? 'this lift' : `these ${ids.length || ''} lifts`.replace('  ', ' ')} sets your starting point. Two more after that draw your strength line.`]
     : ups.length ? [`${ups.length} ${ups.length === 1 ? 'lift' : 'lifts'} up`, `${ups.slice(0, 3).map((x) => exById(x.id).name).join(', ')}, against last time${size}.${lower}`]
-    : held > low && !reads.some((x) => x.r.under) ? ['Still there', `${held} ${held === 1 ? 'lift' : 'lifts'} level with last time${size}.${lower}`] : [`Workout ${n}`, low ? `Logged. ${low === 1 ? 'One lift was' : `${low} lifts were`} lower than last time. ${rough ? `You logged ${rough}, and you still trained. That counts for more than the numbers.` : 'One session is a day, not a trend.'}` : 'Logged. Every session makes the line steadier.'];
+    : held > low && !reads.some((x) => x.r.under) ? ['Still there', `${held} ${held === 1 ? 'lift' : 'lifts'} level with last time${size}.${lower}`] : [`Workout ${n}`, low ? `Logged. ${low === 1 ? 'One lift was' : `${low} lifts were`} lower than last time. ${home ? `You were off for ${days(home, day.value)} days, and you are training again.` : rough ? `You logged ${rough}, and you still trained. That counts for more than the numbers.` : 'One session is a day, not a trend.'}` : 'Logged. Every session makes the line steadier.'];
   return <section class="moment"><Icon n={rec ? 'star' : 'check'} size={26} /><div><h2>{big}</h2><p>{small}</p></div></section>;
 }
 
@@ -158,7 +162,7 @@ export function explain(l: LiftReport): string {
 }
 export function LiftPage() {
   const d = data.value, u = settings.value.weightUnit, o = view.value, ex = exById(arg.value);
-  const all = useMemo(() => sessionsOf(ex, d.workouts, d.body), [d, ex.id]);
+  const all = useMemo(() => sessionsOf(ex, d.workouts, d.body, undefined, d.breaks), [d, ex.id]);
   const line = useMemo(() => evenly(all), [all]);
   const r = o && all.length ? reportLift(ex, all, o.start, day.value) : null;
   const [span, setSpan] = useState<'90' | '365' | 'all'>('all');

@@ -1,6 +1,8 @@
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, addHours, fmtDay, hoursBetween, fmtTime, now, relDay } from '../core/dates';
+import { backFrom, days, offOn, sayWhy, SETTLE } from '../core/breaks';
+import { endBreak } from './away';
 import { AREAS, otherNames } from '../core/exercises';
 import { barKg, barOf, BARS, loadBar } from '../core/plates';
 import { effectName, trend, weighIns } from '../core/body';
@@ -42,7 +44,7 @@ export const exById = (id: string): Exercise => data.value.exercises.find((e) =>
 /** What was done last time, hard sessions first, and in this same workout if it has been done lately: a heavy day and a light day each carry on from their own. */
 export function lastTime(id: string, before?: string, plan?: string): { day: string; wid: string; entry: Entry; easy?: boolean; /** there is a later one, in another workout */ other?: boolean } | null {
   const ws = data.value.workouts.filter((w) => !w.deleted && w.id !== draft.value?.id && (!before || w.start < before) && w.entries.some((e) => e.exerciseId === id && e.sets.some(isWork))).sort((a, b) => b.start.localeCompare(a.start));
-  const hard = ws.filter((x) => !x.easy).map((x) => ({ w: x, day: x.start.slice(0, 10), plan: x.name })), latest = hard[0]?.w ?? ws[0];
+  const hard = ws.filter((x) => !x.easy && !offOn(data.value.breaks, x.start.slice(0, 10), id)).map((x) => ({ w: x, day: x.start.slice(0, 10), plan: x.name })), latest = hard[0]?.w ?? ws[0];
   const w = lastLike([...hard].reverse(), plan, before?.slice(0, 10) ?? day.value)?.w ?? latest;
   if (!w) return null;
   const es = w.entries.filter((e) => e.exerciseId === id);
@@ -377,9 +379,9 @@ async function keep(clean: Workout, w: Workout, before: Workout | undefined, the
 function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   const d = data.value, u = settings.value.weightUnit, o = view.value;
   const old = d.workouts.find((x) => x.id === w.id && !x.deleted);
-  const [easy, setEasy] = useState(!!w.easy);
-  const clean = tidy(w, old, easy);
-  const map = useMemo(() => sessionMap(d.exercises, [...d.workouts.filter((x) => x.id !== w.id), clean], d.body), [d, w, easy]);
+  const [asEasy, setEasy] = useState(!!w.easy), off = offOn(d.breaks, w.start.slice(0, 10)), easy = asEasy || !!off;
+  const clean = tidy(w, old, asEasy);
+  const map = useMemo(() => sessionMap(d.exercises, [...d.workouts.filter((x) => x.id !== w.id), clean], d.body, d.breaks), [d, w, easy]);
   const recs = easy ? [] : records(clean, d.exercises, map);
   const ids = [...new Set(clean.entries.map((e) => e.exerciseId))];
   const lines = ids.map((id) => {
@@ -397,7 +399,7 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   const odd = clean.entries.flatMap((e) => e.sets.map((s) => oddSet(s, exById(e.exerciseId))).filter(Boolean).slice(0, 1).map((x) => `${exById(e.exerciseId).name}, ${x}`));
   const best = recs.filter((x) => x.kind !== 'pound for pound').length;
   // everything a long way down at once is a light day more often than a bad one
-  const rough = roughDay(clean.start.slice(0, 10)), light = !easy && !old && lines.filter((l) => l.rd?.ratio).length > 0 && lines.every((l) => !l.rd?.ratio || l.rd.ratio <= 0.85);
+  const home = backFrom(d.breaks, clean.start.slice(0, 10)), rough = roughDay(clean.start.slice(0, 10)), light = !easy && !old && lines.filter((l) => l.rd?.ratio).length > 0 && lines.every((l) => !l.rd?.ratio || l.rd.ratio <= 0.85);
   const beat = best ? (best === 1 ? 'A personal best' : `${best} personal bests`) : old ? 'Save changes' : first ? 'Your first workout' : tally ? (many('held') === read.length ? (lines.some((l) => l.rd?.under) ? 'Workout done' : 'Level with last time') : tally) : 'Workout done';
   return (
     <Sheet title={!lines.length ? 'Nothing ticked yet' : !clean.entries.some((e) => e.sets.some(isWork)) ? (clean.entries.some((e) => e.sets.some((s) => s.missed)) ? 'Tried, and in your log' : 'Only warm-ups ticked') : beat} onClose={onClose} foot={<button type="button" class="btn" disabled={!lines.length} onClick={() => keep(clean, w, old, onClose)}>Save workout</button>}>
@@ -407,11 +409,13 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
       {kept.length > 0 && <p class="win"><Icon n="star" size={18} /><span>{kept.map((x) => `${x.name}: ${x.more > 0.4 ? `${withKg(x.more, u)} more than at your start` : x.reps > 0 ? `${x.reps} more ${x.reps === 1 ? 'rep' : 'reps'} than at your start` : 'level with your start'}`).join('. ')}. And there is {withKg(lighter!, u, 0)} less of you.</span></p>}
       {!old && <details><summary>Did this at another time?</summary><Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) setDraft({ ...w, ...moveStart(w, v, false) }); }} />}</Field></details>}
       {light && <div class="note"><p>Much lighter than last time. If that was the plan, mark it easy and it stays out of your strength line.</p><button type="button" class="link" onClick={() => setEasy(true)}>It was planned, mark it easy</button></div>}
-      {!light && !easy && !old && rough && many('under') > many('up') && <div class="note"><p>You logged {rough}. A session after that says little about your strength. Mark it easy and it stays out of your line.</p><button type="button" class="link" onClick={() => setEasy(true)}>Mark it easy</button></div>}
+      {!light && !easy && !old && rough && !home && many('under') > many('up') && <div class="note"><p>You logged {rough}. A session after that says little about your strength. Mark it easy and it stays out of your line.</p><button type="button" class="link" onClick={() => setEasy(true)}>Mark it easy</button></div>}
+      {!light && !easy && !old && home && many('under') > 0 && <p class="note">You were off for {days(home, day.value)} days until {fmtDay(home.to!, day.value)}, so a few lower sets are no surprise. No warning is made of them until {fmtDay(addDays(home.to!, SETTLE), day.value)}.</p>}
       {odd.length > 0 && <p class="check care" role="status">{odd.join(' ')} Check for a missing decimal point before you save.</p>}
       {first && <p>Do these again next time, with your numbers waiting. The first two sessions of a lift set its starting point.</p>}
       {ready > 0 && <div class="note"><p>{ready} filled-in {ready === 1 ? 'set is' : 'sets are'} not ticked, so {ready === 1 ? 'it' : 'they'} will not be saved.</p><button type="button" class="link" onClick={() => setDraft({ ...w, entries: w.entries.map((e) => ({ ...e, sets: e.sets.map((s) => (s.reps > 0 && (s.kg > 0 || exById(e.exerciseId).kind !== 'weight') ? { ...s, done: true } : s)) })) })}>I did {ready === 1 ? 'it' : 'them'}, tick {ready === 1 ? 'it' : 'them all'}</button></div>}
-      <Switch label="Easy session" hint="A light day on purpose. Left out of your strength line." on={easy} onChange={setEasy} />
+      {off ? <div class="note"><p>You have this day down as time off ({sayWhy(off)}), so the workout is kept and left out of your strength line.</p>{!off.to && w.start.slice(0, 10) === day.value && <button type="button" class="link" onClick={() => endBreak(off)}>I am back, count it</button>}</div>
+        : <Switch label="Easy session" hint="A light day on purpose. Left out of your strength line." on={easy} onChange={setEasy} />}
     </Sheet>
   );
 }

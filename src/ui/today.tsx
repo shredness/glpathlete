@@ -9,7 +9,8 @@ import { compound } from '../core/compounds';
 import { notices, type Notice } from '../core/notices';
 import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, gapDays, stepOn, unanswered, type Due } from '../core/schedule';
 import { siteName } from '../core/sites';
-import type { Data } from '../core/types';
+import type { Break, Data } from '../core/types';
+import { backFrom, days, offOn, SETTLE } from '../core/breaks';
 import { convert, num, showDose, withKg } from '../core/units';
 import { clock, data, day, setSettings, settings, view } from '../store';
 import { Cap, Icon, Link, refocus } from './bits';
@@ -20,6 +21,7 @@ import { KeepCard, keepShown } from './keep';
 import { ProtocolEditor } from './protocol';
 import { go } from './route';
 import { liftNames, topSet } from './train';
+import { AwaySheet, endBreak, sayBreak } from './away';
 import { draft, exById, nextRoutine, repeatWorkout, setText, startWorkout } from './workout';
 
 export function doseBands(d: Data, end: string) {
@@ -164,7 +166,7 @@ export function Today() {
   const firstKg = weighIns(d.body)[0]?.day, began = startDay(d), older = firstKg && began && daysBetween(began, firstKg) > 7 && daysBetween(firstKg, t) <= 21 ? began : null;
   const doneToday = lastDone.filter((w) => w.start.slice(0, 10) === t);
   const away = lastDone.length ? daysBetween(lastDone[0].start.slice(0, 10), t) : 0;
-  const nextR = nextRoutine();
+  const nextR = nextRoutine(), off = offOn(d.breaks, t), back = backFrom(d.breaks, t), [offOpen, setOffOpen] = useState<Break | null>(null);
   const mp = mainProtocol(d);
   const sw = useMemo(() => (view.value && mp ? shotWeek(d, mp, view.value.map, t) : null), [d, t]);
   const shot = mp && lastTaken(mp, d.doses), since = shot ? daysBetween(shot.at.slice(0, 10), t) : -1;
@@ -199,7 +201,8 @@ export function Today() {
         {(line || begun || routines) && <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
           {draft.value ? <p class="empty">{draft.value.name} is open. It waits in the bar below until you finish it.</p> : (<>
             {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}
-            {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : lastDone.length ? <><button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => repeatWorkout(lastDone[0])}>Repeat {liftNames(lastDone[0])}</button><button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button></> : <button type="button" class="btn wide" onClick={() => go('train')}>Set up your training</button>}{usual && <p class="hint">{usual}</p>}{away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
+            {off && <div class="note"><p>{sayBreak(off, t)}. Rest days are not missed days.</p><button type="button" class="link" onClick={() => (off.to ? setOffOpen(off) : endBreak(off))}>{off.to ? 'Change it' : 'I am back'}</button></div>}
+            {off ? <button type="button" class="btn ghost wide" onClick={() => go('train')}>Train anyway</button> : nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : lastDone.length ? <><button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => repeatWorkout(lastDone[0])}>Repeat {liftNames(lastDone[0])}</button><button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button></> : <button type="button" class="btn wide" onClick={() => go('train')}>Set up your training</button>}{usual && <p class="hint">{usual}</p>}{back && <p class="hint">You were off for {days(back, t)} days. Warnings about a drop wait until {fmtDay(addDays(back.to!, SETTLE), t)}, so a few lower sessions raise no alarm.</p>}{!off && !back && away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
         </section>}
         {(line || weighed) && <section class="block"><div class="bh"><h2>Check-in</h2></div>
           <button type="button" class="tiles" onClick={() => setCheck(true)}>
@@ -218,6 +221,7 @@ export function Today() {
       {fill && <GapsSheet of={often} from={addDays(t, -1)} onClose={() => setFill(false)} />}
       {all && <LogAll due={open} onClose={() => setAll(false)} />}
       {(check || wantCheck.value) && <CheckIn onClose={() => { setCheck(false); wantCheck.value = false; }} />}{checkOn && <CheckIn on={checkOn} onClose={() => setCheckOn(null)} />}
+      {offOpen && <AwaySheet b={offOpen} onClose={() => setOffOpen(null)} />}
       {adding && <ProtocolEditor onClose={() => setAdding(false)} />}
     </main>
   );

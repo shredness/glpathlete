@@ -44,6 +44,13 @@ The app shows the same rules under You, How it works things out. The code is the
 
 It measures strength in logged lifts. It does not measure muscle, and never says it does.
 
+### Time off
+A trip, an illness, an injury or a rest, from its first day to its last, or still going on. Sets logged in it are kept and treated as easy
+sessions. An injury can name lifts, and then only those are set aside. After a break of five days or more, warnings about a drop
+(two sessions down, three running, under the start) wait 14 days from its last day. Progress and each lift's page still show the
+numbers as they are: only the alarm waits. Time off does not touch the dose plan. The sheet lists the planned doses in those days.
+Strength falls with time off, and more the longer it lasts ([meta-analysis of 103 studies, 2013](https://doi.org/10.1111/sms.12047)).
+
 ## Days after the shot
 Each lift is compared with the same lift on **other** days after a shot, within 17 days either way. A fixed split
 puts the same lift on the same day every week, so there is nothing to compare, and the app says that instead of
@@ -119,6 +126,11 @@ First and latest waist, body fat and lean mass, exactly as entered. A scan or sc
 same way, because two machines can differ by more than a body has changed. Lean mass holds water and organs too, so it is never called muscle, and none of
 these touch the strength line. A reading over 150 kg, or over your bodyweight, is refused. From a CSV a value outside a human
 range is left out and the weight is kept.
+
+## Sets this week
+Working sets since Monday, by the part of the body each lift is filed under. A lift counts once, so a press is chest and not arms.
+Warm-ups, misses and drop sets do not count, easy sessions do. The mark is the average of the last four full weeks, leaving out weeks with three days or more of time
+off and the week the log began in. It needs two such weeks. There is no target: how many sets are enough is not something a log can know.
 
 ## Which workout is next
 The one after the last, going round. If the same one was done on this weekday every time in the last four weeks, at least twice, it is that one, so

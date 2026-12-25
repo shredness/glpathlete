@@ -3,6 +3,7 @@ import { effectName, rate, trend, weighIns } from './body';
 import { compound } from './compounds';
 import { byDose, doseCheck, fell, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
+import { unsettled } from './breaks';
 import { BIG } from './exercises';
 import { lighterBody, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
 import type { Data, Day, Protocol, Settings } from './types';
@@ -62,7 +63,9 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   if (o) {
     // counted from the log itself: in the weeks after a first dose most sessions belong to the start, not to now
     const hard = [...o.map.values()].filter((all) => all.filter((s) => !s.easy && s.day > addDays(today, -28) && s.day <= today).length >= 2);
-    const slip = o.strength.lifts.map((l) => ({ l, s: slipping(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s);
+    // set aside, or just back from it: a drop there needs no warning yet
+    const calm = (l: LiftReport) => unsettled(d.breaks, today, l.exercise.id);
+    const slip = o.strength.lifts.map((l) => ({ l, s: calm(l) ? null : slipping(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s);
     const r = rate(weighIns(d.body), today);
     const fast = r && r.points >= 6 && r.pctPerWeek <= -FAST_LOSS;
     const u = d.settings.weightUnit;
@@ -83,12 +86,12 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
           (since ? ` You moved to ${showDose(since.step.amount, main!.unit)} ${since.days - 1} days ago, which may or may not have to do with it.` : '') +
           (fast ? ` You are also losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week, which is quick.` : '') +
           (thin ? ` Protein has averaged ${num(avg!, 0)} g against your target of ${d.settings.proteinGoal} g.` : ''),
-        list: ['Planned light? Mark those workouts easy and this goes away.', 'Rough week, poor sleep or little food? See if the next two sessions come back.', 'Still down after that? Raise it with your coach or whoever prescribes for you.'],
+        list: ['Planned light? Mark those workouts easy and this goes away. Been ill, hurt or away? Add it under Train, Time off.', 'Rough week, poor sleep or little food? See if the next two sessions come back.', 'Still down after that? Raise it with your coach or whoever prescribes for you.'],
         because: 'Your best sets in the last two hard sessions of each lift, against the four weeks before.', source: LEAN, go: { label: 'See your lifts', to: 'progress' },
       });
     } else {
       // one main lift walking down week after week is no wobble, and the best of 28 days would hide it for a month
-      const slid = o.strength.lifts.filter((l) => BIG.has(l.exercise.id)).map((l) => ({ l, s: sliding(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
+      const slid = o.strength.lifts.filter((l) => BIG.has(l.exercise.id) && !calm(l)).map((l) => ({ l, s: sliding(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
       if (slid) {
         low.add(slid.l.exercise.id);
         const w = slid.s!.sessions.map((x) => say(x.best, u));
@@ -100,7 +103,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       }
     }
     if (o.weeks >= 6 && !(slip.length >= 2 && slip.length >= hard.length / 3)) {
-      const under = o.strength.lifts.filter((l) => !out.some((n) => n.id.startsWith(`slide-${l.exercise.id}-`)) && l.verdict === 'below' && !lighterBody(l) && l.recentSessions >= 2 && l.ratio! < 0.95).sort((a, b) => a.ratio! - b.ratio!);
+      const under = o.strength.lifts.filter((l) => !out.some((n) => n.id.startsWith(`slide-${l.exercise.id}-`)) && l.verdict === 'below' && !calm(l) && !lighterBody(l) && l.recentSessions >= 2 && l.ratio! < 0.95).sort((a, b) => a.ratio! - b.ratio!);
       const when = (l: LiftReport) => {
         const falls = steps.flatMap((x) => { const y = x.lifts.find((z) => z.exercise.id === l.exercise.id); return y && y.ratio <= 0.97 ? [{ at: x.off ? '' : showDose(x.step.amount, main!.unit), by: 1 - y.ratio }] : []; });
         // doses with too few sessions are not seen here, so the ones that are have to account for most of it

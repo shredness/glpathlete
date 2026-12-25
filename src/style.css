@@ -102,7 +102,7 @@ small.err { color: var(--red); }
 .line .area { fill: var(--chart); opacity: .12; } .line .mark { stroke: var(--strength); stroke-width: 2; stroke-dasharray: 5 4; } .line .shot { stroke: var(--strength); stroke-width: 2; }
 
 /* sections and rows */
-.cols { display: grid; gap: 0 36px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 36px; }
 .block { padding-top: 26px; min-width: 0; }
 .bh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; min-height: 32px; }
 .block > h2 { margin-bottom: 8px; }
@@ -276,6 +276,10 @@ dialog::backdrop { background: rgb(4 24 30 / .62); }
 /* progress */
 .scroll { overflow-x: auto; background: var(--surface); border-radius: var(--r); }
 .dosetable { width: 100%; border-collapse: collapse; font-size: .9375rem; } .dosetable th, .dosetable td { padding: 9px 10px; text-align: left; vertical-align: top; white-space: nowrap; } .dosetable thead th { font-size: .8125rem; font-weight: 550; color: var(--soft); padding-bottom: 3px; } .dosetable tbody tr { border-top: 1px solid var(--line); } .dosetable tbody th { font-weight: 700; position: sticky; left: 0; background: var(--surface); } .dosetable small { display: block; font-size: .8125rem; } .dosetable .now th { box-shadow: inset 4px 0 0 var(--plate); } .dosetable .felt { white-space: normal; min-width: 170px; font-size: .875rem; } .held { color: var(--green); font-weight: 650; } .below { color: var(--red); font-weight: 650; }
+.wk { background: var(--surface); border-radius: var(--r); padding: 6px 14px; } .wk li { display: grid; grid-template-columns: minmax(5.5em, auto) minmax(0, 1fr) 6.6em; gap: 12px; align-items: center; min-height: 38px; } .wk .n { text-align: right; font-variant-numeric: tabular-nums; } .wk small { color: var(--soft); margin-left: 6px; white-space: nowrap; }
+.track { position: relative; height: 8px; border-radius: 4px; background: var(--sunk); } .track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--edge); } .track b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+@media (max-width: 21em) { .wk li { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 0; } .wk .track { grid-column: 1 / -1; order: 3; } }
+.note + .btn { margin-top: 12px; }
 .lifts { background: var(--surface); border-radius: var(--r); } .lifts li + li { border-top: 1px solid var(--line); } .lifts button { display: grid; grid-template-columns: minmax(0, 1fr) 78px; gap: 5px 12px; width: 100%; padding: 11px 14px; }
 .lname b, .lname small, .lv b, .lv small { display: block; } .lv { text-align: right; } .lv b { font-stretch: 110%; font-weight: 750; } .lv.below b { color: var(--red); } .lv.up b { color: var(--green); } .lv small { font-size: .8125rem; line-height: 1.2; }
 .dev { grid-column: 1 / -1; position: relative; height: 6px; background: var(--sunk); border-radius: 3px; } .dev::after { content: ''; position: absolute; left: calc(50% - 1px); top: -2px; bottom: -2px; width: 2px; background: var(--edge); } .dev i { position: absolute; top: 0; bottom: 0; background: var(--edge); border-radius: 3px; } .dev.up i { background: var(--green); } .dev.below i { background: var(--red); }
@@ -370,7 +374,7 @@ main h1:focus { outline: none; }
   .btn, .chip, .tag, .seg, .days button, .feel button, .notice, .check, .note, .tile, .toast, .restbar { border: 1px solid ButtonBorder; }
   .seg .on, .days .on, .feel .on, .chip.on, .chip.lv1, .chip.lv2, .chip.lv3, .tickbox.yes, .set.done .tickbox { outline: 3px solid Highlight; outline-offset: -3px; }
   .switch input { border: 2px solid ButtonBorder; } .switch input::after { background: ButtonText; } .switch input:checked { background: Highlight; }
-  .chart, .dev, .shotweek, .bar, .cap, .feel i, .glass, .liq, .syringe, .hero { forced-color-adjust: none; }
+  .chart, .dev, .track, .shotweek, .bar, .cap, .feel i, .glass, .liq, .syringe, .hero { forced-color-adjust: none; }
 }
 @media print { h2, h3 { break-after: avoid; } tr { break-inside: avoid; } }
 .pagetitle, .bh { flex-wrap: wrap; } .bh h2 { min-width: 0; } nav button { white-space: nowrap; }

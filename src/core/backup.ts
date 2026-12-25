@@ -60,6 +60,7 @@ const opt = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || v ==
 const stamp = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(v) && isDay(v.slice(0, 10));
 const dayOk = (v: unknown) => typeof v === 'string' && isDay(v);
 const unit = (v: unknown) => v === 'mg' || v === 'mcg' || v === 'IU';
+const WHYS = ['trip', 'ill', 'hurt', 'rest'];
 const SHAPE: Record<(typeof COLLECTIONS)[number], (r: any) => boolean> = {
   protocols: (r) => text(r.name) && unit(r.unit) && ['injection', 'nasal', 'oral', 'topical'].includes(r.route) && n(r.color) && opt(r.endDate, dayOk) && opt(r.compoundId, text) && opt(r.notes, text) && arr(r.steps) && r.steps.length > 0 && r.steps.every((s: any) =>
     s && text(s.id) && dayOk(s.from) && n(s.amount) && s.schedule && ['days', 'weekdays', 'asNeeded'].includes(s.schedule.every) && n(s.schedule.n, 0, 1000) && arr(s.schedule.days) && s.schedule.days.every((d: unknown) => n(d, 0, 6)) && arr(s.schedule.times) && s.schedule.times.length <= 24 && s.schedule.times.every((t: unknown) => typeof t === 'string' && /^\d\d:\d\d$/.test(t)) && opt(s.schedule.cycle, (c: any) => n(c.on, 1, 1000) && n(c.off, 0, 1000)))
@@ -69,6 +70,7 @@ const SHAPE: Record<(typeof COLLECTIONS)[number], (r: any) => boolean> = {
   workouts: (r) => text(r.name) && stamp(r.start) && opt(r.end, stamp) && opt(r.mins, n) && opt(r.note, text) && arr(r.entries) && r.entries.every((e: any) => e && text(e.exerciseId) && opt(e.note, text) && arr(e.sets) && e.sets.every((s: any) => s && n(s.kg, -1000) && n(s.reps) && typeof s.done === 'boolean' && opt(s.rir, (v) => n(v, 0, 20)))),
   exercises: (r) => text(r.name) && text(r.area) && ['weight', 'bodyweight', 'assisted', 'time'].includes(r.kind) && opt(r.share, (v) => n(v, 0, 2)) && opt(r.barKg, (v) => n(v, 0, 100)) && opt(r.restSec, (v) => n(v, 0, 3600)),
   routines: (r) => text(r.name) && arr(r.items) && r.items.every((i: any) => i && text(i.exerciseId) && n(i.sets) && n(i.reps)),
+  breaks: (r) => dayOk(r.from) && opt(r.to, dayOk) && (!r.to || r.to >= r.from) && WHYS.includes(r.why) && opt(r.note, text) && opt(r.lifts, (v) => arr(v) && v.every((x) => text(x, 200))),
   body: (r) => dayOk(r.id) && opt(r.scan, (v) => ['dexa', 'bia', 'scale', 'other'].includes(v as string)) && [r.kg, r.waistCm, r.fatPct, r.leanKg, r.proteinG, r.energy, r.pulse, r.chair, r.gripKg].every((v) => opt(v, n)) && opt(r.note, text) && opt(r.effects, (e: any) => typeof e === 'object' && Object.values(e).every((v) => n(v, 0, 3))) && opt(r.when, (w: any) => typeof w === 'object' && !arr(w) && Object.values(w).every((v) => n(v, 0, 1e14))) && opt(r.cleared, (v) => arr(v) && v.every((x) => text(x, 40))),
 };
 /** A damaged record is refused along with the file, so a restore never half-works. Tombstones only need an id. */

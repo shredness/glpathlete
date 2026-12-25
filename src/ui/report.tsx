@@ -11,6 +11,7 @@ import { data, day, settings, view } from '../store';
 import { Field, Icon, Seg, Switch } from './bits';
 import { LineChart } from './charts';
 import { go } from './route';
+import { sayBreak } from './away';
 import { explain, verdictText } from './train';
 
 /** One page to print or save as a PDF. Facts only, with the raw counts behind them. */
@@ -37,6 +38,7 @@ export function Report() {
   const inj = new Set(d.protocols.filter((p) => p.route === 'injection').map((p) => p.id)), shots = d.doses.filter((x) => !x.deleted && x.status === 'taken' && inj.has(x.protocolId) && x.at.slice(0, 10) >= from), hits = shots.filter((x) => x.reacted), sites = reactions(shots, 'site').slice(0, 4);
   const tests = ([['chair', '30-second chair stand', (v: number) => `${v}`], ['gripKg', 'Grip', (v: number) => withKg(v, u, 1)], ['pulse', 'Resting pulse', (v: number) => `${v}`]] as const).flatMap(([k, name, say]) => { const xs = d.body.filter((x) => !x.deleted && x[k] && x.id <= t).sort((x, y) => x.id.localeCompare(y.id)); return xs.length ? [`${name}: ${say(xs[0][k]!)} on ${fmtDay(xs[0].id, t)}${xs.length > 1 ? `, ${say(xs.at(-1)![k]!)} on ${fmtDay(xs.at(-1)!.id, t)}` : ''}`] : []; });
   const sizes = measured(d.body, t).map((x) => { const say = (v: number) => (x.key === 'waistCm' ? (settings.value.lengthUnit === 'in' ? `${num(v / CM_PER_IN, 1)} in` : `${num(v, 1)} cm`) : x.key === 'fatPct' ? `${num(v, 1)}%` : withKg(v, u, 1)); return `${{ waistCm: 'Waist', fatPct: 'Body fat', leanKg: 'Lean mass' }[x.key]}${x.by ? ` (${SCANS.find((s) => s.v === x.by)!.l})` : ''}: ${say(x.first.v)} on ${fmtDay(x.first.day, t)}${x.last ? `, ${say(x.last.v)} on ${fmtDay(x.last.day, t)}` : ''}`; });
+  const off = d.breaks.filter((x) => !x.deleted && x.from <= t && (x.to ?? t) >= from).sort((x, y) => x.from.localeCompare(y.from));
   const notes = body.filter((x) => x.note).slice(-8);
   return (
     <main class="report">
@@ -68,6 +70,7 @@ export function Report() {
         {tests.length > 0 && <><h3>Simple tests</h3><p>{tests.join('. ')}.</p></>}
         {prot.length > 0 && <><h3>Protein</h3><p>Average {num(prot.reduce((x, y) => x + y, 0) / prot.length, 0)} g a day over {prot.length} logged days.</p></>}
         {lifts && o && o.strength.counted > 0 && <><h3>Strength since {fmtDay(o.strength.since ?? o.start, '1999')}</h3><p>Middle result of {o.strength.counted} lifts: {num(o.strength.ratio! * 100, 0)}% of start, from estimated one-rep maxes.{o.strength.since ? ' These lifts were first logged after the start, so earlier change is not known.' : ''}</p><div class="scrollx" tabIndex={0} role="region" aria-label="Lifts"><table><thead><tr><th scope="col">Lift</th><th scope="col">Result</th><th scope="col">Best sets</th></tr></thead><tbody>{o.strength.lifts.filter((l) => l.verdict !== 'unclear').slice(0, 40).map((l) => <tr key={l.exercise.id}><td>{l.exercise.name}</td><td>{num(l.ratio! * 100, 0)}%, {verdictText(l).toLowerCase()}</td><td>{explain(l)}</td></tr>)}</tbody></table></div></>}
+        {lifts && off.length > 0 && <><h3>Time off training</h3><ul>{off.map((x) => <li key={x.id}>{sayBreak(x, t)}</li>)}</ul></>}
         {notes.length > 0 && <><h3>Notes</h3><ul>{notes.map((n) => <li key={n.id}>{fmtDay(n.id, t)}: {n.note}</li>)}</ul></>}
       </article>
     </main>

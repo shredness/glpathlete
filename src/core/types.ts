@@ -210,6 +210,17 @@ export interface Settings extends Rec {
 
 export type BarrelId = 'u100-30' | 'u100-50' | 'u100-100' | 'u40-100';
 
+/** Time away from training. Nothing lifted during it counts, and no warning is made of coming back from it. */
+export interface Break extends Rec {
+  from: Day;
+  /** last day of it, or null while it goes on */
+  to: Day | null;
+  why: 'trip' | 'ill' | 'hurt' | 'rest';
+  /** only these lifts are set aside; left out, all training is */
+  lifts?: string[];
+  note?: string;
+}
+
 export interface Data {
   settings: Settings;
   protocols: Protocol[];
@@ -219,6 +230,7 @@ export interface Data {
   exercises: Exercise[];
   routines: Routine[];
   body: BodyDay[];
+  breaks: Break[];
 }
 export type Collection = Exclude<keyof Data, 'settings'>;
-export const COLLECTIONS: Collection[] = ['protocols', 'doses', 'vials', 'workouts', 'exercises', 'routines', 'body'];
+export const COLLECTIONS: Collection[] = ['protocols', 'doses', 'vials', 'workouts', 'exercises', 'routines', 'body', 'breaks'];

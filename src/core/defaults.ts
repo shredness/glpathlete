@@ -4,4 +4,4 @@ export const settings0 = (): Settings => ({
   id: 'settings', updatedAt: 0, weightUnit: 'lb', lengthUnit: 'in', startDay: null, proteinGoal: null, barrel: 'u100-100', tested: false, theme: 'auto',
   restSec: 120, restSound: true, restAwake: true, lastBackup: null, firstUse: null, mainProtocolId: null, dismissed: {}, sample: false, onboarded: false, calendarNames: false, calendarMade: null,
 });
-export const empty = (): Data => ({ settings: settings0(), protocols: [], doses: [], vials: [], workouts: [], exercises: EXERCISES.map((e) => ({ ...e })), routines: [], body: [] });
+export const empty = (): Data => ({ settings: settings0(), protocols: [], doses: [], vials: [], workouts: [], exercises: EXERCISES.map((e) => ({ ...e })), routines: [], body: [], breaks: [] });

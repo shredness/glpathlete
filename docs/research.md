@@ -98,14 +98,20 @@ People will not log the same session twice, so the training half has to hold up 
 - Notes: "so I can write things like \"keep this weight the same as last time\"" ([WHOOP community](https://www.community.whoop.com/t/feature-request-workout-notes-rest-timer-tap-controls/14641), Apr 2026).
 - Doing the same session again: 2,023 votes. "Say on Tuesday I did a upper body work out that I really liked and wanted to do it again on Sunday" ([ABC Trainerize](https://ideas.abcfitness.com/forums/940789-client-gym-members-abc-trainerize/suggestions/44847367-make-it-so-we-can-copy-and-paste-a-workout-we-have), Feb 2022).
 - Writing one down afterwards: 117 votes. "Add the ability to log historical strength workouts using reps, weights, & RPE" ([Bevel](https://bevel.canny.io/feature-requests/p/log-historical-strength-workouts), Mar 2024).
+- How much work each part of the body got: 101 votes for "volume and frequency per muscle group" (paraphrased, [Bevel](https://feedback.bevel.health/feature-requests/p/expand-strength-progression), Jul 2025), where a merged request asks to keep a history of lifts from before a calorie deficit. "A summary of the volume for the major muscle groups would be amazing" ([Garmin forum](https://forums.garmin.com/apps-software/mobile-apps-web/f/garmin-connect-mobile-andriod/392194/weekly-summary-of-volume-per-muscle-group-per-week)).
 - Plates for the bar and swapping one exercise for another are my inference: the big lifting logs have them, and leaving would cost people something they use.
 
-**Built as:** last time's weights and reps filled in set by set, warm-up and drop sets, supersets that hold the rest timer until the round is done, a sound and buzz, notes that come back next time, plates for each side, swaps, timed holds, the last workout again in one tap, and a past workout under its own day. An import keeps all of it.
+**Built as:** last time's weights and reps filled in set by set, warm-up and drop sets, supersets that hold the rest timer until the round is done, a sound and buzz, notes that come back next time, plates for each side, swaps, timed holds, working sets this week for each part of the body beside your own usual week, the last workout again in one tap, and a past workout under its own day. An import keeps all of it.
 
 ### 11. What happens when I stop, or take a break
 - Someone off and on it "for surgery, dr stuff" had "gained a little back" ([glp1forum](https://glp1forum.com/threads/tirzepatide-possibilities.18715/), Jun 2026).
 
-**Built as:** stopping asks for the last day, then the peptide gets one more row, the time since, held against the last two weeks on it. Weeks without training keep the last results on screen, with their date.
+- A trip or an injury should not leave the log behind: 50 votes, "Have the ability to pause or restart a program yourself without going through the trainer in case of a vacation or injury" ([ABC Trainerize](https://ideas.abcfitness.com/forums/940789-client-gym-members-abc-trainerize/suggestions/42348535-ability-to-restart-pause-or-push-back-workouts-or), Jan 2021 to Dec 2025).
+- Another 50 votes for a way to say an injury or an illness happened. One asks for days to be marked injured so that missed workouts are not read as skipping. Another stopped using the app after a week of illness, when it still held them to their old level ([Calistree](https://calistree.canny.io/requests/p/reset-progress-injury-tracking), Jul 2024 to Nov 2026).
+- "I wish there was a way to hit \"Pause\" on your counting so you can focus on getting healthy" ([Fitbit community](https://community.fitbit.com/t5/Product-Feedback/Recovery-Injured-Sick-mode-or-required-rest/idi-p/157081/page/9)).
+- Listing the doses that fall in a trip is my inference, from how much is written about packing them.
+
+**Built as:** time off, for a trip, an illness, an injury or a rest. What is lifted in it does not count, an injury can set aside only the lifts it touches, and nobody is warned about a drop in their first two weeks back. Also: stopping asks for the last day, then the peptide gets one more row, the time since, held against the last two weeks on it. Weeks without training keep the last results on screen, with their date.
 
 ### 12. My own side effects, and the ones the list forgot
 - "I really like how I am able to add my own side effects" (Shotsy). A place to note injection sites and "side effects or results" (PepTracker, Aug 2025).

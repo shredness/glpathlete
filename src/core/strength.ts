@@ -1,7 +1,8 @@
 import { addDays, dayNum } from './dates';
 import { trend, weighIns, type Point } from './body';
 import { BIG } from './exercises';
-import type { BodyDay, Day, Exercise, Workout, WorkSet } from './types';
+import { offOn } from './breaks';
+import type { BodyDay, Break, Day, Exercise, Workout, WorkSet } from './types';
 
 /**
  * How strength is judged. Written down in docs/method.md and in the app under "How this works".
@@ -71,7 +72,7 @@ export const atBodies = (ss: Session[], bw: number | null) => (bw ? ss.map((s) =
 export const isWork = (s: WorkSet) => s.done && !s.warm && s.reps > 0;
 
 /** One row per session of a lift, with its best set. Empty sets are left out. */
-export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], tr = ex.kind === 'weight' ? [] : trend(weighIns(body))): Session[] {
+export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], tr = ex.kind === 'weight' ? [] : trend(weighIns(body)), breaks: Break[] = []): Session[] {
   const out: Session[] = [];
   for (const w of workouts) {
     if (w.deleted) continue;
@@ -95,7 +96,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
         if (b && (!plain || beats(b, plain))) plain = b;
       }
     }
-    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy, best, plain: plain!, volume, heavy, plan: w.name });
+    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy || !!offOn(breaks, day, ex.id), best, plain: plain!, volume, heavy, plan: w.name });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -332,14 +333,14 @@ export const median = (xs: number[]): number | null => {
 export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftReport[]; counted: number; /** lifts in the headline that are under their start, furthest first */ down: LiftReport[]; /** enough of them are down that the middle result alone would hide it */ split: boolean; /** coming back after weeks off: this many of the lifts from the start have been done twice, out of this many */ back: { n: number; of: number } | null; /** set when no lift goes back to the start, so all of it is measured from here */ since: Day | null }
 
 export type SessionMap = Map<string, Session[]>;
-export function sessionMap(exercises: Exercise[], workouts: Workout[], body: BodyDay[]): SessionMap {
+export function sessionMap(exercises: Exercise[], workouts: Workout[], body: BodyDay[], breaks: Break[] = []): SessionMap {
   const usedIds = new Set<string>();
   for (const w of workouts) if (!w.deleted) for (const e of w.entries) usedIds.add(e.exerciseId);
   const m: SessionMap = new Map();
   const tr = trend(weighIns(body));
   for (const ex of exercises) {
     if (!usedIds.has(ex.id)) continue;
-    const s = sessionsOf(ex, workouts, body, tr);
+    const s = sessionsOf(ex, workouts, body, tr, breaks);
     if (s.length) m.set(ex.id, s);
   }
   return m;

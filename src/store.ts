@@ -39,7 +39,7 @@ let hollow = false;
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('glpathlete') : null;
 
 const open = () => new Promise<IDBDatabase>((ok, no) => {
-  const r = indexedDB.open(DB, 1);
+  const r = indexedDB.open(DB, 2);
   r.onupgradeneeded = () => { hollow = had; for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
   r.onsuccess = () => { had = true; r.result.onversionchange = () => { r.result.close(); db = null; }; r.result.onclose = () => { db = null; }; ok(r.result); };
   r.onerror = () => no(r.error);
