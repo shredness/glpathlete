@@ -409,3 +409,4 @@ main h1:focus { outline: none; }
 .report .lede ul { margin: 6px 0 0; } .report .lede li { margin-top: 4px; } .tight th, .tight td { font-size: .8125rem; }
 [id='kept'], [id='lifts'] { scroll-margin-top: 12px; }
 .nw { white-space: nowrap; }
+.hero.start .proof { font-size: .9375rem; padding: 10px 0; border-block: 1px solid rgb(255 255 255 / .2); } .proof a { color: inherit; }

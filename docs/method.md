@@ -26,6 +26,9 @@ The app shows the same rules under You, How it works things out. The code is the
 | Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
 | Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of those trained. One notch lighter for the same reps (2.5 kg) does not count | The best of 28 days hides a slide for weeks, and the smallest step on a stack or dumbbell rack is over 5% on small lifts |
 | After a workout | Each lift against last time, and against its start when it is 4% or more under it. A first-ever weight says so whatever the formula makes of it | Losing 1% a week reads as held every single week |
+| Nothing beaten | If every set of the last 28 days is at or under the best of the start, the lift is never "up", whatever the formula says | Evening out the number of sessions must not turn a fall into a gain |
+| Tried and missed | Kept in the log with no reps, never counted | |
+| When it changed | For a lift under its start: the last hard session in its holding range, the first of the unbroken run under it (two or more), and the four weeks either side: weight, protein, sessions of that lift, days with stronger side effects. A dose step in the two weeks before is named. Timing, not proof | People ask what was going on |
 | Bodyweight lifts | Load is bodyweight × a share + what was added, less any help | Otherwise losing weight looks like getting stronger at pull-ups |
 
 It measures strength in logged lifts. It does not measure muscle, and never says it does.
@@ -42,7 +45,9 @@ the middle of at least two lifts. A single lift is named when it fell 8% or more
 falling in the two weeks before that. In simulation, steady lifters had a lift named one time in three at 5%, and
 under one in a hundred at 8%. While a dose is under four weeks old the same comparison shows on Today. It is settled
 after two weeks and not read again, since looking every day finds something sooner or later. A planned dose begins on
-the day it was first taken: a rise that was skipped has not happened. It says what happened, and never that the dose did it.
+the day it was first taken: a rise that was skipped has not happened. If lifting began with the first dose, that dose is
+compared with its own first two weeks. After stopping there is one more row, held against the last two weeks on it.
+Resting pulse is the plain average of five or more readings on that dose. It says what happened, and never that the dose did it.
 
 ## Doses
 - A dose change is a dated step. Adding one never changes what came before it.
@@ -62,10 +67,24 @@ the day it was first taken: a rise that was skipped has not happened. It says wh
 - Supply counts a mixed vial only up to its discard date, 28 days unless you set another.
 - Late-dose text is quoted from a label, or there is none. Unknown stays unknown.
 
+- A planned step of 2.5 times the last dose or more gets a caution. 72 hours between weekly shots, missed by less than two, is a caution and not a stop.
+- A spot that reacted is ticked on the dose, and counted by place and by vial. No cause is given.
+
+## Bringing in old doses
+Any list with a date, a name and an amount. The unit must be there as mg, mcg or IU: a bare number or "10 units" is
+refused. An amount taken twice or more in a row is a step, a single odd one is just a dose. The rhythm is the middle gap
+between doses, if at least six in ten gaps agree; otherwise it is "as needed" and nothing is planned. A list that ends
+more than two gaps, and more than two weeks, before today is marked as stopped. A dose already here, within an hour, or on the day when the
+file has no time, is left out. No vial is charged.
+
 ## Estimated level
 One compartment, first-order absorption and elimination, from a label or a human study. No curve under 12 hours of
 half-life, and none at all where no human figure is published. Shown as a share of the highest point, never as a
 concentration.
+
+## Bodyweight
+Smoothed over about a week. The weekly rate is a straight line through five weeks, from four weigh-ins or more. Where the
+first weigh-in came after the start day, weight is measured from it and the screen says so.
 
 ## Notices
 Each one says what it looked at. "Urgent" is only for symptoms a drug label says to call about, and cannot be

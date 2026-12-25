@@ -4,7 +4,8 @@ Gathered 25 December 2026 from the App Store, Google Play, Trustpilot, public Gi
 vendor comparison pages, PubMed and FDA documents.
 
 **Limits of this evidence.** Store pages show only three or four written reviews each, so this is a
-sample of complaints, not a count of them. Reddit and the lifting forums could not be read from here.
+sample of complaints, not a count of them. Reddit could not be read from here; a few public threads on
+glp1forum.com could.
 Comparison articles are written by app vendors. Where something below is my inference and not something a
 user wrote, it says so.
 
@@ -14,12 +15,13 @@ user wrote, it says so.
 |---|---|---|---|
 | Peptide and shot trackers | Shotsy (4.8, 36K ratings), Peptide Tracker: Log & Reminder (4.9, 3.4K), Peptide Tracker & Calculator (4.7, 631), PepTracker (4.7, 469), Dose, Regimen, StackTrackr | Doses, sites, reminders, vials, level curves | Training. A 24-app comparison found one that logs workouts |
 | GLP-1 fitness apps | Gym Rookie, Strongly, Meteoric (was StayBuilt), FITIV, Myo | Workouts, protein, coaching | Vials, mixing, more than one compound, long-time lifters |
+| GLP-1 muscle trackers, new in 2026 | [Lean](https://apps.apple.com/app/id6775967571), [Retain](https://apps.apple.com/app/id6776354574), [Preserve](https://apps.apple.com/app/id6766536655) | Bodyweight against lifts (Lean), an estimated one-rep max per lift (Retain), shots and sessions together | None has enough ratings to show one yet. Lean's muscle graph, history past 7 days and export need Pro at $79.99 a year. Nothing on their pages about which dose a change came with |
 | Lifting logs | Hevy (4.9), Strong | Sets, routines, records | Anything about medication, or what losing weight does to the numbers |
 | Both in one app | Bodydex (4.8, 16 ratings) | Workouts, food and vials side by side | No feature relating strength to dose is described |
 | Open source | Bench (MIT), Peptide Pitstop (AGPL), Peakfade (AGPL) | Careful maths, private, honest about unknown half-lives | No set-by-set lifting log |
 
 So "track doses and workouts in one place" is no longer empty ground. The question nobody was found
-answering is the one that makes a lifter want both in one place:
+answering in full is the one that makes a lifter want both in one place:
 
 > **I am losing weight on this. Am I keeping my strength, and did that change when my dose did?**
 
@@ -27,12 +29,19 @@ answering is the one that makes a lifter want both in one place:
 
 Ranked by harm if it goes wrong, then how often it came up, then how poorly it is served today.
 
+Lean draws the first half of that. What is different here is the second half: every dose has its own row, the
+day a lift left its range is named with what else the log shows around it, the evidence is pairs of sets that
+really happened, a drop is never hidden behind an average, and none of it is behind a payment.
+
 ### 1. Is it fat or strength I am losing?
+- "stagnant with weights since I started Reta", and another who calls strength loss "a lagging indicator for me beyond what I find acceptable" ([glp1forum](https://glp1forum.com/threads/glp-1s-and-muscle-loss-what-the-evidence-actually-shows.16573/), May 2026).
 - A reviewer of Strongly started "after losing muscle and struggling to open jars" (App Store, Jul 2026, paraphrased).
 - A lifters' guide to tirzepatide names the signals to watch: weight trend, "anchor lift" performance, protein average, and how each dose increase changes them ([Fuel](https://fuelnutrition.app/blog/tirzepatide-and-zepbound-training-nutrition-plan-for-lifters)).
-- According to PubMed, lean mass was 25 to 39% of weight lost on incretin drugs across 20 trials, and 17.5% with lifestyle change plus resistance training ([DOI](https://doi.org/10.1111/dom.70666)). Reviews ask for monitoring of performance as well as body composition ([DOI](https://doi.org/10.1111/eci.70155)).
+- According to PubMed, lean mass was 25 to 39% of weight lost on incretin drugs across 20 trials, 17.5% with lifestyle change plus resistance training. Lifestyle change alone was 26.2%, no different from the drugs ([DOI](https://doi.org/10.1111/dom.70666)). So the loss comes with losing weight, and training is what moves it.
+- According to PubMed, 120 adults on tirzepatide for 40 weeks were split between lifting three times a week and usual activity. Bench press fell 4.09 kg without lifting and rose 4.68 kg with it, at the same weight loss ([DOI](https://doi.org/10.1038/s41591-026-04752-5)). This is the sentence on the first screen.
+- Not everyone loses strength: grip rose 4.5 kg over a year on semaglutide in one study ([DOI](https://doi.org/10.1111/dom.70141)), and a review found "no consistent deterioration in strength or function" while still asking for performance to be monitored ([DOI](https://doi.org/10.1111/eci.70155)). That is why the app reports a person's own lifts and never a population's average.
 
-**Built as:** strength and bodyweight on one chart, both as a percentage of where you started; a headline that names the lifts that dropped even when the rest held; what every lift did on each dose, with a check two weeks after a change; and pairs of real sets, then and now, matched by a lighter body.
+**Built as:** strength and bodyweight on one chart, both as a percentage of where you started; a headline that names the lifts that dropped even when the rest held; what every lift did on each dose, with a check two weeks after a change; the day a lift dropped, with the four weeks either side; and pairs of real sets, then and now, matched by a lighter body.
 
 ### 2. Do not let me draw the wrong amount
 - The FDA has reports of people drawing 50 units instead of 5, a tenfold overdose, and points to confusion among milligrams, millilitres and units ([FDA](https://www.fda.gov/drugs/human-drug-compounding/fda-alerts-health-care-providers-compounders-and-patients-dosing-errors-associated-compounded)).
@@ -87,6 +96,28 @@ People will not log the same session twice, so the training half has to hold up 
 - Plates for the bar and swapping one exercise for another are my inference: the big lifting logs have them, and leaving would cost people something they use.
 
 **Built as:** last time's weights and reps filled in set by set, warm-up and drop sets, supersets that hold the rest timer until the round is done, a sound and buzz, notes that come back next time, plates for each side, swaps, and timed holds. An import keeps all of it.
+
+### 11. What happens when I stop, or take a break
+- Someone off and on it "for surgery, dr stuff" had "gained a little back" ([glp1forum](https://glp1forum.com/threads/tirzepatide-possibilities.18715/), Jun 2026).
+
+**Built as:** a stopped peptide gets one more row, the time since, held against the last two weeks on it.
+
+### 12. My own side effects, and the ones the list forgot
+- "I really like how I am able to add my own side effects" (Shotsy). A place to note injection sites and "side effects or results" (PepTracker, Aug 2025).
+- Burning, tingling or sore skin is missing from most lists. New Zealand's regulator describes it with semaglutide and tirzepatide, and asks prescribers to consider the drug as a cause ([Medsafe](https://medsafe.govt.nz/Profs/PUArticles/March2026/GLP-1-receptor-agonists-altered-skin-sensations.html), Mar 2026).
+- "if the increased resting heart rate thing is an issue for you" ([glp1forum](https://glp1forum.com/threads/tirzepatide-possibilities.18715/), Jun 2026).
+
+**Built as:** a chip for skin, chips you name yourself, a tick on a dose when the spot reacted (counted by place and by vial), and a resting pulse that shows up beside each dose. No verdict on any of them.
+
+### 13. I do not live in a gym
+- One forum member's lifts "aren't in the gym" (May 2026); the Strongly reviewer above noticed it at a jar.
+
+**Built as:** bodyweight lifts and holds that count, and two tests anyone can repeat at home: chair stands in 30 seconds, as the CDC's STEADI kit describes them, and a grip meter reading. Your first against your latest, with no grade.
+
+### 14. I already have a log somewhere else
+My inference, from how many reviews are about lost history: the largest shot tracker exports a CSV, and nobody types in a year of doses twice.
+
+**Built as:** import of any list with a date, a name and an amount. The steps and the rhythm are read from what was taken, shown before anything is saved, and a rhythm that is not there is not made up. A number with no mg, mcg or IU is refused.
 
 ## Asked for, and deliberately left out
 - **Food and calorie logging** (Glapp, PepTracker reviewers). Done well by others, and it would swamp the daily routine. Protein is one number a day here.
