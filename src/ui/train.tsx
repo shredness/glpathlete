@@ -209,5 +209,5 @@ function Holds({ id }: { id: string }) {
   const best = rows.reduce((m, r) => Math.max(m, r.s.reps), 0);
   return (<>
     {rows.length > 1 && <section class="block"><LineChart label={`Longest ${ex.name} each session, in seconds`} height={170} fmt={(v) => `${num(v, 0)} s`} pts={[...rows].reverse().map((r) => ({ day: r.w.start.slice(0, 10), v: r.s.reps }))} dots={rows.map((r) => ({ day: r.w.start.slice(0, 10), v: r.s.reps }))} /></section>}
-    <section class="block"><h2>Sessions</h2><ul class="rows">{rows.slice(0, 60).map((r) => <li key={r.w.id}><button type="button" class="line" onClick={() => go(`log/${r.w.id}`)}><span class="when"><b>{fmtDay(r.w.start.slice(0, 10))}</b></span><span class="grow"><b>{setText(r.s, ex, true)}</b></span>{r.s.reps === best && <span class="tag good">Longest</span>}</button></li>)}</ul></section></>);
+    <section class="block"><h2>Sessions</h2><ul class="rows">{rows.slice(0, 60).map((r) => <li key={r.w.id}><button type="button" class="line" onClick={() => go(`log/${r.w.id}`)}><span class="when"><b>{fmtDay(r.w.start.slice(0, 10), day.value)}</b></span><span class="grow"><b>{setText(r.s, ex, true)}</b></span>{r.s.reps === best && <span class="tag good">Longest</span>}</button></li>)}</ul></section></>);
 }

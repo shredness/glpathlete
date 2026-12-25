@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { effectName, measured, rate, SCANS, trend, weighIns } from '../core/body';
 import { addDays, fmtDay } from '../core/dates';
-import { offOn } from '../core/breaks';
+import { offOn, unsettled } from '../core/breaks';
 import { sayBreak } from './away';
 import { byDose, fell, gapSeries, lastTrained, mainProtocol, SHOT_MIN, shotWeek, thenAndNow } from '../core/insight';
 import { isRunning } from '../core/schedule';
-import { lighterBody, reading, RECENT_DAYS, verdictOf, type LiftReport } from '../core/strength';
+import { dropped, lighterBody, reading, RECENT_DAYS, verdictOf, type LiftReport } from '../core/strength';
 import { CM_PER_IN, fromKg, num, showDose, withKg } from '../core/units';
 import { data, day, setSettings, settings, view } from '../store';
 import { Icon } from './bits';
@@ -21,7 +21,7 @@ const repsUp = (l: LiftReport) => Math.round(l.now!.reps + (l.now!.rir ?? 0) - l
 /** The two tests anyone can do at home, against the first time they were done here. No verdict: one test a month is too little for one. */
 function Tests() {
   const d = data.value, t = day.value, u = settings.value.weightUnit, days = d.body.filter((x) => !x.deleted).sort((a, b) => a.id.localeCompare(b.id));
-  const rows = ([['chair', 'Chair stands in 30 seconds', (v: number) => `${v}`], ['gripKg', 'Grip', (v: number) => withKg(v, u, 1)]] as const).map(([k, name, say]) => ({ name, say, xs: days.filter((x) => x[k]).map((x) => ({ day: x.id, v: x[k]! })) })).filter((r) => r.xs.length);
+  const rows = ([['chair', 'Chair stands in 30 seconds', (v: number) => `${v}`], ['gripKg', 'Grip', (v: number) => withKg(v, u, 1)]] as const).map(([k, name, say]) => ({ name, say, xs: days.filter((x) => x[k] !== undefined).map((x) => ({ day: x.id, v: x[k]! })) })).filter((r) => r.xs.length);
   return rows.length > 0 && <section class="block"><div class="bh"><h2>Simple tests</h2></div>
     <ul class="tn">{rows.map((r) => <li key={r.name}><h3>{r.name}</h3><p><small>{fmtDay(r.xs[0].day, t)}</small><b>{r.say(r.xs[0].v)}</b></p>{r.xs.length > 1 && <p class="is"><small>{fmtDay(r.xs.at(-1)!.day, t)}</small><b>{r.say(r.xs.at(-1)!.v)}</b></p>}</li>)}</ul>
     <p class="hint">Your first try and your latest. Do them the same way each time: a different chair or grip meter changes the number.</p></section>;
@@ -53,7 +53,7 @@ export function Progress() {
   const lifts = lo?.strength.lifts ?? [];
   const known = lifts.filter((l) => l.verdict !== 'unclear').sort((a, b) => a.ratio! - b.ratio!), unknown = lifts.filter((l) => l.verdict === 'unclear');
   /** the best of 28 days can hide the last one: say so when that was a long way under */
-  const lately = (l: LiftReport) => { const all = lo!.map.get(l.exercise.id) ?? [], last = all.filter((s) => !s.easy && s.day <= lo!.asOf).at(-1), r = last && l.verdict !== 'below' ? reading(last, all, lo!.start) : null; return r?.under && r.under >= 0.05 ? `. Last session ${setText(last!.best, l.exercise, true)}, ${num(r.under * 100, 0)}% under` : ''; };
+  const lately = (l: LiftReport) => { const all = lo!.map.get(l.exercise.id) ?? [], fell_ = l.verdict !== 'below' && !unsettled(d.breaks, t, l.exercise.id) ? dropped(all, lo!.asOf) : null; if (fell_) return `. Lower for ${fell_.sessions.length} sessions now, ${num(fell_.drop * 100, 0)}% under the weeks before`; const last = all.filter((s) => !s.easy && s.day <= lo!.asOf).at(-1), r = last && l.verdict !== 'below' ? reading(last, all, lo!.start) : null; return r?.under && r.under >= 0.05 ? `. Last session ${setText(last!.best, l.exercise, true)}, ${num(r.under * 100, 0)}% under` : ''; };
   const aside = (l: LiftReport) => { const b = offOn(d.breaks, t, l.exercise.id); return b?.lifts?.length ? `. Set aside since ${fmtDay(b.from, t)}` : ''; };
   // the ones that moved are the news; the rest fold away once there are more than a few
   const still = known.filter((l) => tone(l) === 'holding'), shown = still.length > 3 && !still_ ? known.filter((l) => tone(l) !== 'holding') : known;

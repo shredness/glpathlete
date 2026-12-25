@@ -42,6 +42,20 @@ function ScheduleFields({ s, set }: { s: Schedule; set: (s: Schedule) => void })
   </>);
 }
 
+/** A pharmacy vial is often prescribed as "10 units". With the strength on its label, that is an amount. */
+function FromUnits({ unit, use }: { unit: DoseUnit; use: (v: number) => void }) {
+  const [u, setU] = useState<number | null>(null), [mg, setMg] = useState<number | null>(null);
+  const ok = !!u && u > 0 && u <= 300 && !!mg && mg > 0 && mg <= 200, v = ok ? convert((u! / 100) * mg!, 'mg', unit) : null, out = v === null ? null : Number(v.toPrecision(6));
+  return (
+    <details><summary>I was told units, not {unit}</summary>
+      <div class="two"><Field label="Units">{(id) => <Num id={id} value={u} onChange={setU} />}</Field><Field label="mg in each mL">{(id) => <Num id={id} value={mg} onChange={setMg} />}</Field></div>
+      <p class="hint">The strength is on the vial, as mg/mL. 100 units on an insulin syringe are 1 mL.</p>
+      {out !== null && <p>{num(u!, 1)} units of {num(mg!, 2)} mg/mL is <b>{showDose(out, unit)}</b>.</p>}
+      {out !== null && <button type="button" class="btn ghost wide" onClick={() => use(out)}>Use {showDose(out, unit)}</button>}
+    </details>
+  );
+}
+
 /** Add a peptide: what, how much, how often. */
 export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: Protocol }) {
   const [q, setQ] = useState('');
@@ -108,8 +122,9 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
       {!edit && <>
         <div class="two"><Field label="Dose each time" error={tried && badAmt ? 'Enter the dose.' : null}>{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={(v) => { setAmount(v); setSure(false); }} big />}</Field>
           <Seg label="Unit" value={unit} onChange={(v) => { setUnit(v); setSure(false); }} options={UNITS} /></div>
+        {route === 'injection' && unit !== 'IU' && <FromUnits unit={unit} use={(v) => { setAmount(v); setSure(false); }} />}
         {size && <SizeCheck c={size} sure={sure} set={setSure} />}
-        <p class="hint">The dose you and your prescriber settled on. glpathlete does not suggest one.{route === 'injection' ? ` Were you told a number of units? That is the line on the syringe, not ${unit}. The ${unit} is on the label or the prescription.` : ''}</p>
+        <p class="hint">The dose you and your prescriber settled on. glpathlete does not suggest one.{route === 'injection' ? ` Units are the lines on the syringe, not ${unit}.` : ''}</p>
         {!picked.c && <p class="hint">For a blend, use the amount of the compound you dose by. You can list the rest on the vial.</p>}
         <ScheduleFields s={sch} set={setSch} />
         {tried && schErr && <p class="check stop" role="alert">{schErr}</p>}

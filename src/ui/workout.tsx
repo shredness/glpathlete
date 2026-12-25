@@ -409,7 +409,7 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   const old = d.workouts.find((x) => x.id === w.id && !x.deleted);
   const [asEasy, setEasy] = useState(!!w.easy), off = offOn(d.breaks, w.start.slice(0, 10)), easy = asEasy || !!off;
   const clean = tidy(w, old, asEasy);
-  const map = useMemo(() => sessionMap(d.exercises, [...d.workouts.filter((x) => x.id !== w.id), clean], d.body, d.breaks), [d, w, easy]);
+  const map = useMemo(() => { const mine = new Set(clean.entries.map((e) => e.exerciseId)); return sessionMap(d.exercises.filter((x) => mine.has(x.id)), [...d.workouts.filter((x) => x.id !== w.id), clean], d.body, d.breaks); }, [d, w, easy]);
   const recs = easy ? [] : records(clean, d.exercises, map);
   const ids = [...new Set(clean.entries.map((e) => e.exerciseId))];
   const lines = ids.map((id) => {

@@ -24,6 +24,13 @@ import { liftNames, topSet } from './train';
 import { endBreak, OffNote, sayBreak } from './away';
 import { draft, exById, nextRoutine, repeatWorkout, setText, startWorkout } from './workout';
 
+/** The drugs behind the strip, in order, when there was more than one. */
+function drugsTaken(d: Data, end: string) {
+  const p = mainProtocol(d);
+  if (!p || !compound(p.compoundId, p.route)?.incretin) return [];
+  const all = d.protocols.filter((q) => !q.deleted && q.steps.length && compound(q.compoundId)?.incretin).map((q) => ({ name: q.name, from: stepsTaken(d, q, end)[0]?.from ?? '' })).filter((x) => x.from).sort((a, b) => a.from.localeCompare(b.from));
+  return all.filter((x, i) => x.name !== all[i - 1]?.name);
+}
 export function doseBands(d: Data, end: string) {
   const p = mainProtocol(d);
   if (!p) return undefined;
@@ -91,17 +98,20 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
       <section class="hero start"><h1>Is your strength staying?</h1>
         <svg class="dream" viewBox="0 0 340 74" aria-hidden="true"><path d="M0 22C60 20 90 26 150 21S270 17 340 14L340 62C280 58 220 48 150 38S50 26 0 22Z" /><path class="a" d="M0 22C60 20 90 26 150 21S270 17 340 14" /><path class="b" d="M0 22C50 26 80 28 150 38S280 58 340 62" /></svg>
         <p>Your lifts and your weight both start at 100%. You are training for the gap between them.</p>
-        <p class="proof">In a 40-week trial on tirzepatide, people who lifted three times a week {settings.value.weightUnit === 'lb' ? 'added 10 lb to their bench press. Those who did not lift lost 9 lb' : 'added 4.7 kg to their bench press. Those who did not lift lost 4.1 kg'}. <Link href="https://doi.org/10.1038/s41591-026-04752-5">The study</Link></p>
+        {(!d.protocols.some((p) => !p.deleted) || d.protocols.some((p) => !p.deleted && compound(p.compoundId)?.incretin)) && <p class="proof">In a 40-week trial on tirzepatide, people who lifted three times a week {settings.value.weightUnit === 'lb' ? 'added 10 lb to their bench press. Those who did not lift lost 9 lb' : 'added 4.7 kg to their bench press. Those who did not lift lost 4.1 kg'}. <Link href="https://doi.org/10.1038/s41591-026-04752-5">The study</Link></p>}
         {win && <p class="win"><Icon n="star" size={18} /><span>{win.exercise.name} is already moving: {withKg(win.then.kg, u2)} × {win.then.reps}, then {withKg(win.now.kg, u2)} × {win.now.reps}.</span></p>}
         {set && <p><b>Your start is set.</b> It is your lifts in the four weeks around {fmtDay(o!.start, o!.asOf)}{o!.strength.lifts.length ? `, from the ${o!.strength.lifts.length} you have logged` : ''}. The line begins once a lift has been done on two more days after {fmtDay(addDays(o!.start, 7), o!.asOf)}. Your history before that is under Training, lift by lift.</p>}
         {!set && <ul class="todo">{todo.filter(([ok]) => ok).length > 0 && <li class="ok"><i><Icon n="check" size={14} /></i><span>{todo.filter(([ok]) => ok).map(([, t], i) => (i ? t.replace(/^./, (c) => c.toLowerCase()) : t)).join(', ')}</span></li>}{todo.filter(([ok]) => !ok).map(([, t, sub, run], i) => <li key={t} class={i ? '' : 'next'}><button type="button" onClick={run}><i /><span><b>{t}</b><small>{sub}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</section>
     );
   }
+  // the strip under the chart says amounts, which mean something else once the drug changes
+  const drugs = drugsTaken(d, o.asOf);
   const was = prior(d, o), fresh = !!was && s === null && !st!.back && o.weeks < 8 && !offOn(d.breaks, o.asOf);
   return (
     <section class="hero">
       {!tall && <h1>{(sTxt ? line : fresh ? [wTxt, 'Your start is set'] : [wTxt, st!.back ? `Coming back: ${st!.back.n} of ${st!.back.of} lifts ready to compare` : old ? (o.strength.lifts.some((l) => l.recentSessions > 0) ? 'Not enough yet to compare your lifts' : offOn(d.breaks, o.asOf) ? 'Time off, so your lifts wait' : 'No lifts logged in the last 28 days') : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
       <GapChart before={was} start={o.start} end={o.asOf} weight={g!.weight} strength={g!.strength} dots={g!.dots} steps={doseBands(d, o.asOf)} height={tall ? 280 : innerHeight < 480 ? 96 : innerWidth < 640 ? 170 : 216} />
+      {drugs.length > 1 && <p class="sub">{drugs.map((x) => `${x.name} from ${fmtDay(x.from, o.asOf)}`).join(', then ')}.</p>}
       <p class="sub">{`Week ${o.weeks + 1}`}{!bad && !same && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. Pound for pound, you are ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than at your start` : ''}{s !== null ? (same ? '. Your body is the load on these lifts, so the line falls with your weight even while the reps hold' : bad ? (st!.split && dn === 1 ? '. The middle result still holds' : `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}`) : (st!.counted < 3 ? `. From ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}` : tall ? `. ${num(s * 100, 0)}% is the middle of your ${st!.counted} lifts` : '')) : fresh ? `. 100% is your best in the four weeks around ${fmtDay(o.start, o.asOf)}, on the lifts you were already doing. The line goes on once a lift has been done on two more days after ${fmtDay(addDays(o.start, 7), o.asOf)}` : !old ? `. ${need(o)}` : ''}.{o.weighedFrom && daysBetween(o.start, o.weighedFrom) > 14 ? ` Weight is measured from ${fmtDay(o.weighedFrom, o.asOf)}, your first weigh-in.` : ''}{since && daysBetween(o.start, since) > 14 ? ` Strength is measured from ${fmtDay(since, o.asOf)}, ${st!.earlier ? 'from the first sessions that count. Earlier ones were easy or in time off.' : 'when these lifts were first logged. What happened before that is not known.'}` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
       <Look o={o} />
     </section>
@@ -182,7 +192,7 @@ export function Today() {
   // before there is a line to look at, the thing to do right now is worth more than the picture
   const first = !line && open.length > 0;
   const doses = (
-    <section class={`block${first ? ' before' : ''}`}><div class="bh"><h2>Doses</h2>{running.length > 0 && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
+    <section class={`block${first ? ' before' : ''}`}><div class="bh"><h2>Doses</h2>{plans && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
           {due.length > 0 && <ul class="rows">{due.map((x) => <DueRow key={x.protocol.id + x.slot.key} x={x} onOpen={setDose} />)}</ul>}
           {open.length > 1 && <button type="button" class="btn ghost wide" onClick={() => setAll(true)}>Log several as planned</button>}
           {!due.length && running.length > 0 && <p class="empty">Nothing due today.</p>}

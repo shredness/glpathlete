@@ -3,7 +3,7 @@ import { relDay, addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, hereAt, hour
 import { compound } from '../core/compounds';
 import { barrel, barrelKind, checkDraw, checkGap, checkJump, checkRestart, checkSize, lateness, sayDose, type Check } from '../core/mix';
 import { alongside, holder, needsMix, plan, portion, vialName } from '../core/portion';
-import { gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, forgotten, unanswered, type Due, type Slot } from '../core/schedule';
+import { adherence, sortedSteps, gapHours, isWeekly, kin, lastTaken, matchSlot, nextSlot, slots, stepNear, forgotten, unanswered, type Due, type Slot } from '../core/schedule';
 import { reactions, restedSite, SITES, siteName, siteUse } from '../core/sites';
 import type { Dose, DoseUnit, Protocol, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
@@ -122,6 +122,14 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const planned = (x: Dose) => x.protocolId !== p.id && !!x.slot && often(p) && often(d.protocols.find((y) => y.id === x.protocolId)!);
   const last = oneOf && planned(oneOf) ? lastTaken(p, others, here) : oneOf;
   const checks: Check[] = mode === 'taken' && amount ? [checkSize(amount, unit, c, p.route) ?? checkJump(amount, unit, last, step?.amount ?? null), checkGap(p, at, others, step.schedule, c, same, off), checkRestart(at, last, c, off), ...(dr ? checkDraw(dr, b) : []), ...(dr2 ? checkDraw(dr2, b) : []), ...(count?.note ? [{ level: vial!.pen ? 'stop' as const : 'care' as const, text: count.note }] : [])].filter((x) => x !== null) : [];
+  // two or more in a row without an entry: the time to say it is before the next one, not after
+  if (mode === 'taken' && !dose && last && step.schedule.every !== 'asNeeded' && gapHours(step.schedule) >= 120) {
+    const run = adherence(p, others, sortedSteps(p)[0].from, slot?.day ?? at.slice(0, 10)).missedRun;
+    if (run >= 2) checks.push({ level: 'care', text: `The ${run} planned doses before this one have no entry. If you missed them, ${label?.late?.restarts ? `the label mentions starting again lower after two or more missed in a row. Ask your prescriber first. (${label.late.label})` : 'ask your prescriber before going back to the same dose: some labels start lower again after a gap.'} If you took them, add them to the log.` });
+  }
+  // a phone whose clock ran ahead leaves a dose in the future, which hides the next one from every other check
+  const ahead = mode === 'taken' && !dose ? others.filter((x) => same.has(x.protocolId) && x.status === 'taken' && x.at > now() && x.at.slice(0, 10) >= at.slice(0, 10)).sort((x, y) => x.at.localeCompare(y.at))[0] : undefined;
+  if (ahead) checks.push({ level: 'care', about: 'time', text: `A dose is logged for ${fmtWeekday(ahead.at.slice(0, 10))} ${fmtDay(ahead.at)}, ${fmtTime(ahead.at)}, which has not come yet. If the clock was wrong that day, open that dose and correct it: it may be this one.` });
   // drawing the whole dose by one vial's strength when part of it comes from elsewhere is a wrong dose
   if (short && !split && mode === 'taken') checks.push({ level: 'stop', text: `The log says only ${showDose(have!, vial!.unit)} is left in this ${word}, so it cannot give the whole dose. Another ${word} can be a different strength.` });
   for (const v of [vial, split && second]) {
@@ -210,7 +218,7 @@ export const Checks = ({ list }: { list: Check[] }) => (<>
 export function LogAll({ due, onClose }: { due: Due[]; onClose: () => void }) {
   const d = data.value, t = day.value, b = barrel(settings.value.barrel);
   const [busy, setBusy] = useState(false);
-  const [sites, setSites] = useState(true);
+  const [sites, setSites] = useState(() => due.some(({ protocol: p }) => p.route === 'injection' && !!d.doses.filter((x) => !x.deleted && x.protocolId === p.id && x.status === 'taken').sort((x, y) => y.at.localeCompare(x.at))[0]?.site));
   const used: Dose[] = d.doses.filter((x) => !x.deleted && d.protocols.some((p) => p.id === x.protocolId && p.route === 'injection'));
   // each row is worked out as if the ones above it were already logged, so two doses never count on the same last drop
   const sofar = d.doses.filter((y) => !y.deleted);
@@ -237,7 +245,7 @@ export function LogAll({ due, onClose }: { due: Due[]; onClose: () => void }) {
     <Sheet title="Log as planned" onClose={onClose} foot={<button type="button" class="btn" disabled={busy || !on.length} onClick={submit}>{on.length ? `Log ${on.length} as taken` : 'Tick what you took'}</button>}>
       <p class="hint">Each at its planned amount and time. Open a dose on its own to change anything.</p>
       <ul class="rows">{rows.map((r) => { const k = r.p.id + r.x.slot.key; return <li key={k}><label class={`tick line${r.off ? ' off' : ''}`}><input type="checkbox" disabled={r.off} checked={!off.includes(k) && !r.off} onChange={() => setOff(off.includes(k) ? off.filter((y) => y !== k) : [...off, k])} /><Cap c={r.p.color} size={14} /><span class="grow"><b>{r.p.name}, {showDose(r.amount, r.p.unit)}</b><small>{r.later && !r.stop ? `Planned for ${fmtTime(r.x.slot.time)}. Tick it if you are taking it now.` : r.stop ? `${r.stop.replace(/\.$/, '')}. Open this one on its own.` : [`${r.x.slot.day < t ? `${relDay(r.x.slot.day, t).replace(/^./, (c) => c.toUpperCase())}, ` : ''}${fmtTime(r.x.slot.time)}`, r.pl.text, r.site && sites && siteName(r.site)].filter(Boolean).join('. ')}</small></span></label></li>; })}</ul>
-      {rows.some((r) => r.site) && <Switch label="Record the sites shown" hint="The ones rested longest. Turn this off if you used others." on={sites} onChange={setSites} />}
+      {rows.some((r) => r.site) && <Switch label="Record the sites shown" hint="The ones rested longest. Leave this off if you used others." on={sites} onChange={setSites} />}
     </Sheet>
   );
 }

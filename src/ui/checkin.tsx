@@ -33,7 +33,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const odd = kg !== null && (kg < 30 || kg > 350);
   const near = weighIns(data.value.body).filter((p) => p.day !== d && Math.abs(daysBetween(p.day, d)) <= 90).sort((a, b) => Math.abs(daysBetween(a.day, d)) - Math.abs(daysBetween(b.day, d)))[0];
   const jump = kg !== null && near && Math.abs(kg / near.kg - 1) > (Math.abs(daysBetween(near.day, d)) <= 4 ? 0.04 : Math.abs(daysBetween(near.day, d)) <= 21 ? 0.08 : 0.18);
-  const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75), lean = f.lean ? toKg(f.lean, s.weightUnit) : null, badLean = lean !== null && (lean < 15 || lean > 150 || (!!(kg ?? near?.kg) && lean > (kg ?? near!.kg) * 1.02)), badPulse = f.pulse !== null && (f.pulse < 25 || f.pulse > 220), badChair = f.chair !== null && (f.chair < 1 || f.chair > 60), grip = f.grip ? toKg(f.grip, s.weightUnit) : null, badGrip = grip !== null && grip > 110;
+  const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75), lean = f.lean ? toKg(f.lean, s.weightUnit) : null, badLean = lean !== null && (lean < 15 || lean > 150 || (!!(kg ?? near?.kg) && lean > (kg ?? near!.kg) * 1.02)), badPulse = f.pulse !== null && (f.pulse < 25 || f.pulse > 220), badChair = f.chair !== null && (f.chair < 0 || f.chair > 60), grip = f.grip ? toKg(f.grip, s.weightUnit) : null, badGrip = grip !== null && grip > 110;
   /** What a weigh-in means is said on the spot, against the start and against the smoothed line. */
   const said = (weighed: boolean) => {
     const o = view.value, u = s.weightUnit;
@@ -88,14 +88,14 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
         {(f.effects.belly ?? 0) >= 3 && <p class="check stop" role="alert">Severe stomach pain that does not go away can be pancreatitis. Call your provider now, or get emergency care if you cannot reach them.</p>}
         {((f.effects.site ?? 0) >= 3 || (f.effects.skin ?? 0) >= 3) && <Allergy />}
       </fieldset>
-      <details open={!!(from.waist || from.fat || from.lean || from.note || from.pulse || from.chair || from.grip)}><summary>Waist, scan, pulse, simple tests, note</summary>
+      <details open={!!(from.waist || from.fat || from.lean || from.note || from.pulse || from.chair !== null || from.grip)}><summary>Waist, scan, pulse, simple tests, note</summary>
         <div class="two"><Field label="Waist">{(id) => <Num id={id} value={f.waist} onChange={(v) => set({ waist: v })} unit={s.lengthUnit} />}</Field>
           <Field label="Resting pulse" error={badPulse ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={f.pulse} onChange={(v) => set({ pulse: v })} unit="a minute" />}</Field></div>
         <div class="two"><Field label="Body fat" error={badFat ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.fat} onChange={(v) => set({ fat: v })} unit="%" />}</Field>
           <Field label="Lean mass" error={badLean ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.lean} onChange={(v) => set({ lean: v })} unit={s.weightUnit} />}</Field></div>
         {(f.fat || f.lean) && <Field label="Measured with" hint="Only readings made the same way are set side by side.">{(id, h) => <select id={id} aria-describedby={h} value={f.scan} onChange={(e) => set({ scan: e.currentTarget.value as ScanBy })}><option value="">Not said</option>{SCANS.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}</select>}</Field>}
         <div class="two"><Field label="Grip meter" error={badGrip ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.grip} onChange={(v) => set({ grip: v })} unit={s.weightUnit} />}</Field></div>
-        <Field label="Chair stands in 30 seconds" hint="Arms crossed over your chest, chair against a wall, all the way up and down. A way to see your legs without a gym." error={badChair ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={f.chair} onChange={(v) => set({ chair: v })} />}</Field>
+        <Field label="Chair stands in 30 seconds" hint="Arms crossed over your chest, chair against a wall, all the way up and down. If you need your hands to get up, write 0: that is a start like any other." error={badChair ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={f.chair} onChange={(v) => set({ chair: v })} />}</Field>
         <Field label="Note">{(id) => <textarea id={id} rows={2} value={f.note} onInput={(e) => set({ note: e.currentTarget.value })} />}</Field>
       </details>
     </Sheet>

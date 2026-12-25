@@ -40,8 +40,9 @@ export const WEIGH_DAYS = 21;
 /** Bodyweight on a day, off the smoothed line, or null when no weigh-in is near enough. */
 export function weightOn(day: Day, tr: Point[]): number | null {
   const n = dayNum(day);
-  let a: Point | null = null, b: Point | null = null;
-  for (const p of tr) { if (p.day <= day) a = p; else { b = p; break; } }
+  let lo = 0, hi = tr.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (tr[m].day <= day) lo = m + 1; else hi = m; }
+  const a: Point | null = tr[lo - 1] ?? null, b: Point | null = tr[lo] ?? null;
   const da = a ? n - dayNum(a.day) : Infinity, db = b ? dayNum(b.day) - n : Infinity;
   if (Math.min(da, db) > WEIGH_DAYS) return null;
   if (a && b && da + db <= WEIGH_DAYS * 2) return a.kg + ((b.kg - a.kg) * da) / (da + db);
@@ -329,6 +330,27 @@ function slide(hard: Session[], asOf: Day): { sessions: Session[]; drop: number 
   return { sessions: last, drop };
 }
 
+/**
+ * A step down that then stays there: the last three or more hard sessions all 8% or more under the weeks before.
+ * The best of 28 days still holds the old number, and a level line after the step never counts as sliding.
+ */
+export function dropped(all: Session[], asOf: Day): { sessions: Session[]; before: Best; drop: number } | null {
+  const hard = evenly(all.filter((s) => !s.easy && s.day <= asOf)), plan = hard.at(-1)?.plan;
+  return stepDown(hard, asOf) ?? (hard.some((s) => s.plan !== plan) ? stepDown(hard.filter((s) => s.plan === plan), asOf) : null);
+}
+function stepDown(hard: Session[], asOf: Day): { sessions: Session[]; before: Best; drop: number } | null {
+  if (!hard.length || hard.at(-1)!.day < addDays(asOf, -14)) return null;
+  const mid = (xs: number[]) => median(xs)!;
+  for (let n = Math.min(9, hard.length - 3); n >= 3; n--) {
+    const low = hard.slice(-n), prior = hard.slice(0, -n).filter((s) => s.day >= addDays(low[0].day, -35));
+    if (prior.length < 3) continue;
+    const bw = heaviestBody([...prior, ...low]), was = atBodies(prior, bw), a = top(low)!, b = top(prior)!;
+    const left = Math.max(...low.map((s) => against(s, prior, mid)), ...atBodies(low, bw).map((s) => against(s, was, mid)));
+    if (left <= 0.92 && !tooFar(a, b, left) && !low.some((s) => matched(b, s.best))) return { sessions: low, before: b, drop: 1 - left };
+  }
+  return null;
+}
+
 export const median = (xs: number[]): number | null => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -340,13 +362,15 @@ export interface StrengthIndex { asOf: Day; ratio: number | null; lifts: LiftRep
 
 export type SessionMap = Map<string, Session[]>;
 export function sessionMap(exercises: Exercise[], workouts: Workout[], body: BodyDay[], breaks: Break[] = []): SessionMap {
-  const usedIds = new Set<string>();
-  for (const w of workouts) if (!w.deleted) for (const e of w.entries) usedIds.add(e.exerciseId);
+  // each lift only looks through the workouts it was in: over years of them that is most of the work saved
+  const by = new Map<string, Workout[]>();
+  for (const w of workouts) if (!w.deleted) for (const e of w.entries) { const l = by.get(e.exerciseId); if (!l) by.set(e.exerciseId, [w]); else if (l.at(-1) !== w) l.push(w); }
   const m: SessionMap = new Map();
   const tr = trend(weighIns(body));
   for (const ex of exercises) {
-    if (!usedIds.has(ex.id)) continue;
-    const s = sessionsOf(ex, workouts, body, tr, breaks);
+    const mine = by.get(ex.id);
+    if (!mine) continue;
+    const s = sessionsOf(ex, mine, body, tr, breaks);
     if (s.length) m.set(ex.id, s);
   }
   return m;

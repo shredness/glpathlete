@@ -1,5 +1,4 @@
 import { trend, weighIns, trendOn, effectName } from './body';
-import { offOn } from './breaks';
 import { addDays, daysBetween } from './dates';
 import { NAMED, type Overview } from './insight';
 import { adherence } from './schedule';
@@ -19,7 +18,7 @@ export interface Recap {
   effects: { name: string; days: number }[]; off: Break | null;
 }
 /** One full week, Monday to Sunday, in facts. No score and no streak: a week off costs nothing here. */
-export function recap(d: Data, o: Overview | null, monday: Day): Recap {
+export function recap(d: Data, o: Overview | null, monday: Day, today: Day = addDays(monday, 7)): Recap {
   const to = addDays(monday, 6), within = (x: string) => x.slice(0, 10) >= monday && x.slice(0, 10) <= to;
   const ws = d.workouts.filter((w) => !w.deleted && within(w.start)), map = o?.map;
   const bests: Record_[] = [];
@@ -37,7 +36,7 @@ export function recap(d: Data, o: Overview | null, monday: Day): Recap {
   const pts = weighIns(d.body), line = trend(pts), near = (day: Day) => pts.some((p) => Math.abs(daysBetween(p.day, day)) <= 4), a = trendOn(line, addDays(monday, -1)), b = trendOn(line, to);
   const body = d.body.filter((x) => !x.deleted && x.id >= monday && x.id <= to), prot = body.filter((x) => x.proteinG !== undefined);
   const plan = { taken: 0, planned: 0, skipped: 0 };
-  for (const p of d.protocols) if (!p.deleted && p.steps.length) { const x = adherence(p, d.doses, monday, to); plan.taken += x.taken; plan.planned += x.planned; plan.skipped += x.skipped; }
+  for (const p of d.protocols) if (!p.deleted && p.steps.length) { const x = adherence(p, d.doses, monday, today, to); plan.taken += x.taken; plan.planned += x.planned; plan.skipped += x.skipped; }
   const eff = new Map<string, number>();
   for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff.set(k, (eff.get(k) ?? 0) + 1);
   return {
@@ -46,7 +45,7 @@ export function recap(d: Data, o: Overview | null, monday: Day): Recap {
     protein: prot.length ? { g: prot.reduce((n, x) => n + x.proteinG!, 0) / prot.length, days: prot.length } : null,
     doses: plan.planned ? plan : null,
     effects: [...eff].map(([k, days]) => ({ name: effectName(k), days })).sort((x, y) => y.days - x.days).slice(0, 3),
-    off: offOn(d.breaks, monday) ?? offOn(d.breaks, to),
+    off: d.breaks.filter((b) => !b.deleted && !b.lifts?.length && b.from <= to && (b.to ?? to) >= monday).sort((x, y) => x.from.localeCompare(y.from))[0] ?? null,
   };
 }
 /** What stands out in it, in a few words. */

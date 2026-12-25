@@ -16,6 +16,7 @@ import { data, day, eraseAll, restore, save, setSettings, settings } from '../st
 import { download, KEPT, Field, Seg, Sheet, Switch, toast } from './bits';
 import { go as show } from './route';
 import { addTo, trend, weighIns } from '../core/body';
+import { draft } from './workout';
 import { weightOn } from '../core/strength';
 
 /** Lets the screen say what is happening before a long piece of work holds it still. */
@@ -137,16 +138,20 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Back up" onClose={onClose} foot={<button type="button" class="btn" disabled={busy} onClick={make}>{busy ? 'Making it' : 'Make backup file'}</button>}>
       <p>One file with everything in it. It opens on any phone or computer running glpathlete.</p>
+      <Unfinished />
       <Field label="Passphrase, if you want one" hint={pass ? 'The file cannot be opened without it, and nobody can reset it for you. Write it down.' : 'Without one, anyone who has the file can read it.'}>{(id, h) => <input id={id} aria-describedby={h} type="text" autocomplete="off" autocapitalize="none" spellcheck={false} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />}</Field>
     </Sheet>
   );
 }
+/** What is still being typed is not in the log yet, so it is not in the file either. */
+const Unfinished = () => (draft.value ? <p class="check care">You have a workout open. It is not in the file until you finish it.</p> : null);
 /** Two steps with a file between them, which is all a move takes when there is no account. */
 export function MoveSheet({ onClose, onBackup }: { onClose: () => void; onBackup: () => void }) {
   return (
     <Sheet title="Move to a new phone" onClose={onClose} foot={<button type="button" class="btn" onClick={onBackup}>Make the backup file</button>}>
       <ol class="moves"><li><b>Here:</b> make a backup file, and send it to yourself or save it where the new phone can reach it.</li><li><b>On the new phone:</b> open glpathlete, choose “I have a backup file” on the first screen, and pick it.</li></ol>
       <p class="hint">Check that everything arrived before you erase this one. The two do not stay in step after that, so log on one of them.</p>
+      <Unfinished />
     </Sheet>
   );
 }

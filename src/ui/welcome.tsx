@@ -12,7 +12,7 @@ export function Welcome() {
     <main class="welcome">
       <div class="wtop"><p class="brand">glpathlete</p>
         <svg viewBox="0 0 360 170" class="wpic" role="img" aria-label="Two lines from one point. Strength stays level while weight falls."><path class="wfill" d="M0 40C60 42 90 34 150 38S280 30 360 28V146C300 138 250 128 190 104S70 58 0 40Z" /><path class="wls" d="M0 40C60 42 90 34 150 38S280 30 360 28" /><path class="wlw" d="M0 40C70 58 130 80 190 104S300 138 360 146" /><text x="246" y="22" class="ws">Strength</text><text x="222" y="146" class="ww">Weight</text></svg>
-        <h1>Losing weight? See if your strength is staying.</h1></div>
+        <h1>Weight changing? See if your strength is staying.</h1></div>
       <div class="wbody">
         <p>For people who lift while taking a GLP‑1 or other peptides. Log your doses, sets and weight, and see whether your strength is staying as your weight changes, and at which dose it moved.</p>
         <p><b>Free. No account. It all stays on this device.</b></p>

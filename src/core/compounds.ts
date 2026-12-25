@@ -17,7 +17,7 @@ export interface Compound {
   sport: Sport;
   sportNote: string;
   /** what the US label says about a late dose */
-  late?: { text: string; label: string; url: string; /** hours after the planned time it may still be taken */ within?: number; /** or hours that must be left before the next one */ before?: number };
+  late?: { text: string; label: string; url: string; /** hours after the planned time it may still be taken */ within?: number; /** or hours that must be left before the next one */ before?: number; /** the label itself says to start lower after two missed in a row */ restarts?: boolean };
   route?: Route;
   /** mg; only for catching unit slips, never shown */
   farAbove?: number;
@@ -71,7 +71,7 @@ export const COMPOUNDS: Compound[] = [
       warns: [THYROID, NO_PAIR, 'The tablet goes down whole, in the morning on an empty stomach, with up to 4 ounces of plain water. Then 30 minutes before food, other drinks or other medicines.'],
     },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
-    late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Wegovy label', url: WEGOVY },
+    late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', restarts: true, before: 48, label: 'Wegovy label', url: WEGOVY },
   },
   {
     id: 'tirzepatide', name: 'Tirzepatide', aka: ['Zepbound', 'Mounjaro', 'tirz'], what: 'GIP and GLP‑1 agonist, usually weekly.',
@@ -110,7 +110,7 @@ export const COMPOUNDS: Compound[] = [
     farAbove: 7.5, minGapH: 48, gapSource: { label: 'Glemway label', url: GLEMWAY }, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: null, halfLifeNote: 'Two drugs with half-lives of about a week each, so one curve would not be right for both.',
     sport: 'monitored', sportNote: 'Contains semaglutide, which is on the WADA monitoring programme. Cagrilintide is not named by the sources we checked.',
-    late: { text: 'If the next dose is more than 48 hours away, take the missed one as soon as you can. If it is less than 48 hours away, skip it and take the next one on its usual day. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Glemway label', url: GLEMWAY },
+    late: { text: 'If the next dose is more than 48 hours away, take the missed one as soon as you can. If it is less than 48 hours away, skip it and take the next one on its usual day. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', restarts: true, before: 48, label: 'Glemway label', url: GLEMWAY },
   },
   {
     id: 'liraglutide', name: 'Liraglutide', aka: ['Saxenda', 'Victoza'], what: 'GLP‑1 agonist, taken daily.',

@@ -13,7 +13,7 @@ export const EXERCISES: Exercise[] = [
   E('press', 'Overhead press', 'Shoulders'), E('db-press', 'Dumbbell shoulder press', 'Shoulders'), E('lateral-raise', 'Lateral raise', 'Shoulders'), E('rear-delt', 'Rear delt fly', 'Shoulders'), E('face-pull', 'Face pull', 'Shoulders'),
   E('curl', 'Biceps curl', 'Arms'), E('hammer-curl', 'Hammer curl', 'Arms'), E('pushdown', 'Triceps pushdown', 'Arms'), E('skullcrusher', 'Skullcrusher', 'Arms'), E('close-grip', 'Close-grip bench press', 'Arms'),
   E('cable-crunch', 'Cable crunch', 'Core'), E('leg-raise', 'Hanging leg raise', 'Core', 'bodyweight', 0.5), E('ab-wheel', 'Ab wheel', 'Core', 'bodyweight', 0.5),
-  E('bw-squat', 'Bodyweight squat', 'Legs', 'bodyweight', 0.88), E('sit-to-stand', 'Sit to stand', 'Legs', 'bodyweight', 0.88), E('step-up', 'Step-up', 'Legs', 'bodyweight', 0.88), E('glute-bridge', 'Glute bridge', 'Legs', 'bodyweight', 0.6),
+  E('bw-squat', 'Bodyweight squat', 'Legs', 'bodyweight', 0.88), E('sit-to-stand', 'Sit to stand', 'Legs', 'bodyweight', 0.88), E('sit-to-stand-hands', 'Sit to stand, using your hands', 'Legs', 'bodyweight', 0.5), E('step-up', 'Step-up', 'Legs', 'bodyweight', 0.88), E('glute-bridge', 'Glute bridge', 'Legs', 'bodyweight', 0.6),
   E('knee-push-up', 'Knee push-up', 'Chest', 'bodyweight', 0.49), E('incline-push-up', 'Incline push-up', 'Chest', 'bodyweight', 0.5), E('inverted-row', 'Inverted row', 'Back', 'bodyweight', 0.6),
   E('plank', 'Plank', 'Core', 'time'), E('side-plank', 'Side plank', 'Core', 'time'), E('dead-hang', 'Dead hang', 'Back', 'time'), E('wall-sit', 'Wall sit', 'Legs', 'time'),
   E('deadlift', 'Deadlift', 'Full body'), E('sumo', 'Sumo deadlift', 'Full body'), E('rdl', 'Romanian deadlift', 'Legs'), E('trap-bar', 'Trap bar deadlift', 'Full body'),

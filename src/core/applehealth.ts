@@ -33,7 +33,8 @@ async function openXml(file: Blob): Promise<ReadableStream<Uint8Array<ArrayBuffe
   return body.stream().pipeThrough(new DecompressionStream('deflate-raw'));
 }
 
-const RECORD = /<Record type="HKQuantityTypeIdentifier(BodyMass|RestingHeartRate|DietaryProtein|WaistCircumference)"[^>]*>/g;
+// a meal's own records are listed twice, on their own and again inside its correlation, so the inside ones are passed over
+const RECORD = /<Record type="HKQuantityTypeIdentifier(BodyMass|RestingHeartRate|DietaryProtein|WaistCircumference)"[^>]*>|<\/?Correlation\b[^>]*>/g;
 const attr = (tag: string, name: string) => tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? '';
 const ok: Record<HealthKind, [number, number]> = { kg: [25, 400], pulse: [25, 200], proteinG: [1, 600], waistCm: [40, 250] };
 const read = (kind: HealthKind, v: number, unit: string): number | null => {
@@ -50,12 +51,14 @@ const read = (kind: HealthKind, v: number, unit: string): number | null => {
 export async function readHealth(file: Blob, today: string, onPart?: (share: number) => void): Promise<HealthImport> {
   const src = (await openXml(file)).getReader(), text = new TextDecoder();
   const first = new Map<string, [string, number]>(), last = new Map<string, [string, number]>(), waist = new Map<string, [string, number]>(), food = new Map<string, Map<string, number>>();
-  let buf = '', seen = 0, health = false, tick = 0;
+  let buf = '', seen = 0, health = false, inside = false, tick = 0;
   for (;;) {
     const { value, done } = await src.read();
     if (value) { buf += text.decode(value, { stream: true }); seen += value.byteLength; }
     if (!health && /<HealthData/.test(buf)) health = true;
     for (const m of buf.matchAll(RECORD)) {
+      if (!m[1]) { inside = m[0][1] !== '/' && !m[0].endsWith('/>'); continue; }
+      if (inside) continue;
       const kind = KINDS[m[1]], at = attr(m[0], 'startDate'), day = at.slice(0, 10), v = read(kind, Number(attr(m[0], 'value')), attr(m[0], 'unit'));
       if (v === null || !/^\d{4}-\d\d-\d\d$/.test(day) || day > today) continue;
       if (kind === 'proteinG') { const by = food.get(day) ?? food.set(day, new Map()).get(day)!, who = attr(m[0], 'sourceName'); by.set(who, (by.get(who) ?? 0) + v); continue; }

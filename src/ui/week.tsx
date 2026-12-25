@@ -24,7 +24,7 @@ export function Week() {
 /** One finished week at a time. It says what happened, with no score to keep up. */
 export function WeekBack() {
   const d = data.value, t = day.value, o = view.value, u = settings.value.weightUnit, span = useMemo(() => weeksOf(d, t), [d, t]), [back, setBack] = useState(0), [open, setOpen] = useState(arg.value === 'week');
-  const at = span && addDays(span.last, -7 * back), r = useMemo(() => (at ? recap(d, o, at) : null), [d, o, at]);
+  const at = span && addDays(span.last, -7 * back), r = useMemo(() => (at ? recap(d, o, at, day.value) : null), [d, o, at, day.value]);
   if (!span || !at || !r) return null;
   const list = (xs: string[]) => xs.map((x, i) => (i ? x.toLowerCase() : x)).join(', ');
   const rows: [string, string][] = [];

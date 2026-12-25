@@ -200,9 +200,9 @@ export interface Adherence { planned: number; taken: number; skipped: number; mi
 /** Today's dose counts once it is answered, so an evening dose is not "missed" at noon. */
 /** The note on doses written in one go when a plan was added, so nothing passes them off as logged day by day. */
 export const FILLED = 'Filled in at setup';
-export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day): Adherence {
+export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day, to: Day = today): Adherence {
   const done = answered(p, doses, from, today);
-  const list = slots(p, from, today).filter((s) => s.day < today || done.has(s.key));
+  const list = slots(p, from, to).filter((s) => s.day < today || done.has(s.key));
   const a = { planned: list.length, taken: 0, skipped: 0, missed: 0, missedRun: 0, filled: 0 };
   for (const s of list) {
     const d = done.get(s.key);

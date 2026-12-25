@@ -6,7 +6,7 @@ import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
 import { headline, recap, weeksOf } from './recap';
 import { sayWhy, unsettled } from './breaks';
 import { BIG } from './exercises';
-import { lighterBody, matched, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
+import { dropped, lighterBody, matched, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
 import type { Data, Day, Protocol, Settings, Vial } from './types';
 import { holder, holders, needsMix } from './portion';
 import { convert, fromKg, num, showDose, withKg } from './units';
@@ -94,6 +94,16 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     } else {
       // one main lift walking down week after week is no wobble, and the best of 28 days would hide it for a month
       const slid = o.strength.lifts.filter((l) => BIG.has(l.exercise.id) && !calm(l)).map((l) => ({ l, s: sliding(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
+      const step = slid ? undefined : o.strength.lifts.filter((l) => BIG.has(l.exercise.id) && l.verdict !== 'below' && !calm(l)).map((l) => ({ l, s: dropped(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
+      if (step) {
+        const { sessions: ss, before, drop } = step.s!, best = ss.reduce((a, b) => (b.best.est > a.best.est ? b : a));
+        low.add(step.l.exercise.id);
+        out.push({
+          id: `step-${step.l.exercise.id}-${ss[0].day}`, tone: 'look', lead: true, title: `${step.l.exercise.name} has been lower for ${ss.length} sessions`,
+          body: `${say(before, u)} on ${fmtDay(before.day, today)}. Since ${fmtDay(ss[0].day, today)} the best is ${say(best.best, u)}, at least ${num(drop * 100, 0)}% under the weeks before.`,
+          list: NEXT, because: 'Your last three or more hard sessions, each 8% or more under the five weeks before them. Your 28-day best still holds the older set, so the headline has not moved yet.', go: { label: 'See the lift', to: `lift/${step.l.exercise.id}` },
+        });
+      }
       if (slid) {
         low.add(slid.l.exercise.id);
         const w = slid.s!.sessions.map((x) => say(x.best, u));
@@ -326,7 +336,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   // 9. The week behind, in the first days of the next one
   const wk = weeksOf(d, today);
   if (wk && daysBetween(wk.last, today) <= 9) {
-    const r = recap(d, o, wk.last);
+    const r = recap(d, o, wk.last, today);
     if (r.workouts) out.push({
       id: `week-${wk.last}`, tone: r.bests.length ? 'good' : 'todo', title: `Last week: ${headline(r)}`,
       body: [r.bests.length ? `${names(r.bests.map((x) => x.exercise.name))}: more than ever before.` : '', r.kg !== null && Math.abs(r.kg) >= 0.1 ? `${withKg(Math.abs(r.kg), d.settings.weightUnit)} ${r.kg < 0 ? 'lighter' : 'heavier'} over the week.` : '', r.doses && r.doses.taken === r.doses.planned ? 'Every planned dose logged.' : ''].filter(Boolean).join(' ') || `${r.sets} working sets.`,

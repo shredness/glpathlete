@@ -30,6 +30,7 @@ The app shows the same rules under You, How it works things out. The code is the
 | Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
 | Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of those trained. One notch lighter for the same reps (2.5 kg) does not count | The best of 28 days hides a slide for weeks, and the smallest step on a stack or dumbbell rack is over 5% on small lifts |
 | Coming down | One main lift lower three hard sessions running, 5% or more in all, is said on Today. The same lift going up and down is not. Where one workout is heavy and another light, each is also followed on its own | The other rules wait for two lifts or four weeks, and people want to know about a squat before that |
+| Stepped down | One main lift whose last three to nine hard sessions are all 8% or more under the median of the five weeks before is named, with both sets | The best of 28 days keeps the older set for four weeks, and a level line after a step never counts as coming down |
 | After a workout | Each lift against last time, and against its start when it is 4% or more under it. A first-ever weight says so whatever the formula makes of it | Losing 1% a week reads as held every single week |
 | Nothing beaten | If every set of the last 28 days is at or under the best of the start, the lift is never "up", whatever the formula says | Evening out the number of sessions must not turn a fall into a gain |
 | Tried and missed | Kept in the log with no reps, never counted | |
@@ -185,3 +186,6 @@ dismissed. At most three others show at once.
 - A file is checked all the way down before anything is written. One bad record refuses the file, and nothing changes.
 - An import lists each row it could not use, asks when the unit is missing, and will not guess at 3/4/2026.
 - The built page carries a rule that makes the browser itself block requests to anywhere else.
+- When two or more planned doses at least five days apart have no entry, the sheet for the next one says so before it is logged. Where the label itself mentions starting lower after a gap, that label is named; no amount is given.
+- "I was told units" turns units and the strength on the vial into an amount: units ÷ 100 × mg/mL. It is arithmetic on what the person was told, not a suggestion.
+- Sit to stand with hands counts half of bodyweight. Nobody can say how much the hands take, and it does not matter: a lift is only ever compared with itself.
