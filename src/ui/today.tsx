@@ -16,6 +16,7 @@ import { Cap, Icon, Link } from './bits';
 import { GapChart } from './charts';
 import { CheckIn } from './checkin';
 import { DoseSheet, LogAll, type DoseTarget } from './dose';
+import { KeepCard } from './keep';
 import { ProtocolEditor } from './protocol';
 import { go } from './route';
 import { topSet } from './train';
@@ -162,6 +163,7 @@ export function Today() {
           </button>
           {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
         </section>
+        <div class="span"><KeepCard /></div>
         {rest.length > 0 && <section class="block span"><div class="bh"><h2>Worth knowing</h2></div>{rest.map((n) => <NoticeCard key={n.id} n={n} />)}{others.length > 3 && !more && <button type="button" class="btn ghost wide" onClick={() => setMore(true)}>Show {others.length - 3} more</button>}</section>}
       </div>
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}

@@ -384,3 +384,5 @@ main h1:focus { outline: none; }
 .nameline { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; margin: 22px 0 6px; } .nameline span { border-bottom: 1px solid var(--edge); padding-bottom: 3px; font-size: .875rem; color: var(--soft); }
 @media print { .shell, .page, main { min-height: 0 !important; padding-bottom: 0 !important; } .report h3 { break-after: avoid; } .report .chart { width: 480px; } }
 .restbar span, .restbar button { white-space: nowrap; }
+.opening { padding: 40vh 24px 0; text-align: center; animation: late 0s 3s both; }
+@keyframes late { from { visibility: hidden; } to { visibility: visible; } }

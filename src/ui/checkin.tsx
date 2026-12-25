@@ -29,7 +29,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
     const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
     const eff = Object.fromEntries(Object.entries(f.effects).filter(([, v]) => v > 0));
     const rec: BodyDay = { ...(data.value.body.find((b) => b.id === d && !b.deleted) ?? {}), id: d, updatedAt: 0 };
-    const write = <K extends keyof BodyDay>(k: K, v: BodyDay[K] | undefined | null) => { if (v === undefined || v === null || v === '') delete rec[k]; else rec[k] = v; };
+    const write = <K extends keyof BodyDay>(k: K, v: BodyDay[K] | undefined | null) => { const gone = new Set(rec.cleared); if (v === undefined || v === null || v === '') { delete rec[k]; gone.add(k); } else { rec[k] = v; gone.delete(k); } if (gone.size) rec.cleared = [...gone]; else delete rec.cleared; };
     if (!same('kg')) write('kg', kg);
     if (!same('protein')) write('proteinG', f.protein);
     if (!same('energy')) write('energy', f.energy);

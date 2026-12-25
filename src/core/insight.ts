@@ -1,4 +1,4 @@
-import { addDays, dayNum, daysBetween } from './dates';
+import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
 import { sortedSteps } from './schedule';
@@ -32,11 +32,15 @@ export function startDay(d: Data): Day | null {
   return other[0] ?? null;
 }
 
+/** Logging a dose does not change a single lift, so the sessions are only worked out again when something in them did. */
+let held: { w: unknown; e: unknown; b: unknown; map: SessionMap } | null = null;
+const sessions = (d: Data, ex: Exercise[]) => { if (!held || held.w !== d.workouts || held.e !== d.exercises || held.b !== d.body) held = { w: d.workouts, e: d.exercises, b: d.body, map: sessionMap(ex, d.workouts, d.body) }; return held.map; };
+const lines = new WeakMap<SessionMap, { at: string; all: ReturnType<typeof indexSeries> }>();
 export function overview(d: Data, asOf: Day): Overview | null {
   const start = startDay(d);
   if (!start) return null;
   const ex = d.exercises.filter((e) => !e.deleted);
-  const map = sessionMap(ex, d.workouts, d.body);
+  const map = sessions(d, ex);
   const strength = strengthIndex(ex, map, start, asOf);
   const tr = trend(weighIns(d.body));
   const startKg = trendOn(tr, start) ?? tr.find((p) => p.day >= start)?.kg ?? null;
@@ -57,14 +61,16 @@ export const gapSeries = kept(gapPoints);
 function gapPoints(d: Data, o: Overview): { weight: { day: Day; v: number }[]; strength: { day: Day; v: number }[]; dots: { day: Day; v: number }[] } {
   const days: Day[] = [];
   const span = daysBetween(o.start, o.asOf);
-  const stepD = span > 400 ? 14 : span > 120 ? 7 : 4;
+  const stepD = span > 400 ? Math.max(14, Math.ceil(span / 160)) : span > 120 ? 7 : 4;
   for (let n = 0; n < span; n += stepD) days.push(addDays(o.start, n));
   days.push(o.asOf);
   const pts = weighIns(d.body);
   const tr = trend(pts);
   const base = o.startKg;
   // once the first lifts are gone, later ones cannot carry their line on: the scale would start again
-  const all = indexSeries(d.exercises.filter((e) => !e.deleted), o.map, o.start, days);
+  const at = `${o.start} ${o.asOf}`, had = lines.get(o.map);
+  const all = had?.at === at ? had.all : indexSeries(d.exercises.filter((e) => !e.deleted), o.map, o.start, days);
+  lines.set(o.map, { at, all });
   const strength = all.filter((p) => (o.strength.since ? p.since !== null : p.since === null)).map((p) => ({ day: p.day, v: p.ratio }));
   // everyone starts at 100%
   const from = o.strength.since ?? o.start;
@@ -254,19 +260,25 @@ export function shotWeek(d: Data, p: Protocol, map: SessionMap, asOf: Day): Shot
     const n = daysBetween(hit, day);
     return n <= 6 ? n : null;
   };
+  const memo = new Map<Day, number | null>(), from = (x: Day) => { if (!memo.has(x)) memo.set(x, since(x)); return memo.get(x)!; };
+  const at = [...map.values()].map((all) => ({ all, id: new Map(all.map((s, i) => [s.workoutId, i])) }));
   const scores: number[][] = Array.from({ length: 7 }, () => []);
   let blocked = 0, seen = 0;
   for (const w of d.workouts) {
     if (w.deleted || w.easy) continue;
     const day = w.start.slice(0, 10);
-    const n = day <= asOf ? since(day) : null;
+    const n = day <= asOf ? from(day) : null;
     if (n === null) continue;
+    const lo = addDays(day, -17), hi = addDays(day, 17);
     const rel: number[] = [];
-    for (const all of map.values()) {
-      const me = all.find((s) => s.workoutId === w.id);
-      if (!me) continue;
-      const near = all.filter((s) => s.workoutId !== w.id && !s.easy && Math.abs(dayNum(s.day) - dayNum(day)) <= 17);
-      const other = near.filter((s) => { const x = since(s.day); return x !== null && x !== n; });
+    for (const { all, id } of at) {
+      const i = id.get(w.id);
+      if (i === undefined) continue;
+      const me = all[i]; let a = i, b = i;
+      while (a > 0 && all[a - 1].day >= lo) a--;
+      while (b < all.length - 1 && all[b + 1].day <= hi) b++;
+      const near = all.slice(a, b + 1).filter((s) => s.workoutId !== w.id && !s.easy);
+      const other = near.filter((s) => { const x = from(s.day); return x !== null && x !== n; });
       if (near.length >= 2) { seen++; if (other.length < 2) blocked++; }
       if (other.length >= 2) rel.push(against(me, other, (xs) => median(xs)!));
     }

@@ -17,6 +17,7 @@ import { applyUpdate, waiting, watchForUpdates } from './update';
 const TABS = [['today', 'Today', 'today'], ['train', 'Train', 'train'], ['peptides', 'Peptides', 'vial'], ['progress', 'Progress', 'progress'], ['you', 'You', 'you']] as const;
 const HOME: Record<string, string> = { workout: 'train', log: 'train', lift: 'progress', protocol: 'peptides', report: 'progress', method: 'you' };
 
+const NOSTORE = 'This browser is not letting the app store anything. Entries vanish when you close it. A private window often does this.';
 /** If a screen cannot be drawn, the data is still there: say so and hand it over. */
 function Guard({ children }: { children: ComponentChildren }) {
   const [err, reset] = useErrorBoundary((e) => console.error(e));
@@ -32,13 +33,14 @@ function App() {
   useEffect(() => {
     if (!ready.value || !s.onboarded) return;
     const head = document.querySelector('main h1')?.textContent;
-    document.title = `${pg === 'today' ? 'Today' : head ?? ''} | glpathlete`;
+    document.title = `${pg === 'today' ? 'Today' : pg === 'protocol' ? 'Peptide' : head ?? ''} | glpathlete`;
     if (first.current) { first.current = false; return; }
     clearToasts();
     if (!document.querySelector('dialog[open]')) focusHead();
   }, [at, ready.value, s.onboarded]);
   if (!ready.value) return <div class="loading" />;
-  if (!s.onboarded) return <><Welcome /><Toasts /></>;
+  if (storage.value === 'unread') return <main><div class="pagetitle"><h1>Your log did not open</h1></div><p>It is still on this device, and nothing has been changed. Close any other tab of this app, then try again. If that does not help, restart the browser.</p><button type="button" class="btn" onClick={() => location.reload()}>Try again</button></main>;
+  if (!s.onboarded) return <>{storage.value === 'memory' && <div class="strip bad" role="alert"><span>{NOSTORE}</span></div>}<Welcome /><Toasts /></>;
   const tab = HOME[pg] ?? pg;
   const view = pg === 'train' ? <Train /> : pg === 'workout' ? <WorkoutPage /> : pg === 'log' ? <LogPage key={arg.value} /> : pg === 'lift' ? <LiftPage key={arg.value} /> : pg === 'peptides' ? <Peptides /> : pg === 'protocol' ? <ProtocolPage key={arg.value} /> : pg === 'progress' ? <Progress /> : pg === 'report' ? <Report /> : pg === 'you' ? <You /> : pg === 'method' ? <Method /> : <Today />;
   return (
@@ -46,7 +48,7 @@ function App() {
       <nav aria-label="Main"><p class="brand">glpathlete</p>{TABS.map(([id, l, i]) => <button type="button" key={id} aria-current={tab === id || (id === 'today' && !TABS.some((x) => x[0] === tab)) ? 'page' : undefined} onClick={() => go(id)}><Icon n={i} size={24} /><span>{l}</span></button>)}</nav>
       <div class="page">
         {s.sample && <div class="strip"><span>Sample data for an invented lifter.</span><button type="button" onClick={() => ask({ title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { setDraft(null); const { weightUnit, lengthUnit, tested, theme } = settings.value; await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true }); go('today'); } })}>Start my own</button></div>}
-        {storage.value !== 'ok' && <div class="strip bad" role="alert"><span>{storage.value === 'full' ? 'The last change was not saved. This device may be out of space. Free some, then try again.' : 'This browser is not letting the app store anything. Entries vanish when you close it. A private window often does this.'}</span>{storage.value === 'full' && <button type="button" onClick={() => { storage.value = 'ok'; void setSettings({}); }}>Try again</button>}</div>}
+        {storage.value !== 'ok' && <div class="strip bad" role="alert"><span>{storage.value === 'full' ? 'The last change was not saved. This device may be out of space. Free some, then try again.' : NOSTORE}</span>{storage.value === 'full' && <button type="button" onClick={() => { storage.value = 'ok'; void setSettings({}); }}>Try again</button>}</div>}
         {waiting.value && !draft.value && <div class="strip"><span>A new version is ready.</span><button type="button" onClick={applyUpdate}>Update</button></div>}
         <Guard key={pg}>{view}</Guard>
       </div>

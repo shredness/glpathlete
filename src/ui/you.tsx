@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { startOk } from '../core/backup';
 import { fmtDay, relDay } from '../core/dates';
 import { startDay } from '../core/insight';
 import { BARRELS } from '../core/mix';
@@ -8,6 +9,7 @@ import type { BarrelId } from '../core/types';
 import { data, day, eraseAll, loadSample, setSettings, settings, storage } from '../store';
 import { ask, Field, Icon, Link, Num, Seg, Switch, toast } from './bits';
 import { BackupSheet, CalendarSheet, exportCsv, ImportSheet, RestoreSheet } from './files';
+import { KeepNote } from './keep';
 import { go } from './route';
 import { setDraft } from './workout';
 import pkg from '../../package.json';
@@ -22,13 +24,13 @@ export function You() {
     <main>
       <div class="pagetitle"><h1>You</h1></div>
       <div class="cols">
-        <section class="block"><h2>Your data</h2><p class="hint">Everything stays on this device. There is no account, so a backup is yours to make.</p>
+        <section class="block"><h2>Your data</h2><p class="hint">Everything stays on this device. There is no account, so a backup is yours to make.</p><KeepNote />
           <ul class="rows">{!s.sample && <Row t="Back up" sub={s.lastBackup ? `Last one ${relDay(s.lastBackup, day.value)}` : 'No backup yet'} onClick={() => setOpen('backup')} />}<Row t="Restore or merge a backup" sub="Move to a new phone, or join two" onClick={() => setOpen('restore')} /><Row t="Import from Hevy, Strong or a spreadsheet" onClick={() => setOpen('import')} /><Row t="Reminders in your calendar" sub="They fire even with the app closed" onClick={() => setOpen('calendar')} /></ul>
           <h3 class="sub">Spreadsheets</h3><div class="stack row wrap"><button type="button" class="btn ghost small" onClick={() => exportCsv('workouts')}>Workouts</button><button type="button" class="btn ghost small" onClick={() => exportCsv('doses')}>Doses</button><button type="button" class="btn ghost small" onClick={() => exportCsv('body')}>Check-ins</button></div>
         </section>
         <section class="block"><h2>Preferences</h2>
           <Seg show label="Weights in" value={s.weightUnit} onChange={(v) => setSettings({ weightUnit: v, lengthUnit: v === 'lb' ? 'in' : 'cm' })} options={[{ v: 'lb', l: 'Pounds' }, { v: 'kg', l: 'Kilos' }]} />
-          <Field label="Your start day" hint={s.startDay ? 'Strength and weight are measured from here.' : start ? `Using ${fmtDay(start, '1999')}, your first dose or first entry.` : 'Strength and weight are measured from here.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" max={day.value} value={s.startDay ?? start ?? ''} onChange={(e) => setSettings({ startDay: e.currentTarget.value || null })} />}</Field>
+          <Field label="Your start day" hint={s.startDay ? 'Strength and weight are measured from here.' : start ? `Using ${fmtDay(start, '1999')}, your first dose or first entry.` : 'Strength and weight are measured from here.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" min="1990-01-01" max={day.value} value={s.startDay ?? start ?? ''} onChange={(e) => { const v = e.currentTarget.value || null; if (startOk(v) && !(v && v > day.value)) void setSettings({ startDay: v }); }} />}</Field>
           {s.startDay && <button type="button" class="link" onClick={() => setSettings({ startDay: null })}>Use my first dose instead</button>}
           <Field label="Protein target" hint={<>Yours to set. A 2026 review for people on these drugs suggests 1.2 to 1.6 g per kg of bodyweight a day, unless you have kidney disease. <Link href="https://doi.org/10.1016/j.clnesp.2026.103305">Source</Link></>}>{(id, h) => <Num id={id} describedBy={h} int keep value={s.proteinGoal} onChange={(v) => { if (v === null || (v >= 20 && v <= 400)) void setSettings({ proteinGoal: v }); }} unit="g" />}</Field>
           <Field label="Syringe">{(id) => <select id={id} value={s.barrel} onChange={(e) => setSettings({ barrel: e.currentTarget.value as BarrelId })}>{BARRELS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}</Field>

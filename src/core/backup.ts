@@ -46,6 +46,8 @@ export async function readBackup(text: string, pass: string): Promise<{ data: Da
   return { data: checkData(data), exportedAt: j.exportedAt ?? '' };
 }
 
+/** A year half typed, like 0202, is a real date and a thousand years of nothing. */
+export const startOk = (v: unknown) => v === null || (isDay(v) && v >= '1990-01-01');
 const okId = (r: unknown): r is Rec => !!r && typeof r === 'object' && Number.isFinite((r as Rec).updatedAt ?? 0) && typeof (r as Rec).id === 'string' && (r as Rec).id.length > 0 && (r as Rec).id.length < 200;
 const arr = (v: unknown): v is unknown[] => Array.isArray(v);
 const text = (v: unknown, max = 20_000) => typeof v === 'string' && v.length <= max;
@@ -56,14 +58,14 @@ const dayOk = (v: unknown) => typeof v === 'string' && isDay(v);
 const unit = (v: unknown) => v === 'mg' || v === 'mcg' || v === 'IU';
 const SHAPE: Record<(typeof COLLECTIONS)[number], (r: any) => boolean> = {
   protocols: (r) => text(r.name) && unit(r.unit) && ['injection', 'nasal', 'oral', 'topical'].includes(r.route) && n(r.color) && opt(r.endDate, dayOk) && opt(r.compoundId, text) && opt(r.notes, text) && arr(r.steps) && r.steps.length > 0 && r.steps.every((s: any) =>
-    s && text(s.id) && dayOk(s.from) && n(s.amount) && s.schedule && ['days', 'weekdays', 'asNeeded'].includes(s.schedule.every) && n(s.schedule.n, 0, 1000) && arr(s.schedule.days) && s.schedule.days.every((d: unknown) => n(d, 0, 6)) && arr(s.schedule.times) && s.schedule.times.every((t: unknown) => typeof t === 'string' && /^\d\d:\d\d$/.test(t)) && opt(s.schedule.cycle, (c: any) => n(c.on, 1, 1000) && n(c.off, 0, 1000)))
+    s && text(s.id) && dayOk(s.from) && n(s.amount) && s.schedule && ['days', 'weekdays', 'asNeeded'].includes(s.schedule.every) && n(s.schedule.n, 0, 1000) && arr(s.schedule.days) && s.schedule.days.every((d: unknown) => n(d, 0, 6)) && arr(s.schedule.times) && s.schedule.times.length <= 24 && s.schedule.times.every((t: unknown) => typeof t === 'string' && /^\d\d:\d\d$/.test(t)) && opt(s.schedule.cycle, (c: any) => n(c.on, 1, 1000) && n(c.off, 0, 1000)))
     && opt(r.pauses, (p) => arr(p) && p.every((x: any) => x && dayOk(x.from) && dayOk(x.to))),
   doses: (r) => stamp(r.at) && text(r.protocolId) && n(r.amount) && unit(r.unit) && (r.status === 'taken' || r.status === 'skipped') && [r.slot, r.site, r.vialId, r.reason, r.note].every((v) => opt(v, text)) && opt(r.off, (v) => n(v, -900, 900)) && opt(r.split, (x: any) => text(x.vialId) && n(x.amount)),
   vials: (r) => n(r.amount) && unit(r.unit) && text(r.protocolId) && n(r.lost, -1e7) && opt(r.waterMl, n) && [r.mixedOn, r.expiresOn, r.finishedOn].every((v) => opt(v, dayOk)) && dayOk(r.addedOn) && opt(r.useWithinDays, (v) => n(v, 0, 10_000)) && opt(r.cost, n) && opt(r.each, n) && opt(r.pen, (v) => v === 'single' || v === 'dial') && opt(r.batch, text) && opt(r.blend, (b) => arr(b) && b.every((x: any) => x && text(x.name) && n(x.amount))),
   workouts: (r) => text(r.name) && stamp(r.start) && opt(r.end, stamp) && opt(r.note, text) && arr(r.entries) && r.entries.every((e: any) => e && text(e.exerciseId) && opt(e.note, text) && arr(e.sets) && e.sets.every((s: any) => s && n(s.kg, -1000) && n(s.reps) && typeof s.done === 'boolean' && opt(s.rir, (v) => n(v, 0, 20)))),
   exercises: (r) => text(r.name) && text(r.area) && ['weight', 'bodyweight', 'assisted', 'time'].includes(r.kind) && opt(r.share, (v) => n(v, 0, 2)) && opt(r.barKg, (v) => n(v, 0, 100)) && opt(r.restSec, (v) => n(v, 0, 3600)),
   routines: (r) => text(r.name) && arr(r.items) && r.items.every((i: any) => i && text(i.exerciseId) && n(i.sets) && n(i.reps)),
-  body: (r) => dayOk(r.id) && [r.kg, r.waistCm, r.fatPct, r.proteinG, r.energy].every((v) => opt(v, n)) && opt(r.note, text) && opt(r.effects, (e: any) => typeof e === 'object' && Object.values(e).every((v) => n(v, 0, 3))),
+  body: (r) => dayOk(r.id) && [r.kg, r.waistCm, r.fatPct, r.proteinG, r.energy].every((v) => opt(v, n)) && opt(r.note, text) && opt(r.effects, (e: any) => typeof e === 'object' && Object.values(e).every((v) => n(v, 0, 3))) && opt(r.cleared, (v) => arr(v) && v.every((x) => text(x, 40))),
 };
 /** A damaged record is refused along with the file, so a restore never half-works. Tombstones only need an id. */
 export function checkData(d: unknown): Data {
@@ -74,7 +76,10 @@ export function checkData(d: unknown): Data {
   // take only settings this version knows, and only where the kind of value matches
   const base = settings0() as any, got = out.settings as any, set: any = {};
   for (const k of Object.keys(base)) set[k] = got[k] !== undefined && (base[k] === null ? got[k] === null || ['string', 'number'].includes(typeof got[k]) : typeof got[k] === typeof base[k] && got[k] !== null) ? got[k] : base[k];
-  if (!(set.startDay === null || dayOk(set.startDay))) set.startDay = null;
+  if (!startOk(set.startDay)) set.startDay = null;
+  for (const k of ['lastBackup', 'firstUse']) if (!dayOk(set[k])) set[k] = null;
+  if (!text(set.mainProtocolId, 200)) set.mainProtocolId = null;
+  if (!n(set.calendarMade, 0, 1e14)) set.calendarMade = null;
   if (!(set.proteinGoal === null || n(set.proteinGoal))) set.proteinGoal = null;
   out.settings = set;
   for (const c of COLLECTIONS) {
@@ -87,20 +92,24 @@ export function checkData(d: unknown): Data {
 
 export interface MergeCount { added: number; updated: number }
 /** Newer copy of each record wins. Nothing on this device is lost unless the file holds a later edit of it. */
-export function merge(mine: Data, theirs: Data): { data: Data; changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>>; count: MergeCount } {
+export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>>; count: MergeCount } {
   const data = { ...mine };
   const changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>> = {};
   const count = { added: 0, updated: 0 };
+  // a phone whose clock ran ahead must not win every argument from now on
+  const age = (r: Rec) => ((r.updatedAt ?? 0) > at + 86_400_000 ? 0 : r.updatedAt ?? 0);
   for (const c of COLLECTIONS) {
     const m = new Map<string, Rec>((mine[c] as Rec[]).map((r) => [r.id, r]));
     const ch: Rec[] = [];
-    for (const r of theirs[c] as Rec[]) {
+    for (const got of theirs[c] as Rec[]) {
+      const r = (got.updatedAt ?? 0) > at + 86_400_000 ? { ...got, updatedAt: at } : got;
       const cur = m.get(r.id);
-      const newer = !cur || (r.updatedAt ?? 0) > (cur.updatedAt ?? 0);
+      const newer = !cur || age(got) > age(cur);
       if (c === 'body' && cur && !cur.deleted && !r.deleted) {
         // weight on one phone and protein on the other are the same day: keep both
-        const both = newer ? { ...cur, ...r } : { ...r, ...cur };
-        if (Object.keys(both).length === Object.keys(cur).length && !newer) continue;
+        const both: any = newer ? { ...cur, ...r } : { ...r, ...cur }, last: any = newer ? r : cur;
+        for (const k of last.cleared ?? []) if (last[k] === undefined) delete both[k];
+        if (!newer && Object.keys(both).every((k) => k === 'cleared' || k in cur)) continue;
         count.updated++; m.set(r.id, both); ch.push(both);
         continue;
       }
@@ -115,3 +124,10 @@ export function merge(mine: Data, theirs: Data): { data: Data; changed: Partial<
 }
 /** Settings from a restore: theirs, but this device's own housekeeping stays. */
 export const mergeSettings = (mine: Settings, theirs: Settings): Settings => ({ ...mine, ...theirs, lastBackup: [mine.lastBackup, theirs.lastBackup].filter(Boolean).sort().at(-1) ?? null, firstUse: mine.firstUse ?? theirs.firstUse, sample: false, onboarded: true });
+
+/** Merging into a log already begun: your choices stay, and anything never set here is taken from the file. */
+export function fillSettings(mine: Settings, theirs: Settings): Settings {
+  const base = settings0() as any, out: any = { ...mine };
+  for (const k of Object.keys(base)) if (!['id', 'updatedAt', 'sample', 'onboarded', 'firstUse', 'lastBackup', 'dismissed'].includes(k) && (mine as any)[k] === base[k]) out[k] = (theirs as any)[k];
+  return { ...out, updatedAt: Date.now() };
+}

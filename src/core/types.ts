@@ -153,6 +153,8 @@ export interface BodyDay extends Rec {
   /** 0 none, 1 mild, 2 moderate, 3 severe */
   effects?: Record<string, number>;
   note?: string;
+  /** taken out on purpose, so merging an older copy of this day does not put them back */
+  cleared?: string[];
 }
 
 export interface Settings extends Rec {

@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { storage } from '../store';
+import { openSheet } from './route';
 import { ambiguous, parseNum } from '../core/units';
 
 const PATHS: Record<string, string> = {
@@ -28,6 +29,9 @@ export function Sheet({ title, onClose, children, foot, wide }: { title: string;
   const [leaving, setLeaving] = useState(false);
   /** a stray tap outside or Escape must not throw away what was typed */
   const leave = () => { if (touched.current) setLeaving(true); else onClose(); };
+  const back = useRef(leave);
+  back.current = leave;
+  useEffect(() => openSheet(() => back.current()), []);
   const gone = useRef(false), body = useRef<HTMLDivElement>(null), since = useRef(tid);
   // the same sheet can turn into another one: start that at its top
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [title]);

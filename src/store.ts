@@ -1,5 +1,5 @@
 import { batch, computed, signal } from '@preact/signals';
-import { merge, mergeSettings } from './core/backup';
+import { fillSettings, merge, mergeSettings } from './core/backup';
 import { now, today } from './core/dates';
 import { empty, settings0 } from './core/defaults';
 import { overview } from './core/insight';
@@ -13,7 +13,14 @@ import { COLLECTIONS, type Collection, type Data, type Rec, type Settings } from
  */
 export const data = signal<Data>(empty());
 export const ready = signal(false);
-export const storage = signal<'ok' | 'memory' | 'full'>('ok');
+export const storage = signal<'ok' | 'memory' | 'full' | 'unread'>('ok');
+/** whether the browser has promised not to clear the log on its own; null until it has been asked */
+export const promised = signal<boolean | null>(null);
+async function askToKeep() {
+  const s = navigator.storage;
+  if (!s?.persist) return;
+  try { promised.value = (await s.persisted()) || (COLLECTIONS.some((c) => c !== 'exercises' && data.value[c].length) && await s.persist()); } catch { /* an old browser: nothing to promise */ }
+}
 /** moves at midnight and when the app comes back to the front */
 export const day = signal(today());
 /** ten minutes at a time: what is still waiting depends on the hour */
@@ -25,11 +32,13 @@ const STORES = [...COLLECTIONS, 'settings', 'draft'] as const;
 let db: IDBDatabase | null = null;
 /** the browser gave us a database once, so if it is gone it was dropped and can be asked for again */
 let had = false;
+/** it was dropped while the app was open, and what came back is empty */
+let hollow = false;
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('glpathlete') : null;
 
 const open = () => new Promise<IDBDatabase>((ok, no) => {
   const r = indexedDB.open(DB, 1);
-  r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
+  r.onupgradeneeded = () => { hollow = had; for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
   r.onsuccess = () => { had = true; r.result.onversionchange = () => { r.result.close(); db = null; }; r.result.onclose = () => { db = null; }; ok(r.result); };
   r.onerror = () => no(r.error);
   r.onblocked = () => no(new Error('blocked'));
@@ -37,8 +46,17 @@ const open = () => new Promise<IDBDatabase>((ok, no) => {
 /** Phones drop database connections in the background. Reopen and try once more before saying it failed. */
 async function tx(names: string[], mode: IDBTransactionMode): Promise<IDBTransaction> {
   if (!db && had) db = await open();
-  try { return db!.transaction(names, mode); } catch { db = await open(); return db.transaction(names, mode); }
+  let t: IDBTransaction | null = null;
+  try { t = db!.transaction(names, mode); } catch { db = await open(); }
+  if (hollow) {
+    // what is on screen is now the only copy: put all of it back before adding to it
+    hollow = false; t?.abort(); t = db!.transaction(STORES as unknown as string[], 'readwrite');
+    fill(t, data.value);
+    await done(t); t = null;
+  }
+  return t ?? db!.transaction(names, mode);
 }
+const fill = (t: IDBTransaction, d: Data) => { for (const c of COLLECTIONS) for (const r of d[c] as Rec[]) if (c !== 'exercises' || r.updatedAt) t.objectStore(c).put(r); t.objectStore('settings').put(d.settings); };
 const done = (t: IDBTransaction) => new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onerror = () => no(t.error); t.onabort = () => no(t.error); });
 
 async function readAll(): Promise<Data> {
@@ -61,12 +79,19 @@ async function readAll(): Promise<Data> {
 }
 
 export async function boot() {
+  // a database that never answers must not leave an empty screen, nor look like a new start
+  const slow = setTimeout(() => { storage.value = 'unread'; ready.value = true; }, 5000);
   try {
     db = await open();
-    data.value = await readAll();
-  } catch {
-    storage.value = 'memory';
+    try { data.value = await readAll(); } catch { data.value = await readAll(); }
+    storage.value = 'ok';
+  } catch (e) {
+    // opened but not readable: the log is still in there, so nothing may be written over it
+    storage.value = had ? 'unread' : 'memory';
+    console.error('Could not read the log', e);
   }
+  clearTimeout(slow);
+  void askToKeep();
   ready.value = true;
   channel?.addEventListener('message', async (e) => { if (e.data?.draft !== undefined) onDraft(e.data.draft); else if (had) { if (!db) db = await open(); data.value = await readAll(); } });
   const tick = () => { clock.value = tens(); if (day.value !== today()) day.value = today(); };
@@ -78,6 +103,7 @@ export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now(
 
 export type Write = { [C in Collection]: { c: C; r: Data[C][number] } }[Collection];
 async function commit(writes: Write[], settings?: Settings) {
+  if (storage.value === 'unread') throw new Error('The log has not been read yet');
   if (!db && !had) { if (storage.value === 'ok') storage.value = 'memory'; return; }
   const names = [...new Set([...writes.map((w) => w.c), ...(settings ? ['settings'] : [])])];
   if (!names.length) return;
@@ -110,7 +136,7 @@ export async function save(writes: Write[], patch?: Partial<Settings>): Promise<
   data.value = { ...lay(before, w), settings: settings ?? before.settings };
   try {
     await commit(w, settings);
-    if (writes.length && !before.settings.firstUse) navigator.storage?.persist?.().catch(() => {});
+    if (writes.length && !before.settings.firstUse) void askToKeep();
     if (storage.value === 'full') storage.value = 'ok';
     return true;
   } catch (e) {
@@ -132,11 +158,11 @@ export async function remove(c: Collection, id: string): Promise<() => Promise<b
 }
 
 async function replaceAll(d: Data, keepDraft = false) {
+  if (storage.value === 'unread') throw new Error('The log has not been read yet');
   if (had) {
     const t = await tx(STORES as unknown as string[], 'readwrite');
     for (const s of STORES) if (s !== 'draft' || !keepDraft) t.objectStore(s).clear();
-    for (const c of COLLECTIONS) for (const r of d[c] as Rec[]) if (c !== 'exercises' || r.updatedAt) t.objectStore(c).put(r);
-    t.objectStore('settings').put(d.settings);
+    fill(t, d);
     await done(t);
     channel?.postMessage('changed');
     if (!keepDraft) channel?.postMessage({ draft: null });
@@ -152,8 +178,9 @@ export async function restore(theirs: Data) {
   const base = mine.settings.sample ? empty() : mine;
   const isEmpty = COLLECTIONS.every((c) => c === 'exercises' || !base[c].length);
   const m = merge(base, theirs);
-  const settings = isEmpty ? { ...mergeSettings(base.settings, theirs.settings), updatedAt: Date.now() } : base.settings;
+  const settings = isEmpty ? { ...mergeSettings(base.settings, theirs.settings), updatedAt: Date.now() } : fillSettings(base.settings, theirs.settings);
   await replaceAll({ ...m.data, settings }, !mine.settings.sample);
+  void askToKeep();
   return m.count;
 }
 

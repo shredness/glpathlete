@@ -105,15 +105,16 @@ export function against(me: Session, others: Session[], pick: (xs: number[]) => 
 /** Sessions that define where a lift started. */
 export function baseline(all: Session[], start: Day): Session[] { return startOf(all, start).sessions; }
 function startOf(all: Session[], start: Day): { sessions: Session[]; late: boolean } {
+  const lo = addDays(start, -BASE_BEFORE), hi = addDays(start, BASE_AFTER), far = addDays(start, -SELDOM_DAYS);
   const hard = all.filter((s) => !s.easy);
-  const near = hard.filter((s) => s.day >= addDays(start, -BASE_BEFORE) && s.day <= addDays(start, BASE_AFTER));
+  const near = hard.filter((s) => s.day >= lo && s.day <= hi);
   if (near.length >= 2) return { sessions: near, late: false };
   // trained before, but seldom enough that one or none fell in the window: the last few before you began still say
   // where it stood
-  const before = hard.filter((s) => s.day >= addDays(start, -SELDOM_DAYS) && s.day <= addDays(start, BASE_AFTER));
+  const before = hard.filter((s) => s.day >= far && s.day <= hi);
   if (before.length >= 2) return { sessions: before.slice(-3), late: false };
   // a lift picked up later starts from its own first two sessions
-  const after = hard.filter((s) => s.day >= addDays(start, -BASE_BEFORE));
+  const after = hard.filter((s) => s.day >= lo);
   return { sessions: after.slice(0, 2), late: true };
 }
 
@@ -176,7 +177,8 @@ export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day):
   r.base = top(base);
   if (!r.base || base.length < 2) { r.why = 'Needs two sessions to set a starting point.'; return r; }
   const baseIds = new Set(base.map((s) => s.workoutId));
-  const recentAll = seen.filter((s) => s.day > addDays(asOf, -RECENT_DAYS) && !baseIds.has(s.workoutId));
+  const cut = addDays(asOf, -RECENT_DAYS);
+  const recentAll = seen.filter((s) => s.day > cut && !baseIds.has(s.workoutId));
   const recent = recentAll.filter((s) => !s.easy);
   r.recentSessions = recent.length;
   if (!recent.length) {

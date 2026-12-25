@@ -16,12 +16,15 @@ import { exById, setDraft } from './workout';
 import { trend, weighIns } from '../core/body';
 import { weightOn } from '../core/strength';
 
+/** Lets the screen say what is happening before a long piece of work holds it still. */
+const painted = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
 export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
   const [text, setText] = useState('');
   const [unit, setUnit] = useState<'lb' | 'kg' | ''>('');
   const [res, setRes] = useState<ImportResult | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(0);
+  const [reading, setReading] = useState(false);
   const run = (t: string, u: 'lb' | 'kg') => {
     const r = importCsv(t, u, settings.value.sample ? empty().exercises : data.value.exercises, Date.now());
     if (r.kind === 'unknown') { setErr('This file has no columns this app knows. It reads Hevy and Strong exports, and any list with a date and a weight column.'); setRes(null); } else { setErr(''); setRes(r); }
@@ -54,7 +57,8 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   return (
     <Sheet title="Import" onClose={onClose} foot={res ? <button type="button" class="btn" disabled={!n || !!busy || (res.needsUnit && !unit)} onClick={go}>{busy ? `Importing ${busy}` : n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
       <p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here. A plain list of dates and weights works too.</p>
-      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } const t = await f.text(); setText(t); run(t, unit || settings.value.weightUnit); }} /></label>
+      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } setErr(''); setRes(null); setReading(true); const t = await f.text(); setText(t); await painted(); run(t, unit || settings.value.weightUnit); setReading(false); }} /></label>
+      <p role="status" class="hint">{reading ? 'Reading the file' : ''}</p>
       {err && <p class="check stop" role="alert">{err}</p>}
       {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(text, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
       {res && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
@@ -102,7 +106,7 @@ export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?
   return (
     <Sheet title="Restore or merge" onClose={onClose} foot={need ? <button type="button" class="btn" disabled={!pass || busy} onClick={() => run(text, pass)}>{busy ? 'Opening' : 'Open backup'}</button> : undefined}>
       <p>{settings.value.sample ? 'The sample data makes way for your backup.' : 'What is already here stays. Where both have the same entry, the one edited last wins.'}</p>
-      <label class="btn ghost wide file">Choose a backup file<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; const t = await f.text(); setText(t); setNeed(false); void run(t, ''); }} /></label>
+      <label class="btn ghost wide file">Choose a backup file<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 100e6) { setErr('That file is over 100 MB, which is not a glpathlete backup.'); return; } const t = await f.text(); setText(t); setNeed(false); void run(t, ''); }} /></label>
       {need && <Field label="Passphrase">{(id) => <input id={id} type="text" autocomplete="off" autocapitalize="none" spellcheck={false} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />}</Field>}
       {err && <p class="check stop" role="alert">{err}</p>}
     </Sheet>

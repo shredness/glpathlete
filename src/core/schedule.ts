@@ -101,7 +101,9 @@ export function answered(p: Protocol, doses: Dose[], from: Day, to: Day): Map<st
   const byKey = new Map(list.map((s) => [s.key, s]));
   const often = p.steps.some((s) => s.schedule.times.length > 1);
   const out = new Map<string, Dose>();
-  const mine = doses.filter((d) => d.protocolId === p.id && !d.deleted).sort((a, b) => a.at.localeCompare(b.at));
+  // nothing further off than this can reach a slot in the list: grace is four days at most
+  const lo = addDays(from, -14), hi = addDays(to, 14);
+  const mine = doses.filter((d) => d.protocolId === p.id && !d.deleted && (d.slot ? byKey.has(d.slot) || (d.at.slice(0, 10) >= lo && d.at.slice(0, 10) <= hi) : d.at.slice(0, 10) >= lo && d.at.slice(0, 10) <= hi)).sort((a, b) => a.at.localeCompare(b.at));
   const loose: Dose[] = [];
   for (const d of mine) {
     const was = d.slot ? out.get(d.slot) : undefined;
