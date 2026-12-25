@@ -64,6 +64,10 @@ Monday to Sunday. Each lift's best of that week against its sessions of the four
 held, up to 8% under is "a little under", and more is lower. A personal best is a set over everything before it, after three earlier
 sessions. The weight change needs a weigh-in within four days of both ends. There is no score and no streak.
 
+### From an Apple Health export
+Weight is the first reading of a day. Resting pulse is the last. Protein is added up within one app and never across two, and the
+larger total counts, because two apps often hold the same meals. A day that was typed by hand keeps what was typed.
+
 ### Your rule for adding weight
 Off until someone writes one for a lift: from, to, and the step. When every working set at the heaviest weight of the last session
 reached the top reps, the next session offers that weight plus the step at the bottom reps, one tap to use. Until then it says how

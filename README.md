@@ -17,6 +17,7 @@ glpathlete records what you do. It does not recommend doses, and it is not medic
 - **Mixing.** Units to draw on a drawn syringe, worked forwards or backwards, with a stop when a dose is far from your last one.
 - **Vials.** Count down as you log, with a run-out date.
 - **Days after your shot.** Which days your sessions run flat, when your log can support an answer.
+- **Weight, pulse, protein and waist from an Apple Health export**, read on the device.
 - **Your own rule for adding weight**, lift by lift, offered when you meet it, and a look back at each week without scores or streaks.
 - **A one-page report** for whoever prescribes for you, calendar reminders, CSV exports, and a backup file you can lock.
 

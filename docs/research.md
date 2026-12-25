@@ -134,6 +134,10 @@ People will not log the same session twice, so the training half has to hold up 
 ### 14. I already have a log somewhere else
 My inference, from how many reviews are about lost history: the largest shot tracker exports a CSV, and nobody types in a year of doses twice.
 
+- Weight often sits in the phone's health store already. People ask neighbouring open-source trackers for that link ([OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker/issues/1639)), and the native shot trackers sell it. A web app cannot read that store, but it can read the file the Health app exports.
+
+**Also built:** weight, resting pulse, protein and waist from an Apple Health export, read on the device as a stream. Everything else in the file is passed over.
+
 **Built as:** import of any list with a date, a name and an amount. The steps and the rhythm are read from what was taken, shown before anything is saved, and a rhythm that is not there is not made up. A number with no mg, mcg or IU is refused.
 
 ## Asked for, and deliberately left out

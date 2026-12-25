@@ -47,3 +47,24 @@ test('protein is added as it is eaten', async ({ page }) => {
   await expect(page.getByText('85 g')).toBeVisible();
   await tab(page, 'Progress'); await sane(page);
 });
+
+test('an Apple Health export adds what is ticked, keeps what was typed, and can be taken back', async ({ page }) => {
+  const rec = (type: string, d: string, value: number, unit: string) => `<Record type="HKQuantityTypeIdentifier${type}" sourceName="Scale" unit="${unit}" creationDate="${d} 07:00:00 -0500" startDate="${d} 07:00:00 -0500" endDate="${d} 07:00:00 -0500" value="${value}"/>\n`;
+  const xml = `<?xml version="1.0"?>\n<HealthData locale="en_US">\n${rec('BodyMass', '2026-12-01', 91, 'kg')}${rec('BodyMass', '2026-12-13', 95, 'kg')}${rec('DietaryProtein', '2026-12-01', 120, 'g')}${rec('DietaryProtein', '2026-12-02', 120, 'g')}</HealthData>`;
+  await seed(page, '2026-12-14T09:00', { workouts: days.map((d) => wo(d, 80, 5)), body: [{ id: '2026-12-13', updatedAt: 1, kg: 89 }] }, { weightUnit: 'kg' });
+  await tab(page, 'You');
+  await page.getByRole('button', { name: /^Import/ }).click();
+  const s = page.getByRole('dialog');
+  await s.locator('input[type=file]').setInputFiles({ name: 'letter.xml', mimeType: 'text/xml', buffer: Buffer.from('<note/>') });
+  await expect(s.getByText('This is not an Apple Health export.')).toBeVisible();
+  await s.locator('input[type=file]').setInputFiles({ name: 'export.xml', mimeType: 'text/xml', buffer: Buffer.from(xml) });
+  await s.getByLabel('Protein, 2 days').uncheck();
+  await expect(s.getByLabel('Weight, 2 days')).toBeChecked();
+  await sane(page);
+  await s.getByRole('button', { name: /^Import 1/ }).click();
+  await expect(page.getByText('1 day imported')).toBeVisible();
+  const kg = () => page.evaluate(() => new Promise<unknown>((ok) => { const q = indexedDB.open('glpathlete'); q.onsuccess = () => { const r = q.result.transaction('body').objectStore('body').getAll(); r.onsuccess = () => ok(r.result.filter((x) => !x.deleted).map((x) => [x.id, x.kg, x.proteinG ?? null])); }; }));
+  expect(await kg()).toEqual([['2026-12-01', 91, null], ['2026-12-13', 89, null]]);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(kg).toEqual([['2026-12-13', 89, null]]);
+});

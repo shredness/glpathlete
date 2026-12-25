@@ -6,6 +6,7 @@ import { empty } from '../core/defaults';
 import { fmtDay } from '../core/dates';
 import { importDoses, isDoseLog, spanOf, type DoseImport } from '../core/doselog';
 import { calendar, stockDays } from '../core/ics';
+import { readHealth, type HealthImport, type HealthKind } from '../core/applehealth';
 import { importCsv, type ImportResult } from '../core/importers';
 import { isRunning, midSchedule, sortedSteps } from '../core/schedule';
 
@@ -30,6 +31,18 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   const [order, setOrder] = useState<'dmy' | 'mdy' | ''>('');
   const readShots = (t: string, o?: 'dmy' | 'mdy') => { const own = !settings.value.sample; setErr(''); setRes(null); setShots(importDoses(t, own ? data.value.protocols : [], own ? data.value.doses : [], day.value, Date.now(), o)); };
   const [often, setOften] = useState('');
+  const [health, setHealth] = useState<HealthImport | null>(null), [skip, setSkip] = useState<HealthKind[]>([]);
+  /** the parts of the export that are wanted, as days to add */
+  const pickHealth = (h: HealthImport, no: HealthKind[]) => {
+    setSkip(no);
+    const body = h.days.flatMap((d) => { const x = { ...d }; for (const k of no) delete x[k]; return Object.keys(x).length > 2 ? [x] : []; });
+    setRes({ kind: 'weights', workouts: [], newExercises: [], body, sets: 0, skipped: [], lost: [], far: 0, needsUnit: false });
+  };
+  async function openHealth(f: File) {
+    try { const h = await readHealth(f, day.value, (b) => setSeen(b)); if (!h.days.length) setErr('This export has no weight, resting pulse, protein or waist in it.'); else { setHealth(h); pickHealth(h, []); } }
+    catch (e) { const m = (e as Error).message; setErr(m === 'big' ? 'This export is too large to open here. Unpack it on a computer and choose the big XML file inside it.' : m === 'none' ? 'This is not an Apple Health export.' : 'This file could not be opened. Choose the zip that the Health app made, or the big XML file inside it.'); }
+  }
+  const [seen, setSeen] = useState(0);
   // asked, and never guessed: the one still running whose doses follow no pattern
   const loose = shots?.protocols.find((p) => !p.endDate && sortedSteps(p).at(-1)!.schedule.every === 'asNeeded');
   const which = !!shots?.skipped.some((x) => x.why.startsWith('The date could be')) || !!order;
@@ -70,19 +83,21 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   }
   async function go() {
     setBusy(n);
+    const old = new Map((settings.value.sample ? [] : data.value.body).filter((x) => !x.deleted).map((x) => [x.id, x]));
     if (!(await clear())) return;
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
     if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r }))])) {
       onClose(); onDone?.();
-      toast(fresh.length ? `${fresh.length} workouts imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save([...fresh].map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : undefined);
+      toast(fresh.length ? `${fresh.length} workouts imported` : health ? `${freshBody.length} ${freshBody.length === 1 ? 'day' : 'days'} imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save([...fresh].map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : () => save(freshBody.map((r) => ({ c: 'body' as const, r: old.get(r.id) ?? { ...r, deleted: true } }))));
     } else setBusy(0);
   }
   return (
     <Sheet title="Import" onClose={onClose} foot={shots ? <button type="button" class="btn" disabled={!shots.doses.length || !!busy || (!!loose && !often)} onClick={goShots}>{busy ? `Importing ${busy}` : shots.doses.length ? `Import ${shots.doses.length} ${shots.doses.length === 1 ? 'dose' : 'doses'}` : 'Nothing new to import'}</button> : res ? <button type="button" class="btn" disabled={!n || !!busy || (res.needsUnit && !unit)} onClick={go}>{busy ? `Importing ${busy}` : n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
       <p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here. A plain list of dates and weights works too.</p>
       <p>For doses, any app's CSV or your own sheet will do, with a date, a name and an amount in mg, mcg or IU.</p>
-      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } setErr(''); setRes(null); setShots(null); setOrder(''); setOften(''); setReading(true); const t = await f.text(); setText(t); await painted(); run(t, unit || settings.value.weightUnit); setReading(false); }} /></label>
-      <p role="status" class="hint">{reading ? 'Reading the file' : ''}</p>
+      <p>For weight, resting pulse, protein and waist from an iPhone: in the Health app tap your picture, then Export all health data, save it to Files and choose the zip here. It is read on this device, and the rest of what is in it is passed over.</p>
+      <label class="btn ghost wide file">Choose a file<input type="file" accept=".csv,.tsv,.txt,.zip,.xml,text/csv,application/zip,text/xml" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; setHealth(null); if (/\.(zip|xml)$/i.test(f.name)) { setErr(''); setRes(null); setShots(null); setSeen(0); setReading(true); await openHealth(f); setReading(false); return; } if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } setErr(''); setRes(null); setShots(null); setOrder(''); setOften(''); setReading(true); const t = await f.text(); setText(t); await painted(); run(t, unit || settings.value.weightUnit); setReading(false); }} /></label>
+      <p role="status" class="hint">{reading ? `Reading the file${seen > 5e6 ? `, ${num(seen / 1e6, 0)} MB so far` : ''}` : ''}</p>
       {err && <p class="check stop" role="alert">{err}</p>}
       {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(text, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
       {which && <><p>Some dates could be read two ways, like 03/04.</p><Seg label="Dates in the file" value={order as 'dmy'} onChange={(v) => { setOrder(v); readShots(text, v as 'dmy' | 'mdy'); }} options={[{ v: 'mdy', l: 'Month first' }, { v: 'dmy', l: 'Day first' }]} /></>}
@@ -95,7 +110,8 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
       {shots && loose && <><p><b>{loose.name}</b> has no steady rhythm in the file. How often is it now?</p><Seg label={`How often ${loose.name} is taken now`} value={often as '7'} onChange={setOften} options={[{ v: '1', l: 'Daily' }, { v: '7', l: 'Weekly' }, { v: '0', l: 'As needed' }]} /></>}
       {(res || shots) && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
       {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop" role="alert">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
-      {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
+      {health && res && <fieldset class="ticks"><legend>Found in your export</legend>{([['kg', 'Weight'], ['pulse', 'Resting pulse'], ['proteinG', 'Protein'], ['waistCm', 'Waist']] as const).filter(([k]) => health.count[k]).map(([k, l]) => <label class="tick" key={k}><input type="checkbox" checked={!skip.includes(k)} onChange={(e) => pickHealth(health, e.currentTarget.checked ? skip.filter((x) => x !== k) : [...skip, k])} /><span>{l}, {num(health.count[k], 0)} {health.count[k] === 1 ? 'day' : 'days'}</span></label>)}</fieldset>}
+      {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : health ? (res.body.length ? `${num(res.body.length, 0)} days, ${fmtDay(res.body[0].id, '1999')} to ${fmtDay(res.body.at(-1)!.id, '1999')}. What you typed yourself is kept.` : 'Nothing is ticked.') : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
         {unweighed.length > 0 && <p><b>{unweighed.slice(0, 5).join(', ')}{unweighed.length > 5 ? ` and ${unweighed.length - 5} more` : ''}</b> {unweighed.length === 1 ? 'moves' : 'move'} your bodyweight, so {unweighed.length === 1 ? 'it counts' : 'they count'} toward strength only near a weigh-in, and most of these workouts have none within three weeks. Import a list of dates and weights as well, and they join in.</p>}
         {res.far > 0 && <p>{num(res.far, 0)} {res.far === 1 ? 'set has' : 'sets have'} a distance. The time is kept and the distance is not.</p>}
         {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} {res.newExercises.length === 1 ? 'exercise is' : 'exercises are'} new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}
