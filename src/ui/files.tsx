@@ -79,8 +79,7 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
     if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...merged.map((r) => ({ c: 'body' as const, r }))])) {
       onClose(); onDone?.();
-      const ids = [...fresh];
-      toast(fresh.length ? `${fresh.length} workouts imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save(ids.map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : undefined);
+      toast(fresh.length ? `${fresh.length} workouts imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save([...fresh].map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : undefined);
     } else setBusy(0);
   }
   return (
@@ -192,8 +191,8 @@ export function exportCsv(kind: 'workouts' | 'doses' | 'body') {
     rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note', 'vial', 'batch', 'second_vial_amount', 'spot_reacted']];
     for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note, ...((v) => [v && vialName(v, '1999', d.protocols.find((p) => p.id === x.protocolId)?.route), v?.batch])(d.vials.find((v) => v.id === x.vialId)), x.split?.amount, x.reacted ? 'yes' : '']);
   } else {
-    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note', 'resting_pulse', 'chair_stands', 'grip_kg']];
-    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${effectName(k)} ${v}`).join('; '), b.note, b.pulse, b.chair, b.gripKg && Number(b.gripKg.toFixed(1))]);
+    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note', 'resting_pulse', 'chair_stands', 'grip_kg', 'lean_mass_kg', 'measured_with']];
+    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${effectName(k)} ${v}`).join('; '), b.note, b.pulse, b.chair, b.gripKg && Number(b.gripKg.toFixed(1)), b.leanKg && Number(b.leanKg.toFixed(2)), b.scan]);
   }
   void share(`glpathlete-${kind}-${day.value}.csv`, toCsv(rows), 'text/csv');
 }

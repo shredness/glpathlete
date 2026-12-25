@@ -34,7 +34,7 @@ export function doseBands(d: Data, end: string) {
     });
   };
   // after a switch the whole story is one line: what came before this drug belongs on it too
-  const kin2 = compound(p.compoundId)?.incretin ? d.protocols.filter((q) => q.id === p.id || (!q.deleted && q.steps.length && compound(q.compoundId)?.incretin)) : [p];
+  const kin2 = compound(p.compoundId, p.route)?.incretin ? d.protocols.filter((q) => q.id === p.id || (!q.deleted && q.steps.length && compound(q.compoundId)?.incretin)) : [p];
   const out: Band[] = [];
   for (const b of kin2.flatMap(of).sort((a, c) => a.from.localeCompare(c.from) || a.to.localeCompare(c.to))) {
     const last = out.at(-1);
@@ -97,7 +97,7 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
   }
   return (
     <section class="hero">
-      {!tall && <h1>{(sTxt ? line : [wTxt, old ? (o.strength.lifts.some((l) => l.recentSessions > 0) ? 'Not enough yet to compare your lifts' : 'No lifts logged in the last 28 days') : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
+      {!tall && <h1>{(sTxt ? line : [wTxt, st!.back ? `Coming back: ${st!.back.n} of ${st!.back.of} lifts ready to compare` : old ? (o.strength.lifts.some((l) => l.recentSessions > 0) ? 'Not enough yet to compare your lifts' : 'No lifts logged in the last 28 days') : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
       <GapChart start={o.start} end={o.asOf} weight={g!.weight} strength={g!.strength} dots={g!.dots} steps={doseBands(d, o.asOf)} height={tall ? 280 : innerHeight < 480 ? 130 : innerWidth < 640 ? 170 : 216} />
       <p class="sub">{`Week ${o.weeks + 1}`}{!bad && !same && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. For your size, you are ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (same ? '. Your body is the load on these lifts, so the line falls with your weight even while the reps hold' : bad ? `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}` : (st!.counted < 3 ? `. From ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}` : tall ? `. The middle result of your ${st!.counted} lifts` : '')) : !old ? `. ${need(o)}` : ''}.{o.weighedFrom && daysBetween(o.start, o.weighedFrom) > 14 ? ` Weight is measured from ${fmtDay(o.weighedFrom, o.asOf)}, your first weigh-in.` : ''}{since && daysBetween(o.start, since) > 14 ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
       <Look o={o} />
@@ -122,7 +122,7 @@ function DueRow({ x, onOpen }: { x: Due; onOpen: (t: DoseTarget) => void }) {
   const pl = done ? null : plan(p, d.vials, d.doses, amount, t, barrel(settings.value.barrel));
   const same = kin(p, d.protocols), last = done ? null : lastTaken(p, d.doses, undefined, same), was = last ? convert(last.amount, last.unit, p.unit) : null;
   const changed = was !== null && Math.abs(was - amount) > amount * 0.001 ? `First at ${showDose(amount, p.unit)}. Last was ${showDose(last!.amount, last!.unit)}` : '';
-  const gap = done || x.missed ? null : checkGap(p, now(), d.doses, x.slot.step.schedule, compound(p.compoundId), same);
+  const gap = done || x.missed ? null : checkGap(p, now(), d.doses, x.slot.step.schedule, compound(p.compoundId, p.route), same);
   const soon = gap?.clear && gap.clear > `${x.slot.day}T${x.slot.time}` ? `Too soon until ${gap.clear.slice(0, 10) === t ? '' : `${relDay(gap.clear.slice(0, 10), t)}, `}${fmtTime(gap.clear)}` : '';
   return (
     <li class={done ? 'done' : ''}>
@@ -168,7 +168,7 @@ export function Today() {
   const usual = sw?.clear && !doneToday.length ? (since === sw.worst!.day ? `Your lifts have usually run about ${num(sw.spread * 100, 0)}% lighter ${since === 0 ? 'on shot day' : since === 1 ? 'the day after a shot' : `${since} days after a shot`}. A lighter bar today would be normal for you.` : since === sw.best!.day ? `${since === 0 ? 'Shot day' : since === 1 ? 'The day after a shot' : `${since} days after a shot`} has been your strongest day.` : '') : '';
   const effects = Object.entries(body?.effects ?? {}).filter(([, v]) => v > 0).map(([k]) => effectName(k).toLowerCase());
   // off it, the question changes from what is due to what stayed
-  const ended = mp?.endDate && mp.endDate < t && !running.some((p) => compound(p.compoundId)?.incretin) ? mp : null, offRow = ended && view.value ? byDose(d, ended, view.value).at(-1) : null;
+  const ended = mp?.endDate && mp.endDate < t && !running.some((p) => compound(p.compoundId, p.route)?.incretin) ? mp : null, offRow = ended && view.value ? byDose(d, ended, view.value).at(-1) : null;
   const over = ended ? `${ended.name} stopped on ${fmtDay(ended.endDate!, t)}. ${offRow?.off ? `Since then: ${[offRow.kg === null ? '' : Math.abs(offRow.kg) < 0.3 ? 'weight steady' : `${withKg(Math.abs(offRow.kg), s.weightUnit)} ${offRow.kg < 0 ? 'lighter' : 'heavier'}`, offRow.strength === null ? 'too early to compare your lifts' : verdictOf(offRow.strength) === 'holding' ? 'strength held' : `strength ${num(Math.abs(offRow.strength - 1) * 100, 0)}% ${offRow.strength > 1 ? 'up' : 'down'}`].filter(Boolean).join(', ')}.` : ''}` : '';
   // until the first steps are done they are the page: an empty block for each of them would ask the same thing twice
   const begun = d.workouts.some((w) => !w.deleted) || !!draft.value, plans = d.protocols.some((p) => !p.deleted), routines = d.routines.some((r) => !r.deleted), weighed = d.body.some((b) => !b.deleted) || plans || begun;
@@ -205,7 +205,7 @@ export function Today() {
             <span><small>Energy</small><b>{body?.energy ? ['Drained', 'Low', 'Okay', 'Good', 'Strong'][body.energy - 1] : effects.length ? 'Logged' : 'Add'}</b></span>
           </button>
           {line && lastKg && smooth !== null && daysBetween(lastKg.day, t) < 7 && Math.abs(lastKg.kg - smooth) > 0.4 && <p class="hint">The headline uses your smoothed weight, {withKg(smooth, s.weightUnit)}, so one light or heavy day does not steer it.</p>}
-          {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
+          {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId, p.route)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
         </section>}
         <div class="span"><KeepCard /></div>
         {rest.length > 0 && <section class="block span"><div class="bh"><h2>Worth knowing</h2></div>{rest.map((n) => <NoticeCard key={n.id} n={n} />)}{others.length > 2 && !more && <button type="button" class="btn ghost wide" onClick={() => setMore(true)}>Show {others.length - 2} more</button>}</section>}

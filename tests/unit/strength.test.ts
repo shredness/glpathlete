@@ -58,6 +58,9 @@ describe('records', () => {
   it('finds a best, and a best for your size', () => {
     const w = ['2026-03-01', '2026-03-03', '2026-03-05', '2026-03-20'].map((d) => W(d, 'bench', [[60, 5]])); const e = [ex('bench')];
     const body = [B('2026-03-03', 100), B('2026-03-20', 95)];
+    // the very same set again is not a best, or everyone losing weight would hear it every session
+    expect(records(w[3], e, sessionMap(e, w, body))).toEqual([]);
+    w[2].entries[0].sets[0].kg = 55; w[3].entries[0].sets[0].kg = 59;
     expect(records(w[3], e, sessionMap(e, w, body))[0].kind).toBe('pound for pound');
     w[3].entries[0].sets[0].kg = 70;
     expect(records(w[3], e, sessionMap(e, w, body))[0].kind).toBe('strongest');

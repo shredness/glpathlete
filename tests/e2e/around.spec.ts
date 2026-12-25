@@ -37,7 +37,7 @@ test('a side effect named once is there to tap from then on, beside pulse and si
   await page.getByRole('button', { name: 'Something else' }).click();
   await page.getByLabel('What was it?').fill('nausea'); await page.getByRole('button', { name: 'Add it' }).click();
   await expect(page.getByRole('button', { name: 'Nausea: Mild' })).toBeVisible();
-  await page.getByText('Waist, pulse').click();
+  await page.getByText('Waist, scan, pulse').click();
   await page.getByLabel('Chair stands in 30 seconds').fill('15'); await page.getByLabel('Resting pulse').fill('61');
   await page.getByRole('button', { name: 'Save check-in' }).click();
   await expect(page.getByText('Side effects today')).toContainText('cold hands');

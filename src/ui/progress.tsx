@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { effectName, rate, trend, weighIns } from '../core/body';
+import { effectName, measured, rate, SCANS, trend, weighIns } from '../core/body';
 import { addDays, fmtDay } from '../core/dates';
 import { byDose, fell, gapSeries, lastTrained, mainProtocol, SHOT_MIN, shotWeek, thenAndNow } from '../core/insight';
 import { isRunning } from '../core/schedule';
 import { lighterBody, reading, RECENT_DAYS, verdictOf, type LiftReport } from '../core/strength';
-import { fromKg, num, showDose, withKg } from '../core/units';
+import { CM_PER_IN, fromKg, num, showDose, withKg } from '../core/units';
 import { data, day, setSettings, settings, view } from '../store';
 import { Icon } from './bits';
 import { LineChart } from './charts';
@@ -22,6 +22,15 @@ function Tests() {
   return rows.length > 0 && <section class="block"><div class="bh"><h2>Simple tests</h2></div>
     <ul class="tn">{rows.map((r) => <li key={r.name}><h3>{r.name}</h3><p><small>{fmtDay(r.xs[0].day, t)}</small><b>{r.say(r.xs[0].v)}</b></p>{r.xs.length > 1 && <p class="is"><small>{fmtDay(r.xs.at(-1)!.day, t)}</small><b>{r.say(r.xs.at(-1)!.v)}</b></p>}</li>)}</ul>
     <p class="hint">Your first try and your latest. Do them the same way each time: a different chair or grip meter changes the number.</p></section>;
+}
+/** The tape and the scan beside the lifts, as they were read. They never touch the strength line. */
+function Measured_() {
+  const t = day.value, u = settings.value.weightUnit, inch = settings.value.lengthUnit === 'in', xs = measured(data.value.body, t);
+  if (!xs.length) return null;
+  const name = { waistCm: 'Waist', fatPct: 'Body fat', leanKg: 'Lean mass' }, say = (k: 'waistCm' | 'fatPct' | 'leanKg', v: number) => (k === 'waistCm' ? (inch ? `${num(v / CM_PER_IN, 1)} in` : `${num(v, 1)} cm`) : k === 'fatPct' ? `${num(v, 1)}%` : withKg(v, u, 1));
+  return <section class="block"><div class="bh"><h2>Body measurements</h2></div>
+    <ul class="tn">{xs.map((x) => <li key={x.key}><h3>{name[x.key]}{x.by && <small>, {SCANS.find((s) => s.v === x.by)!.l}</small>}</h3><p><small>{fmtDay(x.first.day, t)}</small><b>{say(x.key, x.first.v)}</b></p>{x.last && <p class="is"><small>{fmtDay(x.last.day, t)}</small><b>{say(x.key, x.last.v)}</b></p>}</li>)}</ul>
+    {xs.some((x) => x.key !== 'waistCm') && <p class="hint">First and latest made the same way. {xs.some((x) => x.key === 'leanKg') ? 'Lean mass counts water and organs too, so it is not a measure of muscle, and it does not touch your strength line.' : 'Another scale or scanner gives another number.'}</p>}</section>;
 }
 export function Progress() {
   const d = data.value, t = day.value, o = view.value, u = settings.value.weightUnit;
@@ -54,7 +63,7 @@ export function Progress() {
           <ol class="doses">{[...rows].reverse().map((x) => { const names = fell(x.lifts); return <li key={`${x.step.id}${x.off ? '-off' : ''}`} class={x.current || x.off ? 'now' : ''}>
             <h3>{x.off ? (x === rows.at(-1) ? `Since stopping ${p!.name}` : `Off ${p!.name}`) : showDose(x.step.amount, p!.unit)} <small>{x.current ? 'now, ' : ''}{x.days < 14 ? `${x.days} ${x.days === 1 ? 'day' : 'days'}` : `${num(x.days / 7, 0)} weeks`} from {fmtDay(x.from, t)}</small></h3>
             <dl>
-              <div><dt>Strength</dt><dd class={x.strength === null ? '' : verdictOf(x.strength) === 'below' ? 'below' : 'held'}>{x.strength === null ? (x.alone && !x.lifts.length && x.days >= 14 ? '–' : x.days < 14 ? 'Too early' : 'Too few') : verdictOf(x.strength) === 'holding' ? 'Held' : pct(x.strength)}<small>{x.strength !== null ? (x.alone && !x.off ? 'against its first two weeks' : `${x.done > x.lifts.length ? `${x.lifts.length} of ${x.done}` : x.lifts.length} lifts compared`) : x.days < 14 && (x.current || x.off) ? `ready ${fmtDay(addDays(x.from, 13), t)}` : x.alone ? (x.current && x.days < 28 && rows[0] === x ? `ready ${fmtDay(addDays(x.from, 27), t)}` : 'no lifting before it to compare with') : x.lifts.length ? 'one lift done often enough' : 'no lift twice on both sides'}</small></dd></div>
+              <div><dt>Strength</dt><dd class={x.strength === null ? '' : verdictOf(x.strength) === 'below' ? 'below' : 'held'}>{x.strength === null ? (x.alone && !x.lifts.length && x.days >= 14 ? '–' : x.days < 14 ? 'Too early' : 'Too few') : verdictOf(x.strength) === 'holding' ? 'Held' : pct(x.strength)}<small>{x.strength !== null ? (x.alone && !x.off ? 'against its first two weeks' : `${x.done > x.lifts.length ? `${x.lifts.length} of ${x.done}` : x.lifts.length} lifts${x.first ? ', first two weeks' : ' compared'}`) : x.days < 14 && (x.current || x.off) ? `ready ${fmtDay(addDays(x.from, 13), t)}` : x.alone ? (x.current && x.days < 28 && rows[0] === x ? `ready ${fmtDay(addDays(x.from, 27), t)}` : o!.map.size && [...o!.map.values()].some((ss) => ss[0].day < x.from) ? 'no lift done twice in the two weeks before it' : 'no lifting before it to compare with') : x.lifts.length ? 'one lift done often enough' : 'no lift twice on both sides'}</small></dd></div>
               <div><dt>Weight</dt><dd>{x.kg === null ? '–' : `${x.kg > 0 ? '+' : '−'}${withKg(Math.abs(x.kg), u)}`}{x.pctPerWeek !== null && <small>{num(Math.abs(x.pctPerWeek), 1)}% a week{x.kgTo ? `, to ${fmtDay(x.kgTo, t)}` : ''}</small>}</dd></div>
               <div><dt>Protein</dt><dd>{x.protein === null ? '–' : `${num(x.protein, 0)} g`}<small>{x.protein === null ? 'not logged' : 'a day'}</small></dd></div>
               {x.pulse !== null && <div><dt>Resting pulse</dt><dd>{num(x.pulse, 0)}<small>on average</small></dd></div>}
@@ -63,7 +72,7 @@ export function Progress() {
             {x.left.length > 0 && <p>{x.left.slice(0, 3).map((l, i) => <>{i > 0 && ' '}<button type="button" class="link" onClick={() => go(`lift/${l.exercise.id}`)}>{l.exercise.name}</button> went under its start range on {fmtDay(l.day, t)}, {l.into === 0 ? 'the first day' : `${l.into} ${l.into === 1 ? 'day' : 'days'} into`} {x.off ? 'being off it' : 'this dose'}.</>)}</p>}
             {x.effects.length > 0 && <p class="hint">{x.effects.map((e) => `${effectName(e.id)}, ${e.days} ${e.days === 1 ? 'day' : 'days'}`).join('. ')}.</p>}
           </li>; })}</ol>
-          <p class="hint">This shows timing. It does not show that the dose caused it.</p><details><summary>How each figure is worked out</summary><p class="hint">Training, food and time changed too. Strength compares the last two weeks on a dose with the two weeks before it, for lifts done at least twice in both. If you began lifting with your first dose, that one is held against its own first two weeks. A lift is named when it fell 8% or more, because less than that can be chance. Side effects count days logged as moderate or severe.{rows.some((x) => x.off) ? ' The time since you stopped is held against your last two weeks on it.' : ''}</p></details></>)}
+          <p class="hint">This shows timing. It does not show that the dose caused it.</p><details><summary>How each figure is worked out</summary><p class="hint">Training, food and time changed too. A new dose is judged on its first two weeks until it is four weeks old. After that, strength compares the last two weeks on a dose with the two weeks before it, for lifts done at least twice in both. If you began lifting with your first dose, that one is held against its own first two weeks. A lift is named when it fell 8% or more, because less than that can be chance. Side effects count days logged as moderate or severe.{rows.some((x) => x.off) ? ' The time since you stopped is held against your last two weeks on it.' : ''}</p></details></>)}
       </section>}
       {tn.length > 0 && <section class="block" id="kept"><div class="bh"><h2>Then and now</h2></div>
         <ul class="tn">{tn.slice(0, allKept ? 30 : 3).map((x) => { const say = (b: { kg: number; reps: number }) => setText(b, x.exercise, true); return <li key={x.exercise.id}><h3>{x.exercise.name}</h3><p><small>{fmtDay(x.then.day, t)}</small><b>{say(x.then)}</b><span>at {withKg(x.thenKg, u, 0)}</span></p><p class="is"><small>{fmtDay(x.now.day, t)}</small><b>{say(x.now)}</b><span>at {withKg(x.nowKg, u, 0)}</span></p></li>; })}</ul>
@@ -85,6 +94,7 @@ export function Progress() {
           <div class="shotweek">{sw.days.map((x) => { const top = Math.max(0.03, ...sw.days.map((y) => Math.abs((y.score ?? 1) - 1))); const v = (x.score ?? 1) - 1; return <div key={x.day} class={x.score === null ? 'none' : ''}><span class="up">{x.score !== null && v >= 0 && <i style={{ height: `${(v / top) * 100}%` }} />}</span><span class="down">{x.score !== null && v < 0 && <i style={{ height: `${(-v / top) * 100}%` }} />}</span><b>{x.day === 0 ? 'Shot' : `+${x.day}`}</b><small>{x.score !== null ? pct(x.score) : `${x.sessions} of ${SHOT_MIN}`}</small><em>{[1.5, 0.7, 0.15].map((v) => <i key={v} class={x.felt !== null && x.felt > v ? 'on' : ''} />)}</em><span class="sr">{x.felt === null ? '' : `, side effects ${x.felt > 1.5 ? 'strong' : x.felt > 0.7 ? 'moderate' : x.felt > 0.15 ? 'mild' : 'none'}`}</span></div>; })}</div>
           <p class="hint">Bars compare each lift with the same lift on other days of the week, within two and a half weeks. The three marks under each day fill up from the bottom with stronger side effects.</p></details></section>}
         <Tests />
+        <Measured_ />
         {pts.length > 0 && <section class="block"><div class="bh"><h2>Bodyweight</h2>{r && <span class="tag">{r.kgPerWeek < 0 ? '−' : '+'}{withKg(Math.abs(r.kgPerWeek), u)} a week</span>}</div>
           {recentPts.length < 2 ? <p class="empty">Two weigh-ins draw the first line.</p> : <><LineChart label="Bodyweight" height={170} pts={trend(recentPts).map((x) => ({ day: x.day, v: fromKg(x.kg, u) }))} dots={recentPts.map((x) => ({ day: x.day, v: fromKg(x.kg, u) }))} fmt={(v) => num(v, 0)} /><p class="hint">Dots are weigh-ins, the line smooths them.{r ? ` The rate is ${num(Math.abs(r.pctPerWeek), 1)}% of your bodyweight a week, over five weeks.` : ' A weekly rate needs four weigh-ins in the last five weeks.'}</p></>}
         </section>}

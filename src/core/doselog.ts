@@ -1,6 +1,6 @@
 import { COMPOUNDS } from './compounds';
 import { parseCsv } from './csv';
-import { addDays, daysBetween, hoursBetween, stampOf, weekday } from './dates';
+import { addDays, daysBetween, hoursBetween, weekday } from './dates';
 import { hash, key, readStamp, slashOrder } from './importers';
 import { matchSlot, stepNear } from './schedule';
 import { SITES } from './sites';
@@ -98,10 +98,8 @@ function stepsOf(xs: Got[], k: string): Step[] {
   });
   return out;
 }
-/** A time with a zone is turned into the clock here, "8 PM" into eight, and the rest is left to the shared reader. */
+/** "8 PM" is turned into eight, and the rest is left to the shared reader. */
 function when(s: string, ord: 'dmy' | 'mdy' | null) {
-  const z = /^\s*(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?\s*(Z|UTC|[+-]\d\d:?\d\d)\s*$/i.exec(s);
-  if (z) { const d = new Date(`${z[1]}T${z[2]}${/^(z|utc)$/i.test(z[3]) ? 'Z' : z[3].replace(/^(...)(\d\d)$/, '$1:$2')}`); if (!Number.isNaN(d.getTime())) return stampOf(d); }
   return readStamp(s.replace(/(^|[ ,T\u202f])(\d{1,2})[ \u202f]?([ap])\.?m\b/i, '$1$2:00 $3M'), ord);
 }
 

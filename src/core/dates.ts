@@ -33,6 +33,8 @@ export const hoursBetween = (a: Stamp, b: Stamp): number => {
 };
 /** Minutes ahead of UTC on this device at that local time. */
 export const offsetAt = (s: Stamp): number => -toDate(s).getTimezoneOffset();
+/** That moment by the clock on this device, for a stamp written where the clock ran `off` minutes ahead of UTC. */
+export const hereAt = (s: Stamp, off?: number): Stamp => { if (off === undefined || off === offsetAt(s)) return s; const [y, m, d] = s.slice(0, 10).split('-').map(Number); return stampOf(new Date(Date.UTC(y, m - 1, d, Number(s.slice(11, 13)), Number(s.slice(14, 16)) - off))); };
 export const addHours = (s: Stamp, h: number): Stamp => {
   const m = Math.round((dayNum(s) * 24 + Number(s.slice(11, 13) || 0) + h) * 60) + Number(s.slice(14, 16) || 0);
   return `${fromNum(Math.floor(m / 1440))}T${p2(Math.floor((((m % 1440) + 1440) % 1440) / 60))}:${p2(((m % 60) + 60) % 60)}`;

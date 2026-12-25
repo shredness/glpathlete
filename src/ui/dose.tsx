@@ -10,7 +10,7 @@ import { convert, num, showDose } from '../core/units';
 import { goodUntil, left, penFits, pickVial, vialsFor, vialState } from '../core/vials';
 import { data, day, put, remove, save, settings, uid } from '../store';
 import { Cap, Field, Link, Num, Seg, Sheet, Switch, toast } from './bits';
-import { MixSheet, openIt } from './protocol';
+import { MixSheet, openIt, VialSheet } from './protocol';
 
 /** Front view with the usual sites. Colour runs from just used to rested. */
 export function SiteMap({ value, onPick, doses }: { value?: string; onPick?: (id: string) => void; doses: Dose[] }) {
@@ -46,7 +46,7 @@ export function Syringe({ units, barrelId }: { units: number; barrelId: Paramete
       <rect class="fluid" x={x0} y="11" width={Math.max(0, X(units) - x0)} height="26" />
       <rect class="stop" x={X(units)} y="11" width="5" height="26" /><path class="rod" d={`M${X(units) + 5} 24H${W + 12}`} />
       {ticks.map((t) => <line key={t} class="tk" x1={X(t)} x2={X(t)} y1="38" y2={t % major === 0 ? 29 : 33} />)}
-      {ticks.filter((t) => t % (major * (b.units === 100 ? 1 : 1)) === 0 && t > 0).map((t) => <text key={t} x={X(t)} y="50">{t}</text>)}
+      {ticks.filter((t) => t % (major) === 0 && t > 0).map((t) => <text key={t} x={X(t)} y="50">{t}</text>)}
     </svg>
   );
 }
@@ -60,8 +60,8 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const d = data.value;
   const lateDays = slot ? daysBetween(slot.day, day.value) : 0;
   const [at, setAt] = useState(dose?.at ?? now());
-  const c = compound(p.compoundId);
-  const label = p.route === 'injection' && isWeekly((slot?.step ?? stepNear(p, day.value)).schedule) ? c : null;
+  const c = compound(p.compoundId, p.route);
+  const label = p.route === 'oral' || (p.route === 'injection' && isWeekly((slot?.step ?? stepNear(p, day.value)).schedule)) ? c : null;
   const next = slot ? nextSlot(p, addDays(slot.day, 1), new Set()) : null;
   const late = slot && !dose && lateDays > 0 ? lateness(`${slot.day}T${slot.time}`, next && `${next.day}T${next.time}`, at, label) : null;
   const [mode, setMode] = useState<'taken' | 'skipped'>(dose?.status ?? (late?.past ? 'skipped' : 'taken'));
@@ -75,7 +75,8 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const [site, setSite] = useState<string | undefined>(dose ? dose.site : rotates ? rested : undefined);
   const vials = vialsFor(p, d.vials).filter((v) => vialState(v) === 'open' || v.id === dose?.vialId || v.id === dose?.split?.vialId);
   const [vialId, setVialId] = useState<string | undefined>(dose?.status === 'taken' ? dose.vialId : pickVial(p, d.vials, d.doses, step?.amount ?? null, day.value).vial?.id);
-  const [mixing, setMixing] = useState(false);
+  const [mixing, setMixing] = useState<Vial | null>(null);
+  const [adding, setAdding] = useState(false);
   const [reason, setReason] = useState(dose?.reason ?? '');
   const [note, setNote] = useState(dose?.note ?? '');
   const [reacted, setReacted] = useState(!!dose?.reacted);
@@ -132,7 +133,7 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   const settled = asLogged && at === dose!.at;
   const stops = settled ? [] : checks.filter((x) => x.level === 'stop'), byTime = stops.some((x) => x.about === 'time'), byNumber = stops.some((x) => x.about !== 'time');
   const stop = (byTime && !sureTime) || (byNumber && !sure);
-  const future = at > now();
+  const future = at !== dose?.at && at > now();
 
   async function submit() {
     setTried(true);
@@ -153,7 +154,9 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
       onClose();
     } else setBusy(false);
   }
-  if (mixing && sealed) return <MixSheet p={p} vial={sealed} onClose={() => { setMixing(false); setVialId(pickVial(p, data.value.vials, data.value.doses, amount, day.value).vial?.id); setSplitOn(true); setSure(false); }} />;
+  const again = () => { setVialId(pickVial(p, data.value.vials, data.value.doses, amount, day.value).vial?.id); setSplitOn(true); setSure(false); };
+  if (mixing) return <MixSheet p={p} vial={mixing} onClose={() => { setMixing(null); again(); }} />;
+  if (adding) return <VialSheet p={p} onMix={setMixing} onClose={() => { setAdding(false); again(); }} />;
   const extra = [...(vial && amount ? alongside(vial, amount - (split?.amount ?? 0), unit) : []), ...(split && second ? alongside(second, split.amount, unit) : [])].reduce<ReturnType<typeof alongside>>((all, x) => { const y = all.find((z) => z.name === x.name && z.unit === x.unit); if (y) y.amount += x.amount; else all.push({ ...x }); return all; }, []);
   return (
     <Sheet key="dose" title={dose ? `Edit ${p.name}` : p.name} onClose={onClose} foot={<>
@@ -173,7 +176,8 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
         {second && rest && <Switch label={`Take ${showDose(rest, unit)} of it from another vial`} hint={`This one has ${showDose(have!, vial!.unit)} left. The other: ${vialLabel(second)}.`} on={splitOn} onChange={(v) => { setSplitOn(v); setSure(false); }} />}
         {count && !stop && <div class="drawbox"><p class="drawn">{count.say ? <b>{count.say}</b> : <><b>{num(count.count, 2)}</b> {count.word}</>}</p><p class="hint">{showDose(amount!, unit)}{vial!.pen ? '' : vial!.each ? `, at ${showDose(vial!.each, vial!.unit)} each` : `, at ${num(vial!.sprayMl!, 3)} mL a spray`}</p></div>}
         {extra.length > 0 && <p class="hint">Along with it: {extra.map((x) => `${showDose(Number(x.amount.toPrecision(3)), x.unit)} ${x.name}`).join(', ')}.</p>}
-        {sealed && <button type="button" class="btn ghost wide" onClick={async () => { if (needsMix(p.route, sealed)) setMixing(true); else { await openIt(p, sealed); setVialId(pickVial(p, data.value.vials, data.value.doses, amount, day.value).vial?.id); } }}>{needsMix(p.route, sealed) ? 'Mix' : 'Open'} the next {holder(p.route, sealed)}</button>}
+        {sealed && <button type="button" class="btn ghost wide" onClick={async () => { if (needsMix(p.route, sealed)) setMixing(sealed); else { await openIt(p, sealed); again(); } }}>{needsMix(p.route, sealed) ? 'Mix' : 'Open'} the next {holder(p.route, sealed)}</button>}
+        {short && !second && !sealed && !dose && <button type="button" class="btn ghost wide" onClick={() => setAdding(true)}>Add another {word}</button>}
         {p.route === 'injection' && <fieldset><legend>Where</legend><SiteMap value={site} onPick={(s) => setSite(s === site ? undefined : s)} doses={siteDoses} />{before && <p class="hint">This spot reacted after {before.hit} of {before.of} shots.</p>}</fieldset>}
         {dose && p.route === 'injection' && <><Switch label="The spot reacted" hint="Red, itchy, sore or a lump. Counted by spot and by vial on the peptide's page." on={reacted} onChange={setReacted} />{reacted && <Allergy />}</>}
         {vials.length > 0 && <Field label="From">{(id) => <select id={id} value={vialId ?? ''} onChange={(e) => { setVialId(e.currentTarget.value || undefined); setChosen(true); setSplitOn(true); setSure(false); }}>{vials.map((v) => <option key={v.id} value={v.id}>{vialLabel(v)}</option>)}<option value="">Not from one listed here</option></select>}</Field>}
@@ -205,8 +209,8 @@ export function LogAll({ due, onClose }: { due: Due[]; onClose: () => void }) {
   const rows = due.map((x) => {
     const p = x.protocol, amount = x.slot.step.amount, pl = plan(p, d.vials, sofar, amount, t, b), planned = `${x.slot.day}T${x.slot.time}`;
     const later = planned > now(), at = later ? now() : planned, same = kin(p, d.protocols);
-    const two = compound(p.compoundId)?.incretin && due.some((y) => y.protocol.id !== p.id && !same.has(y.protocol.id) && compound(y.protocol.compoundId)?.incretin);
-    const stop = two ? 'The labels say not to use two of these together. If you switched, stop the old one first.' : later ? null : [checkGap(p, at, sofar, x.slot.step.schedule, compound(p.compoundId), same), checkJump(amount, p.unit, lastTaken(p, sofar, at, isWeekly(x.slot.step.schedule) ? same : undefined), amount)].find((y) => y?.level === 'stop')?.text ?? (pl.warn || pl.sealed ? pl.text : null);
+    const two = compound(p.compoundId, p.route)?.incretin && due.some((y) => y.protocol.id !== p.id && !same.has(y.protocol.id) && compound(y.protocol.compoundId)?.incretin);
+    const stop = two ? 'The labels say not to use two of these together. If you switched, stop the old one first.' : later ? null : [checkGap(p, at, sofar, x.slot.step.schedule, compound(p.compoundId, p.route), same), checkJump(amount, p.unit, lastTaken(p, sofar, at, isWeekly(x.slot.step.schedule) ? same : undefined), amount)].find((y) => y?.level === 'stop')?.text ?? (pl.warn || pl.sealed ? pl.text : null);
     if (!later && !stop) sofar.push({ id: x.slot.key + p.id, updatedAt: 0, protocolId: p.id, at, slot: x.slot.key, status: 'taken', amount, unit: p.unit, vialId: pl.pick.vial?.id, ...(pl.pick.second ? { split: { vialId: pl.pick.second.id, amount: amount - pl.pick.first } } : {}) });
     let site: string | undefined;
     if (p.route === 'injection' && !stop && !later) { site = restedSite(used, t); used.push({ id: x.slot.key, updatedAt: 0, protocolId: p.id, at: now(), status: 'taken', amount, unit: p.unit, site }); }

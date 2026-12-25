@@ -115,6 +115,7 @@ test('a check-in saves what was filled in and warns about severe pain', async ({
   await pain.click(); await pain.click(); await pain.click();
   await expect(page.getByText(/can be pancreatitis/)).toBeVisible();
   await page.getByRole('button', { name: 'Save check-in' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('Severe stomach pain needs a call');
   await expect(page.locator('.tiles')).toContainText('201.4 lb');
 });
@@ -124,6 +125,7 @@ test('a locked backup brings everything back after erasing', async ({ page }) =>
   await page.getByRole('button', { name: /^(Check in|Weigh in)/ }).first().click();
   await page.getByRole('textbox', { name: 'Weight', exact: true }).fill('180');
   await page.getByRole('button', { name: 'Save check-in' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await tab(page, 'You');
   await page.getByRole('button', { name: /^Back up/ }).click();
   await page.getByLabel(/^Passphrase/).fill('plates and sparrows');

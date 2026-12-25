@@ -1,4 +1,4 @@
-import { batch, computed, signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { fillSettings, merge, mergeSettings, settle } from './core/backup';
 import { now, today } from './core/dates';
 import { empty, settings0 } from './core/defaults';
@@ -211,4 +211,3 @@ export async function loadDraft(): Promise<any | null> {
 
 export const settings = computed(() => data.value.settings);
 export const view = computed(() => overview(data.value, day.value));
-export { batch };

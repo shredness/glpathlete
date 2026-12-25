@@ -34,6 +34,8 @@ export interface Compound {
   /** other warnings on the US label that this app's data touches */
   warns?: string[];
   incretin?: boolean;
+  /** where the same drug also comes as a tablet: what its label says about that instead */
+  pill?: { late: NonNullable<Compound['late']>; warns: string[]; halfLifeNote: string; tmax: number };
   unit?: 'mg' | 'mcg' | 'IU';
 }
 
@@ -45,21 +47,29 @@ export const GLOBAL_DRO = 'https://www.globaldro.com';
 
 const TEICHMAN = { label: 'Teichman 2006, phase 1', url: 'https://doi.org/10.1210/jc.2005-1536' };
 const OZEMPIC = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/209637s038lbl.pdf';
-const GLEMWAY = 'https://www.drugs.com/glemway.html';
+const GLEMWAY = 'https://www.novo-pi.com/glemway.pdf';
+const FOUNDAYO = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/220934s003lbl.pdf';
 const WEGOVY = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/215256s031lbl218316s003lbl.pdf';
 const ZEPBOUND = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806Orig1s050lbl.pdf';
-const S0 = 'Not named, but the list prohibits any drug with no approval for human use anywhere (S0). Treat it as prohibited until you have checked.';
+const S0 = 'Not named itself, but the 2027 list names peptides in general under S0, the class for drugs with no approval for human use anywhere. Treat it as prohibited until you have checked.';
 const NONE = 'No human half-life has been published that we could find, so no curve is drawn.';
 const THYROID = 'Not for you if you or a close relative has had medullary thyroid cancer, or you have MEN 2, a rare inherited condition. This is the boxed warning, from thyroid tumours seen in animals.';
-export const PILL = 'Birth control pills may work less well. The label says to use another method, or add a barrier, for 4 weeks after starting and after each dose increase.';
+const barrier = (span: string) => `Birth control pills may work less well. The label says to use another method, or add a barrier, for ${span} after starting and after each dose increase.`;
+export const PILLS = [barrier('4 weeks'), barrier('30 days')];
+const [PILL, PILL30] = PILLS;
 const NO_PAIR = 'Not recommended together with another GLP‑1 medicine.';
 
 export const COMPOUNDS: Compound[] = [
   {
-    id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP‑1 agonist, usually weekly.',
-    approval: 'approved', approvalNote: 'FDA approved (Wegovy, Ozempic). Compounded versions are not.',
+    id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP‑1 agonist, a weekly shot or a daily tablet.',
+    approval: 'approved', approvalNote: 'FDA approved (Wegovy, Ozempic, Rybelsus). Compounded versions are not.',
     farAbove: 60, farShot: 7.5, minGapH: 48, gapSource: { label: 'Ozempic label', url: OZEMPIC }, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: 168, tmax: 48, halfLifeNote: 'About a week, from the Wegovy label. Peak one to three days after a shot.', source: { label: 'Wegovy label', url: WEGOVY },
+    pill: {
+      late: { text: 'Skip the missed tablet and take the next one the following day.', before: 24, label: 'Wegovy label', url: WEGOVY }, tmax: 1,
+      halfLifeNote: 'About a week, from the Wegovy label. Peak about an hour after a tablet.',
+      warns: [THYROID, NO_PAIR, 'The tablet goes down whole, in the morning on an empty stomach, with up to 4 ounces of plain water. Then 30 minutes before food, other drinks or other medicines.'],
+    },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
     late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Wegovy label', url: WEGOVY },
   },
@@ -70,6 +80,15 @@ export const COMPOUNDS: Compound[] = [
     halfLife: 130, tmax: 24, halfLifeNote: 'About 5 to 6 days, from the Zepbound label. Peak about a day after a shot.', source: { label: 'Zepbound label', url: ZEPBOUND },
     sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
     late: { text: 'Take a missed dose within 4 days (96 hours). After that, skip it and take the next one on its usual day. Keep at least 3 days (72 hours) between doses.', within: 96, label: 'Zepbound label', url: ZEPBOUND },
+  },
+  {
+    id: 'orforglipron', name: 'Orforglipron', aka: ['Foundayo', 'LY3502970'], what: 'GLP‑1 agonist taken as a daily tablet. Not a peptide, but it does the same job.',
+    approval: 'approved', approvalNote: 'FDA approved in 2026 (Foundayo).',
+    farAbove: 18, incretin: true, route: 'oral', warns: [THYROID, PILL30, NO_PAIR],
+    restart: { hours: 192, text: 'After 7 or more missed in a row, the label starts low again. Ask your prescriber first.', label: 'Foundayo label', url: FOUNDAYO },
+    halfLife: 39, tmax: 6, halfLifeNote: 'Between 29 and 49 hours, from the Foundayo label. Peak 4 to 8 hours after a tablet.', source: { label: 'Foundayo label', url: FOUNDAYO },
+    sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
+    late: { text: 'Take a missed tablet as soon as you can, and do not double the next one. After 7 or more missed in a row, the label starts low again: ask your prescriber.', label: 'Foundayo label', url: FOUNDAYO },
   },
   {
     id: 'retatrutide', name: 'Retatrutide', aka: ['reta', 'LY3437943'], what: 'GIP, GLP‑1 and glucagon agonist in phase 3 trials, usually weekly.',
@@ -83,15 +102,15 @@ export const COMPOUNDS: Compound[] = [
     approval: 'investigational', approvalNote: 'On its own, not approved. Combined with semaglutide it was approved by the FDA in December 2026.',
     farAbove: 15,
     halfLife: 177, tmax: 24, halfLifeNote: 'Between 159 and 195 hours in the first human study.', source: { label: 'Enebo 2021, phase 1b', url: 'https://pubmed.ncbi.nlm.nih.gov/33894838/' },
-    sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
+    sport: 'unapproved', sportNote: 'Not named. It is approved only together with semaglutide, so on its own the class for unapproved drugs (S0) may cover it. Treat it as prohibited until you have checked.',
   },
   {
     id: 'cagrisema', name: 'Cagrilintide + semaglutide', aka: ['Glemway', 'CagriSema'], what: 'An amylin analogue and a GLP‑1 agonist in one shot, usually weekly. Write the dose as the semaglutide half.',
     approval: 'approved', approvalNote: 'FDA approved in December 2026 (Glemway). Mixing the two yourself is not that product.',
-    farAbove: 24, minGapH: 48, gapSource: { label: 'Drugs.com on Glemway', url: GLEMWAY }, incretin: true, warns: [THYROID, NO_PAIR],
+    farAbove: 7.5, minGapH: 48, gapSource: { label: 'Glemway label', url: GLEMWAY }, incretin: true, warns: [THYROID, NO_PAIR],
     halfLife: null, halfLifeNote: 'Two drugs with half-lives of about a week each, so one curve would not be right for both.',
     sport: 'monitored', sportNote: 'Contains semaglutide, which is on the WADA monitoring programme. Cagrilintide is not named by the sources we checked.',
-    late: { text: 'If the next dose is more than 48 hours away, take the missed one as soon as you can. If it is less than 48 hours away, skip it and take the next one on its usual day.', before: 48, label: 'Drugs.com on Glemway', url: GLEMWAY },
+    late: { text: 'If the next dose is more than 48 hours away, take the missed one as soon as you can. If it is less than 48 hours away, skip it and take the next one on its usual day. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', before: 48, label: 'Glemway label', url: GLEMWAY },
   },
   {
     id: 'liraglutide', name: 'Liraglutide', aka: ['Saxenda', 'Victoza'], what: 'GLP‑1 agonist, taken daily.',
@@ -158,6 +177,16 @@ export const COMPOUNDS: Compound[] = [
     sport: 'prohibited', sportNote: 'Prohibited at all times under S2.', unit: 'IU',
   },
   {
+    id: 'igf-1', name: 'IGF-1 LR3', aka: ['IGF-1', 'mecasermin', 'IGF'], what: 'Insulin-like growth factor, in a longer-lasting form. It can lower blood sugar.',
+    approval: 'unapproved', approvalNote: 'This form is not approved for human use.', halfLife: null, halfLifeNote: NONE,
+    sport: 'prohibited', sportNote: 'IGF-1 and its analogues are named under S2, prohibited at all times.', unit: 'mcg',
+  },
+  {
+    id: 'mk-677', name: 'MK-677', aka: ['ibutamoren'], what: 'Growth hormone secretagogue taken by mouth. Not a peptide, but often taken with them.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.', halfLife: null, halfLifeNote: 'We have not checked a figure against a human study, so no curve is drawn.',
+    sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.', route: 'oral',
+  },
+  {
     id: 'aod-9604', name: 'AOD-9604', aka: ['HGH fragment 176-191'], what: 'Fragment of growth hormone, sold for fat loss.',
     approval: 'unapproved', approvalNote: 'Not approved for human use.', halfLife: null, halfLifeNote: NONE,
     sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.', unit: 'mcg',
@@ -191,7 +220,9 @@ export const COMPOUNDS: Compound[] = [
     sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
   },
 ];
-export const compound = (id: string | null): Compound | null => (id ? COMPOUNDS.find((c) => c.id === id) ?? null : null);
+const tablets = new Map(COMPOUNDS.filter((c) => c.pill).map((c) => [c.id, { ...c, ...c.pill!, minGapH: undefined, gapSource: undefined, farShot: undefined } as Compound]));
+/** A tablet of a drug that also comes as a shot has its own label: its own late rule, and nothing about days between shots. */
+export const compound = (id: string | null, route?: Route): Compound | null => (id ? (route === 'oral' && tablets.get(id)) || (COMPOUNDS.find((c) => c.id === id) ?? null) : null);
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 /** A whole name, already flattened, among the words of a longer one. */
 const inside = (long: string, name: string) => { const ws = long.toLowerCase().split(/[^a-z0-9-]+/).map(flat).filter(Boolean); return ws.length > 1 && ws.some((w, i) => w === name || (w + (ws[i + 1] ?? '')) === name || (name.startsWith(w) && w.length >= 3 && /^\d*$/.test(name.slice(w.length)))); };

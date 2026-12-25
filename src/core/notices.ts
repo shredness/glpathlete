@@ -4,8 +4,8 @@ import { compound } from './compounds';
 import { byDose, doseCheck, fell, mainProtocol, overview, thenAndNow, type Overview } from './insight';
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
 import { BIG } from './exercises';
-import { lighterBody, reportLift, sliding, slipping, verdictOf, type LiftReport } from './strength';
-import type { Data, Day, Protocol } from './types';
+import { lighterBody, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
+import type { Data, Day, Protocol, Settings } from './types';
 import { holder, needsMix } from './portion';
 import { convert, fromKg, num, showDose, withKg } from './units';
 import { currentVial, goodUntil, left, supply, vialsFor, vialState } from './vials';
@@ -31,6 +31,9 @@ const LEAN = { label: 'Meta-analysis of 20 trials, 2026', url: 'https://doi.org/
 /** Losing faster than this share of bodyweight a week is worth a look when lifts are falling too. */
 export const FAST_LOSS = 1;
 export const NEXT = ['Holding back on purpose? Mark those workouts easy, or log the reps you had to spare.', 'Changed how you do it, or coming back from a knock? Then the old number is not a fair target yet.', 'None of that? Show the line to your coach or whoever prescribes for you.'];
+
+/** A set as a person would say it, with everything in it that can change: the belt, the help, and what was left. */
+const say = (b: Best, u: Settings['weightUnit']) => (b.kind === 'weight' ? `${withKg(b.kg, u)} × ${b.reps}` : `${b.kind === 'assisted' ? '' : b.kg ? `+${withKg(b.kg, u)}, ` : ''}${b.reps} reps${b.kind === 'assisted' ? ` with ${withKg(b.kg, u)} of help` : ''}`) + (b.rir ? `${b.kind === 'assisted' ? ' and' : ' with'} ${num(b.rir, 0)} to spare` : '');
 
 export function notices(d: Data, today: Day, given?: Overview | null): Notice[] {
   const out: Notice[] = [];
@@ -63,7 +66,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const r = rate(weighIns(d.body), today);
     const fast = r && r.points >= 6 && r.pctPerWeek <= -FAST_LOSS;
     const u = d.settings.weightUnit;
-    const sets = (l: LiftReport) => { const w = (b: NonNullable<LiftReport['base']>) => (l.exercise.kind === 'weight' ? `${withKg(b.kg, u)} × ${b.reps}` : `${b.reps} reps`) + (b.rir ? ` with ${num(b.rir, 0)} to spare` : ''); return `${w(l.base!)} then, ${w(l.now!)} now`; };
+    const sets = (l: LiftReport) => `${say(l.base!, u)} then, ${say(l.now!, u)} now`;
     for (const x of slip) low.add(x.l.exercise.id);
     const main = mainProtocol(d), steps = main ? byDose(d, main, o) : [];
     if (slip.length >= 2 && slip.length >= hard.length / 3) {
@@ -88,7 +91,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       const slid = o.strength.lifts.filter((l) => BIG.has(l.exercise.id)).map((l) => ({ l, s: sliding(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
       if (slid) {
         low.add(slid.l.exercise.id);
-        const w = slid.s!.sessions.map((x) => `${slid.l.exercise.kind === 'weight' ? `${withKg(x.best.kg, u)} × ` : ''}${x.best.reps}${slid.l.exercise.kind === 'weight' ? '' : ' reps'}`);
+        const w = slid.s!.sessions.map((x) => say(x.best, u));
         out.push({
           id: `slide-${slid.l.exercise.id}-${slid.s!.sessions.at(-1)!.day}`, tone: 'look', lead: true, title: `${slid.l.exercise.name} has come down three sessions running`,
           body: `${w.join(', then ')}. That is ${num(slid.s!.drop * 100, 0)}% in ${daysBetween(slid.s!.sessions[0].day, slid.s!.sessions[3].day)} days.`,
@@ -109,9 +112,9 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       for (const l of under) low.add(l.exercise.id);
       if (under.length === 1) out.push({
         id: `under-${under[0].exercise.id}-${today.slice(0, 7)}`, tone: 'look', title: `${under[0].exercise.name} is ${num((1 - under[0].ratio!) * 100, 0)}% under ${under[0].since ? `where it began on ${fmtDay(under[0].since, today)}` : 'where you started'}`,
-        body: `${sets(under[0])}.${when(under[0])} You trained it hard ${under[0].recentSessions} times in the last four weeks.`,
+        body: `${sets(under[0])}.${when(under[0])} You trained it hard ${under[0].recentSessions} times in the four weeks up to your last session.`,
         list: NEXT,
-        because: 'Your best set of the last 28 days, against your first weeks.', go: { label: 'See when it dropped', to: `lift/${under[0].exercise.id}` },
+        because: 'Your best set of the 28 days up to your last session, against your first weeks.', go: { label: 'See when it dropped', to: `lift/${under[0].exercise.id}` },
       });
       if (under.length > 1) out.push({
         id: `under-${under.length}-${under[0].exercise.id}-${today.slice(0, 7)}`, tone: 'look', lead: o.strength.split, title: `${under.length} lifts are under where you started`,
@@ -121,9 +124,12 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     }
     if (!(slip.length >= 2 && slip.length >= hard.length / 3) && fast && o.weeks >= 6) {
       const s = o.strength.ratio;
+      // a start or a best can be behind you while the session you just did was down on nearly everything
+      const lately = o.strength.lifts.flatMap((l) => { const all = o.map.get(l.exercise.id)!, me = all.filter((x) => !x.easy && x.day <= today && x.day > addDays(today, -14)).at(-1), r = me && reading(me, all, null); return r?.ratio && r.word !== 'apart' ? [r.word === 'under' && r.ratio < 0.95] : []; });
+      const dim = lately.length >= 2 && lately.filter(Boolean).length > lately.length / 2;
       out.push({
         id: `fast-${today.slice(0, 7)}`, tone: 'look', title: `You are losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week`,
-        body: s && s >= 0.97 && !o.strength.split && !low.size ? 'Your lifts are holding. This is still quick: if you are eating very little or feel unwell, tell whoever prescribes for you.' : 'That is quick. In trials of these drugs, 25 to 39% of the weight lost was lean mass, and in a tirzepatide trial people who lifted lost less of it. If you are eating very little or feel unwell, tell whoever prescribes for you.',
+        body: s && s >= 0.97 && !o.strength.split && !low.size && !dim ? 'Your lifts are holding. This is still quick: if you are eating very little or feel unwell, tell whoever prescribes for you.' : `${dim ? 'Most of your lifts were also lower in their last session than the one before. ' : ''}That is quick. In trials of these drugs, 25 to 39% of the weight lost was lean mass, and in a tirzepatide trial people who lifted lost less of it. If you are eating very little or feel unwell, tell whoever prescribes for you.`,
         because: `A straight-line fit through ${r!.points} weigh-ins over five weeks.`, source: LEAN,
       });
     }
@@ -152,7 +158,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const step = p && meant && (!at || meant.amount > at.amount) ? meant : at;
     const took = p && step && convert(x.amount, x.unit, p.unit);
     if (!p || !step || !took || took < step.amount * 1.9) continue;
-    const c = compound(p.compoundId);
+    const c = compound(p.compoundId, p.route);
     out.push({
       id: `over-${x.id}`, tone: c?.incretin ? 'urgent' : 'look', title: `You logged ${showDose(x.amount, x.unit)} of ${p.name}. Your plan says ${showDose(step.amount, p.unit)}`,
       body: 'If it was typed wrong, open the dose and correct it. If you really took this much, call your prescriber, or in the US the Poison Help Line on 1-800-222-1222. Get emergency care if you feel very unwell.',
@@ -163,7 +169,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const twins = live.filter((x) => kin(p, live).has(x.id));
     if (twins.length < 2 || twins[0].id !== p.id) continue;
     out.push({
-      id: `twice-${twins.map((x) => x.id).join('-')}`, tone: 'look', title: `${compound(p.compoundId)?.name ?? p.name} is in your plan ${twins.length === 2 ? 'twice' : `${twins.length} times`}`,
+      id: `twice-${twins.map((x) => x.id).join('-')}`, tone: 'look', title: `${compound(p.compoundId, p.route)?.name ?? p.name} is in your plan ${twins.length === 2 ? 'twice' : `${twins.length} times`}`,
       body: `${twins.map((x) => `${x.name}, ${showDose(stepOn(x, today)!.amount, x.unit)}`).join(', and ')}. If one replaced the other, stop the old one. A dose logged under either counts for both when the app checks how far apart doses are.`,
       because: 'Two running entries for the same compound, taken the same way.', go: { label: 'Open peptides', to: 'peptides' },
     });
@@ -172,7 +178,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const a = adherence(p, d.doses, addDays(today, -45), today);
     const step = stepOn(p, today)!;
     if (a.missedRun >= 2 && gapDays(step.schedule) >= 5) {
-      const c = compound(p.compoundId);
+      const c = compound(p.compoundId, p.route);
       out.push({
         id: `missed-${p.id}-${a.missedRun}`, tone: 'look', title: `${a.missedRun} ${p.name} doses in a row were not logged`,
         body: 'If you took them, add them to the log. If you did not, ask your prescriber before going back to the same dose: some labels restart lower after a gap.',
@@ -210,7 +216,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     out.push({ ...xs[0], id: xs.map((x) => x.id).join('+'), title: `${xs.length} of your peptides ${what}`, body: xs === runs ? xs.map((x) => `${name(x)}: ${x.title.startsWith('Not enough') ? 'not enough for the next dose' : x.body.replace(/^There is.*?\. (?=The first)/, '').replace('The first dose you cannot cover is ', 'nothing for ').replace(/\.$/, '')}`).join('. ') + '.' : `${xs.map(name).join(', ')}. Opened multi-dose vials are normally thrown away after 28 days, unless the maker says otherwise.`, go: { label: 'Open peptides', to: 'peptides' } });
   }
 
-  const inc = live.filter((p) => compound(p.compoundId)?.incretin);
+  const inc = live.filter((p) => compound(p.compoundId, p.route)?.incretin);
   if (new Set(inc.map((p) => `${p.compoundId} ${p.route}`)).size > 1) {
     const names = inc.map((p) => (inc.some((x) => x !== p && x.name === p.name) ? `${p.name} (${p.route === 'oral' ? 'by mouth' : p.route})` : p.name)).join(' and ');
     out.push({
@@ -259,8 +265,8 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const names = chk.down.map((x) => `${x.exercise.name.toLowerCase()} −${num((1 - x.ratio) * 100, 0)}%${x.before !== null && x.before <= 0.97 ? ', and it was already falling before' : ''}`).join('. ');
     const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase());
     if (chk.full && chk.lifts.length) out.push({
-      id: `dose-${p0.id}-${chk.amount}-full`, tone: chk.down.length ? 'look' : held < chk.lifts.length ? 'todo' : 'good', title: `Two weeks on ${amt}: ${held < chk.lifts.length ? (chk.lifts.length === 1 ? 'the lift you repeated is lower' : `${held} of ${chk.lifts.length} lifts held`) : chk.lifts.length === 1 ? 'the lift you repeated held' : `all ${chk.lifts.length} lifts held`}`,
-      body: `${names ? `${cap(names)}. ` : held < chk.lifts.length ? 'None fell far enough to call it more than an off week. ' : ''}This is what happened, not proof of why.`,
+      id: `dose-${p0.id}-${chk.amount}-full`, tone: chk.down.length ? 'look' : held < chk.lifts.length ? 'todo' : 'good', title: `First two weeks on ${amt}: ${chk.lifts.length === 1 ? (held ? 'the lift you repeated held' : 'the lift you repeated is lower') : held < chk.lifts.length ? `${held} of ${chk.lifts.length} lifts held` : chk.lifts.length < chk.trained ? `${held} lifts held` : `all ${held} lifts held`}`,
+      body: `${names ? `${cap(names)}. ` : held < chk.lifts.length ? 'None fell far enough to call it more than an off week. ' : ''}${chk.lifts.length < chk.trained ? `Your other ${chk.trained - chk.lifts.length} ${chk.trained - chk.lifts.length === 1 ? 'lift was' : 'lifts were'} not done twice by ${fmtDay(chk.ends)}, so they are not in this. ` : ''}This is what happened, not proof of why.`,
       because: 'Each lift done at least twice in the two weeks before the change and twice in the two weeks after it. A lift has to be 8% down to be named, because two sessions against two can differ by several percent on their own.', go: { label: 'See each dose', to: 'progress' },
     }); else if (!chk.full) out.push({
       id: `dose-${p0.id}-${chk.amount}-early`, tone: 'todo', title: `Day ${chk.day} on ${amt}`,
@@ -294,10 +300,10 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       body: `It had dropped under your start. Your best of the last four weeks is level with it again${back.verdict === 'up' ? ', and then some' : ''}.`,
       because: 'The same comparison, made today and one or two months ago.', go: { label: 'See the line', to: `lift/${back.exercise.id}` },
     }); else if (tn) {
-      const u = d.settings.weightUnit, say = (b: { kg: number; reps: number }) => (tn.exercise.kind === 'weight' ? `${withKg(b.kg, u)} × ${b.reps}` : tn.exercise.kind === 'assisted' ? `${b.reps} reps with ${withKg(b.kg, u)} of help` : `${b.kg ? `+${withKg(b.kg, u)}, ` : ''}${b.reps} reps`);
+      const u = d.settings.weightUnit;
       out.push({
         id: `then-${tn.exercise.id}-${today.slice(0, 7)}`, tone: 'good', title: `${tn.exercise.name}, then and now`,
-        body: `${fmtDay(tn.then.day, today)}: ${say(tn.then)}, at a bodyweight of ${withKg(tn.thenKg, u, 0)}. ${fmtDay(tn.now.day, today)}: ${say(tn.now)}, at ${withKg(tn.nowKg, u, 0)}. ${withKg(tn.thenKg - tn.nowKg, u, 0)} less of you, and the lift is still there.`,
+        body: `${fmtDay(tn.then.day, today)}: ${say(tn.then, u)}, at a bodyweight of ${withKg(tn.thenKg, u, 0)}. ${fmtDay(tn.now.day, today)}: ${say(tn.now, u)}, at ${withKg(tn.nowKg, u, 0)}. ${withKg(tn.thenKg - tn.nowKg, u, 0)} less of you, and the lift is still there.`,
         because: 'Two sets from your log, with your smoothed bodyweight on those days.', go: { label: 'See what you have kept', to: 'progress/kept' },
       });
     }

@@ -64,12 +64,15 @@ export interface Dose extends Rec {
   split?: { vialId: string; amount: number };
   /** the spot turned red, itchy or swollen afterwards */
   reacted?: boolean;
+  /** deleted along with this peptide, so it comes back with it */
+  goneWith?: string;
   reason?: string;
   note?: string;
 }
 
 export interface Vial extends Rec {
   protocolId: string;
+  goneWith?: string;
   /** total in the vial, in the protocol's unit family */
   amount: number;
   unit: DoseUnit;
@@ -147,10 +150,15 @@ export interface Routine extends Rec {
 }
 
 /** id is the day */
+export type ScanBy = 'dexa' | 'bia' | 'scale' | 'other';
 export interface BodyDay extends Rec {
   kg?: number;
   waistCm?: number;
   fatPct?: number;
+  /** lean mass as a scan gave it, never worked out here */
+  leanKg?: number;
+  /** what measured the fat and the lean: two methods are not compared */
+  scan?: ScanBy;
   proteinG?: number;
   /** 1 to 5 */
   energy?: number;
@@ -178,6 +186,8 @@ export interface Settings extends Rec {
   theme: 'auto' | 'light' | 'dark';
   restSec: number;
   restSound: boolean;
+  /** keep the screen on while a rest is counting */
+  restAwake: boolean;
   lastBackup: Day | null;
   /** first record made on this device, for the backup nudge */
   firstUse: Day | null;

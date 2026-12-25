@@ -18,16 +18,16 @@ import pkg from '../../package.json';
 /** A deletion is a mark, so for a while after the Undo is gone there is still a way back. */
 function deletedLately(d: Data): { name: string; sub: string; at: number; w: Write[] }[] {
   const since = Date.now() - 30 * 86_400_000, lately = <T extends { deleted?: boolean; updatedAt: number }>(xs: T[]) => xs.filter((x) => x.deleted && x.updatedAt > since);
-  const t = day.value, ps = lately(d.protocols).filter((p) => p.steps.length);
+  const t = day.value, ps = lately(d.protocols).filter((p) => p.steps?.length);
   // a peptide went with its doses and vials, in the same moment, and comes back with them
-  const withIt = (p: Protocol): Write[] => [{ c: 'protocols', r: p }, ...lately(d.doses).filter((x) => x.protocolId === p.id && Math.abs(x.updatedAt - p.updatedAt) < 5000).map((r) => ({ c: 'doses' as const, r })), ...lately(d.vials).filter((x) => x.protocolId === p.id && Math.abs(x.updatedAt - p.updatedAt) < 5000).map((r) => ({ c: 'vials' as const, r }))];
+  const withIt = (p: Protocol): Write[] => [{ c: 'protocols', r: p }, ...lately(d.doses).filter((x) => x.goneWith === p.id).map(({ goneWith: _, ...r }) => ({ c: 'doses' as const, r })), ...lately(d.vials).filter((x) => x.goneWith === p.id).map(({ goneWith: _, ...r }) => ({ c: 'vials' as const, r }))];
   const own = (id: string) => d.protocols.find((p) => p.id === id && !p.deleted);
   return [
     ...ps.map((p) => ({ name: p.name, sub: withIt(p).length > 1 ? `Peptide, with its doses and vials (${withIt(p).length - 1})` : 'Peptide', at: p.updatedAt, w: withIt(p) })),
-    ...lately(d.workouts).filter((w) => w.entries.length).map((r) => ({ name: r.name, sub: `Workout, ${fmtDay(r.start, t)}`, at: r.updatedAt, w: [{ c: 'workouts' as const, r }] })),
-    ...lately(d.doses).filter((x) => own(x.protocolId)).map((r) => ({ name: own(r.protocolId)!.name, sub: `Dose, ${showDose(r.amount, r.unit)} on ${fmtDay(r.at, t)}`, at: r.updatedAt, w: [{ c: 'doses' as const, r }] })),
+    ...lately(d.workouts).filter((w) => w.entries?.length).map((r) => ({ name: r.name, sub: `Workout, ${fmtDay(r.start, t)}`, at: r.updatedAt, w: [{ c: 'workouts' as const, r }] })),
+    ...lately(d.doses).filter((x) => x.at && own(x.protocolId)).map((r) => ({ name: own(r.protocolId)!.name, sub: `Dose, ${showDose(r.amount, r.unit)} on ${fmtDay(r.at, t)}`, at: r.updatedAt, w: [{ c: 'doses' as const, r }] })),
     ...lately(d.vials).filter((x) => own(x.protocolId)).map((r) => ({ name: own(r.protocolId)!.name, sub: `Vial or pens, ${showDose(r.amount, r.unit)}`, at: r.updatedAt, w: [{ c: 'vials' as const, r }] })),
-    ...lately(d.routines).filter((r) => r.items.length).map((r) => ({ name: r.name, sub: 'One of your workouts', at: r.updatedAt, w: [{ c: 'routines' as const, r }] })),
+    ...lately(d.routines).filter((r) => r.items?.length).map((r) => ({ name: r.name, sub: 'One of your workouts', at: r.updatedAt, w: [{ c: 'routines' as const, r }] })),
   ].sort((a, b) => b.at - a.at);
 }
 export function You() {
@@ -54,7 +54,8 @@ export function You() {
           <details><summary>Syringe, rest timer and start day</summary>
           <Field label="Syringe">{(id) => <select id={id} value={s.barrel} onChange={(e) => setSettings({ barrel: e.currentTarget.value as BarrelId })}>{BARRELS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}</Field>
           <Field label="Rest between sets">{(id) => <select id={id} value={String(s.restSec)} onChange={(e) => setSettings({ restSec: Number(e.currentTarget.value) })}>{[[0, 'No timer'], [60, '1 minute'], [90, '1:30'], [120, '2 minutes'], [150, '2:30'], [180, '3 minutes'], [240, '4 minutes'], [300, '5 minutes']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}</Field>
-          {s.restSec > 0 && <Switch label="Sound and buzz when rest is up" hint="While the app is open on screen. A silenced phone stays silent." on={s.restSound} onChange={(v) => setSettings({ restSound: v })} />}
+          {s.restSec > 0 && <Switch label="Sound and buzz when rest is up" hint="Only while the app is open on screen: it cannot ring once the phone is locked. A silenced phone stays silent." on={s.restSound} onChange={(v) => setSettings({ restSound: v })} />}
+          {s.restSec > 0 && 'wakeLock' in navigator && <Switch label="Keep the screen on while resting" hint="So the phone does not lock before the rest is up. It uses a little more battery." on={s.restAwake} onChange={(v) => setSettings({ restAwake: v })} />}
           <Field label="Your start day" hint={s.startDay ? 'Strength and weight are measured from here.' : start ? `Using ${fmtDay(start, '1999')}, your first dose or first entry.` : 'Strength and weight are measured from here.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" min="1990-01-01" max={day.value} value={s.startDay ?? start ?? ''} onChange={(e) => { const v = e.currentTarget.value || null; if (startOk(v) && !(v && v > day.value)) void setSettings({ startDay: v }); }} />}</Field>
           {s.startDay && <button type="button" class="link" onClick={() => setSettings({ startDay: null })}>Use my first dose instead</button>}
           </details>

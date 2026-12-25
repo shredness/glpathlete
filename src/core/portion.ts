@@ -58,7 +58,7 @@ export function plan(p: Protocol, vials: Vial[], doses: Dose[], amount: number, 
   if (bad2) return { pick, warn: true, text: `Too much for your syringe: ${num(q2!.count, 1)} units from the second ${h}` };
   const two = pick.second && say(pick.second, amount - pick.first);
   const text = two ? `${one}, then ${two.replace(/^Draw /, '').replace(/ \(.*/, '')} from the next ${h}` : pick.several ? `${one} from the ${vialName(v, today, p.route, pick.several && vials.filter((x) => x.mixedOn === v.mixedOn && x.amount === v.amount).length > 1)}` : one;
-  return { pick, warn: past, text: past ? `${text}. Past its date` : text };
+  return { pick, warn: past, text: past ? `Nothing open is in date. ${sealed ? next : `You need another ${h}`}` : text };
 }
 
 /** The other compounds that come along with a dose from a blend. */

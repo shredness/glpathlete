@@ -12,7 +12,7 @@ import { ask, barHeight, Field, Icon, Num, Seg, Sheet, Switch, toast } from './b
 import { go } from './route';
 
 export const draft = signal<Workout | null>(null);
-const rest = signal<{ until: number; total: number; rung?: boolean } | null>(null);
+const rest = signal<{ until: number; total: number; rung?: boolean; missed?: boolean } | null>(null);
 /** the lift a set was last ticked on, so what comes next can be said */
 const lastOn = signal<number | null>(null);
 /** the workout just finished, which gets its result said once at the top of its page */
@@ -130,17 +130,29 @@ export function upNext(es: Entry[], on: number | null): [number, number] | null 
   const i = near[0] ?? es.findIndex((_, k) => k > b && open(k) >= 0), hit = i >= 0 ? i : es.findIndex((_, k) => open(k) >= 0);
   return hit >= 0 ? [hit, open(hit)] : null;
 }
+/** The phone would lock before a long rest is up and nothing here can ring a locked phone, so the screen stays on for the rest and no longer. */
+function useAwake(on: boolean) {
+  useEffect(() => {
+    if (!on || !navigator.wakeLock) return;
+    let lock: WakeLockSentinel | null = null, done = false;
+    const hold = () => { if (!document.hidden && !done) navigator.wakeLock.request('screen').then((l) => { if (done) void l.release(); else lock = l; }, () => { /* low battery, or not allowed */ }); };
+    hold();
+    document.addEventListener('visibilitychange', hold);
+    return () => { done = true; document.removeEventListener('visibilitychange', hold); void lock?.release(); };
+  }, [on]);
+}
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function RestBar({ w, onFinish }: { w: Workout; onFinish: () => void }) {
   const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(i); }, []);
-  const r = rest.value;
+  const r = rest.value, leftS = r ? Math.ceil((r.until - Date.now()) / 1000) : 0;
+  useAwake(leftS > 0 && settings.value.restAwake);
   if (!r) return null;
-  const leftS = Math.ceil((r.until - Date.now()) / 1000);
-  if (leftS <= 0 && !r.rung) { r.rung = true; if (leftS > -5) ring(); }
-  if (leftS < -20) { rest.value = null; return null; }
+  if (leftS <= 0 && !r.rung) { r.rung = true; r.missed = leftS <= -5 || document.hidden; if (leftS > -5) ring(); }
+  if (leftS < (r.missed ? -900 : -20)) { rest.value = null; return null; }
   const next = upNext(w.entries, lastOn.value), s = next && w.entries[next[0]].sets[next[1]], ex = next && exById(w.entries[next[0]].exerciseId);
   return (
-    <div ref={barHeight} class={`restbar${leftS <= 0 ? ' up' : ''}`} role="timer"><i style={{ width: `${Math.max(0, (leftS / r.total) * 100)}%` }} /><span>{leftS > 0 ? `Rest ${Math.floor(leftS / 60)}:${String(leftS % 60).padStart(2, '0')}` : 'Rest is up'}</span><span class="sr" role="status">{leftS <= 0 ? 'Rest is up' : ''}</span>
+    <div ref={barHeight} class={`restbar${leftS <= 0 ? ' up' : ''}`} role="timer"><i style={{ width: `${Math.max(0, (leftS / r.total) * 100)}%` }} /><span>{leftS > 0 ? `Rest ${clock(leftS)}` : r.missed && leftS < -5 ? `Rest ended ${clock(-leftS)} ago` : 'Rest is up'}</span><span class="sr" role="status">{leftS <= 0 ? 'Rest is up' : ''}</span>
       <button type="button" onClick={() => { rest.value = { until: Math.max(Date.now(), r.until) + 30_000, total: r.total + 30 }; }}>+30 s</button><button type="button" onClick={() => { rest.value = null; }}>Skip</button>
       {next ? <button type="button" class="nextset" onClick={() => show(...next)}>Next: {ex!.name}{s!.kg || s!.reps ? `, ${s!.warm ? 'warm-up ' : ''}${setText(s!, ex!)}` : ''}</button> : <button type="button" class="nextset" onClick={onFinish}>All sets done. Finish up</button>}</div>
   );
@@ -160,7 +172,7 @@ const oddSet = (s: WorkSet, ex: Exercise): string | null => {
   const u = settings.value.weightUnit, before = lastTime(ex.id)?.entry.sets ?? [], most = Math.max(0, ...before.map((x) => x.kg));
   if (ex.kind !== 'time' && s.reps > 100) return `${s.reps} reps?`;
   if (ex.kind === 'time' && s.reps > 1800) return `${Math.round(s.reps / 60)} minutes?`;
-  if (s.kg > 550 || (most > 0 && s.kg > most * 1.8 && s.kg - most > 20)) return `${withKg(s.kg, u)}?${most ? ` The most last time was ${withKg(most, u)}.` : ''}`;
+  if (s.kg > 550 || (most > 0 && s.kg > most * 1.35 && s.kg - most > 14)) return `${withKg(s.kg, u)}?${most ? ` The most last time was ${withKg(most, u)}.` : ''}`;
   return null;
 };
 /** Once every working set of a lift is in: how its best one stands against last time. */

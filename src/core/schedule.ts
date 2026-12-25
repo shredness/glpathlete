@@ -1,4 +1,4 @@
-import { addDays, dayNum, daysBetween, hoursBetween, weekday, WEEKDAYS, fmtTime, now } from './dates';
+import { addDays, hereAt, daysBetween, hoursBetween, weekday, WEEKDAYS, fmtTime, now } from './dates';
 import type { Day, Dose, Protocol, Schedule, Stamp, Step } from './types';
 
 export interface Slot { key: string; day: Day; time: string; step: Step; protocolId: string }
@@ -110,7 +110,8 @@ export function answered(p: Protocol, doses: Dose[], from: Day, to: Day): Map<st
     // skipped in the morning and taken after all: the dose taken is the answer
     if (was && was.status !== d.status) { if (d.status === 'taken') out.set(d.slot!, d); }
     else if (d.slot && byKey.has(d.slot) && !was) out.set(d.slot, d);
-    else loose.push(d);
+    // two copies of one dose, as after bringing back a deleted one, still answer only the one they were logged for
+    else if (!(was && was.status === d.status && d.slot!.slice(0, 10) === d.at.slice(0, 10))) loose.push(d);
   }
   for (const d of loose) {
     let best: Slot | null = null;
@@ -249,9 +250,9 @@ export function lastTaken(p: Protocol, doses: Dose[], before?: Stamp, same: Set<
   let hit: Dose | null = null;
   for (const d of doses) {
     if (d.deleted || !same.has(d.protocolId) || d.status !== 'taken') continue;
-    if (before && d.at > before) continue;
-    if (!hit || d.at > hit.at) hit = d;
+    // by the clock here: a dose taken this morning in Tokyo is not tomorrow's in Los Angeles
+    if (before && hereAt(d.at, d.off) > before) continue;
+    if (!hit || hereAt(d.at, d.off) > hereAt(hit.at, hit.off)) hit = d;
   }
   return hit;
 }
-export const slotSort = (a: Slot, b: Slot) => dayNum(a.day) - dayNum(b.day) || a.time.localeCompare(b.time);

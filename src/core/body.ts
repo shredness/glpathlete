@@ -1,5 +1,5 @@
 import { addDays, dayNum, daysBetween } from './dates';
-import type { BodyDay, Day } from './types';
+import type { BodyDay, Day, ScanBy } from './types';
 
 export interface Point { day: Day; kg: number }
 export const weighIns = (body: BodyDay[]): Point[] =>
@@ -75,3 +75,16 @@ export const effectName = (id: string) => EFFECTS.find((e) => e.id === id)?.name
 /** The ones named here before, newest first, so a word typed once is a tap from then on. */
 export const ownEffects = (body: BodyDay[]) => [...new Set(body.filter((b) => !b.deleted).sort((a, b) => b.id.localeCompare(a.id)).flatMap((b) => Object.entries(b.effects ?? {}).filter(([k, v]) => v > 0 && k.startsWith('own:')).map(([k]) => k)))].slice(0, 8);
 export const LEVELS = ['None', 'Mild', 'Moderate', 'Severe'];
+
+export const SCANS: { v: ScanBy; l: string }[] = [{ v: 'dexa', l: 'DEXA scan' }, { v: 'bia', l: 'InBody or similar' }, { v: 'scale', l: 'Home scale' }, { v: 'other', l: 'Something else' }];
+export interface Measured { key: 'waistCm' | 'fatPct' | 'leanKg'; by?: ScanBy; first: { day: Day; v: number }; last: { day: Day; v: number } | null }
+/** First and latest of each measurement up to a day. Two machines disagree by more than a body changes, so a scan is only set against one made the same way. */
+export function measured(body: BodyDay[], asOf: Day): Measured[] {
+  const days = body.filter((x) => !x.deleted && x.id <= asOf).sort((a, b) => a.id.localeCompare(b.id));
+  return (['waistCm', 'fatPct', 'leanKg'] as const).flatMap((key) => {
+    const all = days.filter((x) => x[key]), by = key === 'waistCm' ? undefined : all.at(-1)?.scan, xs = key === 'waistCm' ? all : all.filter((x) => x.scan === by);
+    if (!xs.length) return [];
+    const at = (x: BodyDay) => ({ day: x.id, v: x[key]! });
+    return [{ key, ...(by ? { by } : {}), first: at(xs[0]), last: xs.length > 1 ? at(xs.at(-1)!) : null }];
+  });
+}

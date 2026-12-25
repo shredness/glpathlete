@@ -65,7 +65,7 @@ const SHAPE: Record<(typeof COLLECTIONS)[number], (r: any) => boolean> = {
   workouts: (r) => text(r.name) && stamp(r.start) && opt(r.end, stamp) && opt(r.note, text) && arr(r.entries) && r.entries.every((e: any) => e && text(e.exerciseId) && opt(e.note, text) && arr(e.sets) && e.sets.every((s: any) => s && n(s.kg, -1000) && n(s.reps) && typeof s.done === 'boolean' && opt(s.rir, (v) => n(v, 0, 20)))),
   exercises: (r) => text(r.name) && text(r.area) && ['weight', 'bodyweight', 'assisted', 'time'].includes(r.kind) && opt(r.share, (v) => n(v, 0, 2)) && opt(r.barKg, (v) => n(v, 0, 100)) && opt(r.restSec, (v) => n(v, 0, 3600)),
   routines: (r) => text(r.name) && arr(r.items) && r.items.every((i: any) => i && text(i.exerciseId) && n(i.sets) && n(i.reps)),
-  body: (r) => dayOk(r.id) && [r.kg, r.waistCm, r.fatPct, r.proteinG, r.energy, r.pulse, r.chair, r.gripKg].every((v) => opt(v, n)) && opt(r.note, text) && opt(r.effects, (e: any) => typeof e === 'object' && Object.values(e).every((v) => n(v, 0, 3))) && opt(r.cleared, (v) => arr(v) && v.every((x) => text(x, 40))),
+  body: (r) => dayOk(r.id) && opt(r.scan, (v) => ['dexa', 'bia', 'scale', 'other'].includes(v as string)) && [r.kg, r.waistCm, r.fatPct, r.leanKg, r.proteinG, r.energy, r.pulse, r.chair, r.gripKg].every((v) => opt(v, n)) && opt(r.note, text) && opt(r.effects, (e: any) => typeof e === 'object' && Object.values(e).every((v) => n(v, 0, 3))) && opt(r.cleared, (v) => arr(v) && v.every((x) => text(x, 40))),
 };
 /** A damaged record is refused along with the file, so a restore never half-works. Tombstones only need an id. */
 export function checkData(d: unknown): Data {

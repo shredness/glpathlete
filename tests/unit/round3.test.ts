@@ -112,7 +112,7 @@ describe('strength claims', () => {
   it('does not name a lift for a dip that chance makes', () => {
     const c = check(data(lift([[-10, 100], [-5, 100], [3, 94], [8, 94]])), '2026-02-16')!;
     expect(c.lifts).toHaveLength(1); expect(c.down).toHaveLength(0);
-    expect(notices(data(lift([[-10, 100], [-5, 100], [3, 94], [8, 94]])), '2026-02-16').find((n) => n.id.startsWith('dose-'))?.title).toBe('Two weeks on 5 mg: the lift you repeated is lower');
+    expect(notices(data(lift([[-10, 100], [-5, 100], [3, 94], [8, 94]])), '2026-02-16').find((n) => n.id.startsWith('dose-'))?.title).toBe('First two weeks on 5 mg: the lift you repeated is lower');
   });
   it('keeps the verdict of the first two weeks', () => {
     const w = lift([[-10, 100], [-5, 100], [3, 100], [8, 100], [16, 80], [20, 80]]);

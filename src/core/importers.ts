@@ -1,5 +1,5 @@
 import { parseCsv } from './csv';
-import { isDay } from './dates';
+import { isDay, stampOf } from './dates';
 import { guessKind, matchExercise } from './exercises';
 import type { BodyDay, Entry, Exercise, Workout } from './types';
 import { parseNum, toKg } from './units';
@@ -30,6 +30,9 @@ const p2 = (s: string | number) => String(s).padStart(2, '0');
 /** Reads the date styles Hevy, Strong and spreadsheets write. Null when it is ambiguous or unreadable. */
 export function readStamp(s: string, order?: 'dmy' | 'mdy' | null): string | null {
   const t = s.trim();
+  // a time with a zone is turned into the clock here
+  const z = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?\s*(Z|UTC|[+-]\d\d:?\d\d)$/i.exec(t);
+  if (z) { const d = new Date(`${z[1]}T${z[2]}${/^(z|utc)$/i.test(z[3]) ? 'Z' : z[3].replace(/^(...)(\d\d)$/, '$1:$2')}`); if (!Number.isNaN(d.getTime())) return stampOf(d); }
   const clock = /[T ,](\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp])?\.?[Mm]?/.exec(t);
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
   let day: string | null = null;
@@ -82,6 +85,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     res.kind = 'weights';
     const u = /kg/.test(head[w]) ? 'kg' : /lb|pound/.test(head[w]) ? 'lb' : null;
     res.needsUnit = !u;
+    const fatC = head.findIndex((h) => /fat/.test(h) && !/visceral|mass|kg|lb|free/.test(h)), leanC = head.findIndex((h) => /^(lean|fat_free)/.test(h)), waistC = head.findIndex((h) => /^waist/.test(h)), pulseC = head.findIndex((h) => /^resting_(pulse|heart)/.test(h));
     const order = slashOrder(rows.slice(1).map((r) => r[d] ?? ''));
     const seen = new Map<string, BodyDay>();
     rows.slice(1).forEach((r, i) => {
@@ -91,7 +95,12 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
       const kg = toKg(v, got!.unit ?? u ?? unit);
       if (kg < 25 || kg > 400) return void res.skipped.push({ row: i + 2, why: 'Weight out of range' });
       const day = at.slice(0, 10);
-      seen.set(day, { id: day, kg, updatedAt: stampMs });
+      const rec: BodyDay = { id: day, kg, updatedAt: stampMs };
+      // the other columns a scale or a scan writes; one that makes no sense is left out and the weight kept
+      const at2 = (i: number, lo: number, hi: number, f = 1) => { const x = i < 0 ? null : readWeight((r[i] ?? '').replace('%', '')); return x?.v && x.v * f >= lo && x.v * f <= hi ? Math.round(x.v * f * 100) / 100 : undefined; };
+      const more = { fatPct: at2(fatC, 2, 75), leanKg: at2(leanC, 15, 150, /lb|pound/.test(head[leanC] ?? '') || (!/kg/.test(head[leanC] ?? '') && (got!.unit ?? u ?? unit) === 'lb') ? 0.45359237 : 1), waistCm: at2(waistC, 40, 250, /(_|^)in(ch|ches)?($|_)/.test(head[waistC] ?? '') ? 2.54 : 1), pulse: at2(pulseC, 25, 220) };
+      for (const [k, x] of Object.entries(more)) if (x !== undefined) (rec as any)[k] = x;
+      seen.set(day, rec);
     });
     res.body = [...seen.values()];
     return res;
