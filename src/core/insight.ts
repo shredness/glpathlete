@@ -2,7 +2,7 @@ import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
 import { gapDays, sortedSteps } from './schedule';
-import { against, BASE_BEFORE, baseline, bestOf, indexSeries, lighterBody, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
+import { against, BASE_BEFORE, baseline, bestOf, evenly, HOLD, indexSeries, lighterBody, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
 import { convert } from './units';
 import type { Data, Day, Exercise, Protocol, Step } from './types';
 
@@ -132,6 +132,9 @@ export interface StepRow {
   sessions: number;
   effects: { id: string; days: number }[];
   protein: number | null;
+  pulse: number | null;
+  /** the time since it was stopped, against the last two weeks on it */
+  off?: boolean;
 }
 /** One row per dose: what weight, strength and side effects did while on it. */
 export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
@@ -146,8 +149,11 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
     if (prev && prev.step.amount === s.amount) prev.to = to;
     else merged.push({ step: s, from, to });
   });
+  // what happens after stopping is a question people ask, and none of the doses answers it
+  const out: { step: Step; from: Day; to: Day; off?: boolean }[] = merged.filter((m) => m.to >= m.from);
+  if (p.endDate && p.endDate < o.asOf && out.length) out.push({ step: out.at(-1)!.step, from: addDays(p.endDate, 1), to: o.asOf, off: true });
   const tr = trend(weighIns(d.body));
-  return merged.filter((m) => m.to >= m.from).map((m, i, all) => {
+  return out.map((m, i, all) => {
     const days = daysBetween(m.from, m.to) + 1;
     const a = trendOn(tr, m.from);
     const lastIn = tr.filter((x) => x.day > addDays(m.from, 6) && x.day <= m.to).at(-1);
@@ -158,14 +164,15 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
     for (const x of body) for (const [k, v] of Object.entries(x.effects ?? {})) if (v >= 2) eff[k] = (eff[k] ?? 0) + 1;
     const alone = ![...o.map.values()].some((all) => all.filter((s) => !s.easy && s.day >= addDays(m.from, -14) && s.day < m.from).length >= 2);
     const lifts = alone && i === 0 && days >= 28 ? around(d, o.map, addDays(m.from, 14), m.to) : around(d, o.map, m.from, m.to);
-    const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!);
+    const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!), beats = body.filter((x) => x.pulse).map((x) => x.pulse!);
     return {
-      step: m.step, from: m.from, to: m.to, days, current: i === all.length - 1 && !p.endDate,
+      step: m.step, from: m.from, to: m.to, days, current: i === all.length - 1 && !p.endDate, ...(m.off ? { off: true } : {}),
       kg, kgTo, alone, pctPerWeek: kg !== null && a ? ((kg / a) * 100 * 7) / (kgTo ? daysBetween(m.from, kgTo) : days) : null,
       strength: days >= 14 && lifts.length >= 2 ? median(lifts.map((x) => x.ratio)) : null, lifts,
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),
       protein: prot.length >= 5 ? prot.reduce((x, y) => x + y, 0) / prot.length : null,
+      pulse: beats.length >= 5 ? beats.reduce((x, y) => x + y, 0) / beats.length : null,
     };
   });
 }
@@ -208,6 +215,32 @@ export function doseCheck(d: Data, p: Protocol, o: Overview): DoseCheck | null {
   const trained = [...o.map.values()].filter((all) => all.filter((s) => !s.easy && s.day >= addDays(now.from, -14) && s.day < now.from).length >= 2).length;
   if (!trained) return null;
   return { amount: now.step.amount, day: now.days, full: now.days >= 14, lifts, trained, down: fell(lifts), ends: addDays(now.from, 13) };
+}
+
+export interface Turn { last: Day | null; since: Day; sessions: number; dose: { amount: number; from: Day; up: boolean } | null; before: Stretch; after: Stretch }
+export interface Stretch { days: number; pctPerWeek: number | null; protein: number | null; perWeek: number; rough: number }
+/**
+ * When a lift left its holding range for good: the run of hard sessions under it that has not ended, and what the log
+ * says about the four weeks either side. It gives the timing and the company it kept, not the reason.
+ */
+export function turned(d: Data, o: Overview, id: string): Turn | null {
+  const l = o.strength.lifts.find((x) => x.exercise.id === id), all = evenly(o.map.get(id) ?? []);
+  if (!l || l.verdict !== 'below' || lighterBody(l)) return null;
+  const first = baseline(all, o.start), base = top(first), ids = new Set(first.map((s) => s.workoutId));
+  if (!base) return null;
+  const hard = all.filter((s) => !s.easy && s.day <= o.asOf && (ids.has(s.workoutId) || s.day > first.at(-1)!.day));
+  let i = hard.length;
+  while (i > 0 && !ids.has(hard[i - 1].workoutId) && hard[i - 1].best.est < base.est * (1 - HOLD)) i--;
+  const run = hard.slice(i);
+  if (run.length < 2) return null;
+  const since = run[0].day, last = hard[i - 1]?.day ?? null, tr = trend(weighIns(d.body));
+  const look = (a: Day, b: Day): Stretch => {
+    const days = daysBetween(a, b) + 1, x = trendOn(tr, a), y = trendOn(tr, b), body = d.body.filter((z) => !z.deleted && z.id >= a && z.id <= b), prot = body.filter((z) => z.proteinG !== undefined);
+    return { days, pctPerWeek: x && y && days >= 14 ? ((y / x - 1) * 700) / days : null, protein: prot.length >= 5 ? prot.reduce((s, z) => s + z.proteinG!, 0) / prot.length : null, perWeek: (hard.filter((s) => s.day >= a && s.day <= b).length * 7) / days, rough: body.filter((z) => Object.values(z.effects ?? {}).some((v) => v >= 2)).length };
+  };
+  const end = addDays(since, 27) < o.asOf ? addDays(since, 27) : o.asOf, p = mainProtocol(d), st = p ? stepsTaken(d, p, since) : [], s = st.at(-1), was = st.at(-2);
+  const dose = s && was && was.step.amount !== s.step.amount && s.from > addDays(last && last < addDays(since, -14) ? last : addDays(since, -14), -1) ? { amount: s.step.amount, from: s.from, up: s.step.amount > was.step.amount } : null;
+  return { last, since, sessions: run.length, dose, before: look(addDays(since, -28), addDays(since, -1)), after: look(since, end) };
 }
 
 export interface ThenNow { exercise: Exercise; then: Best; now: Best; thenKg: number; nowKg: number; gain: number }

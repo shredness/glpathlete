@@ -64,8 +64,13 @@ export const EFFECTS: { id: string; name: string; urgent?: boolean }[] = [
   { id: 'headache', name: 'Headache' },
   { id: 'dizzy', name: 'Dizziness' },
   { id: 'site', name: 'Injection site reaction' },
+  { id: 'skin', name: 'Skin sore or burning' },
   { id: 'sleep', name: 'Poor sleep' },
   { id: 'hair', name: 'Hair shedding' },
 ];
-export const effectName = (id: string) => EFFECTS.find((e) => e.id === id)?.name ?? id;
+/** One a person named is kept under its own name. */
+export const ownEffect = (name: string) => `own:${name.trim().slice(0, 40)}`;
+export const effectName = (id: string) => EFFECTS.find((e) => e.id === id)?.name ?? id.replace(/^own:/, '');
+/** The ones named here before, newest first, so a word typed once is a tap from then on. */
+export const ownEffects = (body: BodyDay[]) => [...new Set(body.filter((b) => !b.deleted).sort((a, b) => b.id.localeCompare(a.id)).flatMap((b) => Object.entries(b.effects ?? {}).filter(([k, v]) => v > 0 && k.startsWith('own:')).map(([k]) => k)))].slice(0, 8);
 export const LEVELS = ['None', 'Mild', 'Moderate', 'Severe'];

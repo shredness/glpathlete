@@ -22,7 +22,7 @@ export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
 /** Moves a screen reader and the keyboard to the top of the screen that is now showing. */
 export const focusHead = () => { const h = document.querySelector<HTMLElement>('main h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
 
-export function Sheet({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean }) {
+export function Sheet({ title, onClose, children, foot, wide, pin }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean; /** the answer, kept in sight over the button while the numbers above it change */ pin?: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const touched = useRef(false);
@@ -57,6 +57,7 @@ export function Sheet({ title, onClose, children, foot, wide }: { title: string;
       <div class="sheet-in">
         <header class="sheet-head"><h2 id={id} tabIndex={-1} autofocus>{title}</h2><button class="icon" type="button" aria-label="Close" onClick={leave}><Icon n="x" /></button></header>
         <div class="sheet-body" ref={body}>{children}</div>
+        {pin && <div class="sheet-pin" aria-hidden="true">{pin}</div>}
         {storage.value === 'full' && <p class="check stop inset" role="alert">That was not saved. This device may be out of space. Free some, then try again.</p>}
         {leaving ? <div class="sheet-foot" role="alertdialog" aria-label="Leave without saving?"><button type="button" class="btn ghost" onClick={onClose}>Leave without saving</button><button type="button" class="btn" ref={(b) => b?.focus()} onClick={() => setLeaving(false)}>Keep going</button></div> : foot && <footer class="sheet-foot">{foot}</footer>}
       </div>

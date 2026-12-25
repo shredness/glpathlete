@@ -39,9 +39,9 @@ test('a tenfold slip is stopped until it is confirmed', async ({ page }) => {
   await page.locator('.duerow', { hasText: 'Tirzepatide' }).click();
   await page.getByLabel('Dose', { exact: true }).fill('75');
   await expect(page.locator('.check.stop').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Log dose' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Log without a site' })).toBeDisabled();
   await page.getByLabel('Dose', { exact: true }).fill('7.5');
-  await expect(page.getByRole('button', { name: 'Log dose' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Log without a site' })).toBeEnabled();
 });
 
 test('a workout survives closing the app, and finishes into the log', async ({ page }) => {
@@ -238,7 +238,7 @@ test('a number that cannot be read stops the save instead of erasing what was th
   await page.getByLabel('Weight', { exact: true }).fill('92,45');
   await page.getByRole('button', { name: 'Save check-in' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByText('92.5 kg').or(page.getByText('92.45 kg'))).toBeVisible();
+  await expect(page.locator('.tiles')).toContainText(/92\.4?5 kg/);
 });
 
 test('each screen says its name, and Escape pressed again and again never drops what was typed', async ({ page }) => {

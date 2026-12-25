@@ -1,29 +1,40 @@
 import { useState } from 'preact/hooks';
-import { EFFECTS, LEVELS, weighIns } from '../core/body';
+import { effectName, EFFECTS, LEVELS, ownEffect, ownEffects, weighIns } from '../core/body';
 import { daysBetween, relDay } from '../core/dates';
 import type { BodyDay, Day } from '../core/types';
-import { CM_PER_IN, fromKg, toKg, withKg } from '../core/units';
-import { data, day, put, setSettings, settings } from '../store';
-import { Field, Link, Num, Sheet, toast } from './bits';
+import { CM_PER_IN, fromKg, num, toKg, withKg } from '../core/units';
+import { data, day, put, setSettings, settings, view } from '../store';
+import { Field, Icon, Link, Num, Sheet, toast } from './bits';
 
 const FEEL = ['Drained', 'Low', 'Okay', 'Good', 'Strong'];
 export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const s = settings.value;
   const [d, setD] = useState<Day>(on ?? day.value);
   const cur = data.value.body.find((b) => b.id === d && !b.deleted);
-  const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? Number((s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm).toFixed(1)) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
+  const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? Number((s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm).toFixed(1)) : null, fat: b?.fatPct ?? null, pulse: b?.pulse ?? null, chair: b?.chair ?? null, grip: b?.gripKg ? Number(fromKg(b.gripKg, s.weightUnit).toFixed(1)) : null, note: b?.note ?? '' });
   const [f, setF] = useState(init(cur));
   const [from, setFrom] = useState(init(cur));
   const [goal, setGoal] = useState<number | null | undefined>(undefined);
   const [sure, setSure] = useState(false);
+  const [own, setOwn] = useState<string | null>(null);
+  const mine = [...new Set([...ownEffects(data.value.body), ...Object.keys(f.effects).filter((k) => k.startsWith('own:'))])];
+  const addOwn = () => { const n = own?.trim(); if (n) { const known = [...EFFECTS.map((e) => e.id), ...mine].find((k) => effectName(k).toLowerCase() === n.toLowerCase()) ?? ownEffect(n); set({ effects: { ...f.effects, [known]: f.effects[known] || 1 } }); } setOwn(null); };
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const kg = f.kg ? toKg(f.kg, s.weightUnit) : null;
   const odd = kg !== null && (kg < 30 || kg > 350);
   const near = weighIns(data.value.body).filter((p) => p.day !== d && Math.abs(daysBetween(p.day, d)) <= 90).sort((a, b) => Math.abs(daysBetween(a.day, d)) - Math.abs(daysBetween(b.day, d)))[0];
   const jump = kg !== null && near && Math.abs(kg / near.kg - 1) > (Math.abs(daysBetween(near.day, d)) <= 21 ? 0.08 : 0.18);
-  const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75);
+  const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75), badPulse = f.pulse !== null && (f.pulse < 25 || f.pulse > 220), badChair = f.chair !== null && (f.chair < 1 || f.chair > 60), grip = f.grip ? toKg(f.grip, s.weightUnit) : null, badGrip = grip !== null && grip > 110;
+  /** What a weigh-in means is said on the spot, against the start and against the smoothed line. */
+  const said = (weighed: boolean) => {
+    const o = view.value, u = s.weightUnit;
+    if (!weighed || !o) return 'Check-in saved';
+    if (weighIns(data.value.body).length === 1) return `${withKg(kg!, u)}. That is your 100%`;
+    const by = o.startKg && o.nowKg ? o.startKg - o.nowKg : 0;
+    return `${withKg(kg!, u)} today${o.nowKg ? `, ${num(fromKg(o.nowKg, u), 1)} smoothed` : ''}${by > 0.45 ? `, ${withKg(by, u, 0)} down since your start` : ''}`;
+  };
   async function submit() {
-    if (odd || badFat || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
+    if (odd || badFat || badPulse || badChair || badGrip || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
     if (goal) await setSettings({ proteinGoal: goal });
     // only what was changed here is written, over the record as it is now: another tab may have added to it
     const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
@@ -36,9 +47,12 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
     if (!same('effects') || (!same('energy') && !rec.effects)) write('effects', eff);
     if (!same('waist')) write('waistCm', f.waist && (s.lengthUnit === 'in' ? f.waist * CM_PER_IN : f.waist));
     if (!same('fat')) write('fatPct', f.fat);
+    if (!same('pulse')) write('pulse', f.pulse);
+    if (!same('chair')) write('chair', f.chair);
+    if (!same('grip')) write('gripKg', grip);
     if (!same('note')) write('note', f.note.trim());
     const old = data.value.body.find((b) => b.id === d);
-    if (await put('body', rec)) { toast('Check-in saved', () => put('body', old ?? { ...rec, deleted: true })); onClose(); }
+    if (await put('body', rec)) { toast(said(!same('kg') && kg !== null && d === day.value), () => put('body', old ?? { ...rec, deleted: true })); onClose(); }
   }
   return (
     <Sheet title={d === day.value ? 'Check in' : `Check in for ${relDay(d, day.value)}`} onClose={onClose} foot={<button type="button" class="btn" disabled={!!jump && !sure} onClick={submit}>Save check-in</button>}>
@@ -51,12 +65,16 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
       {jump && !odd && <><p class="check care">That is {withKg(Math.abs(kg! - near.kg), s.weightUnit, 0)} {kg! > near.kg ? 'more' : 'less'} than {relDay(near.day, day.value)}. Right unit?</p><label class="tick"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.currentTarget.checked)} /><span>Yes, that is right</span></label></>}
       <fieldset><legend>Energy</legend><div class="feel">{FEEL.map((n, i) => <button type="button" key={n} class={f.energy === i + 1 ? 'on' : ''} aria-pressed={f.energy === i + 1} onClick={() => set({ energy: f.energy === i + 1 ? null : i + 1 })}><i style={{ height: `${8 + i * 6}px` }} />{n}</button>)}</div></fieldset>
       <fieldset><legend>Side effects</legend><p class="hint">Tap to step through mild, moderate and severe.</p>
-        <div class="chips">{EFFECTS.map((e) => { const v = f.effects[e.id] ?? 0; return <button type="button" key={e.id} class={`chip lv${v}`} aria-label={`${e.name}: ${LEVELS[v]}`} onClick={() => set({ effects: { ...f.effects, [e.id]: (v + 1) % 4 } })}>{e.name}{v > 0 && <b>{LEVELS[v].toLowerCase()}</b>}</button>; })}</div>
+        <div class="chips">{[...EFFECTS, ...mine.map((id) => ({ id, name: effectName(id) }))].map((e) => { const v = f.effects[e.id] ?? 0; return <button type="button" key={e.id} class={`chip lv${v}`} aria-label={`${e.name}: ${LEVELS[v]}`} onClick={() => set({ effects: { ...f.effects, [e.id]: (v + 1) % 4 } })}>{e.name}{v > 0 && <b>{LEVELS[v].toLowerCase()}</b>}</button>; })}{own === null && <button type="button" class="chip add" onClick={() => setOwn('')}><Icon n="plus" size={16} />Something else</button>}</div>
+        {own !== null && <div class="two end"><Field label="What was it?">{(id) => <input id={id} maxLength={40} value={own} autoFocus onInput={(e) => setOwn(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } }} />}</Field><button type="button" class="btn ghost" onClick={addOwn}>Add it</button></div>}
         {(f.effects.belly ?? 0) >= 3 && <p class="check stop" role="alert">Severe stomach pain that will not go away can be pancreatitis. Do not wait for the app: call your provider now, or emergency care if you cannot reach them.</p>}
       </fieldset>
-      <details open={!!(f.waist || f.fat || f.note)}><summary>Waist, body fat, note, another day</summary>
+      <details open={!!(from.waist || from.fat || from.note || from.pulse || from.chair || from.grip)}><summary>Waist, pulse, simple tests, note, another day</summary>
         <div class="two"><Field label="Waist">{(id) => <Num id={id} value={f.waist} onChange={(v) => set({ waist: v })} unit={s.lengthUnit} />}</Field>
           <Field label="Body fat" error={badFat ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.fat} onChange={(v) => set({ fat: v })} unit="%" />}</Field></div>
+        <div class="two"><Field label="Resting pulse" error={badPulse ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={f.pulse} onChange={(v) => set({ pulse: v })} unit="a minute" />}</Field>
+          <Field label="Grip meter" error={badGrip ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.grip} onChange={(v) => set({ grip: v })} unit={s.weightUnit} />}</Field></div>
+        <Field label="Chair stands in 30 seconds" hint="Arms crossed over your chest, chair against a wall, all the way up and down. A way to see your legs without a gym." error={badChair ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={f.chair} onChange={(v) => set({ chair: v })} />}</Field>
         <Field label="Note">{(id) => <textarea id={id} rows={2} value={f.note} onInput={(e) => set({ note: e.currentTarget.value })} />}</Field>
         <Field label="Day">{(id) => <input id={id} type="date" max={day.value} value={d} onChange={(e) => { const v = e.currentTarget.value; if (!v || v > day.value) return; const b = init(data.value.body.find((x) => x.id === v && !x.deleted)); // what was typed before the day was changed moves with it
                 const typed = Object.fromEntries(Object.entries(f).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(from[k as keyof typeof f]))); setD(v); setF({ ...b, ...typed }); setFrom(b); setSure(false); }} />}</Field>

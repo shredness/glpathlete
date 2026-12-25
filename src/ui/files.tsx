@@ -8,12 +8,13 @@ import { importCsv, type ImportResult } from '../core/importers';
 import { vialName } from '../core/portion';
 import { isRunning } from '../core/schedule';
 import { siteName } from '../core/sites';
+
 import type { Data, Workout } from '../core/types';
 import { num } from '../core/units';
 import { data, day, eraseAll, restore, save, setSettings, settings } from '../store';
 import { download, Field, Seg, Sheet, Switch, toast } from './bits';
 import { exById, setDraft } from './workout';
-import { trend, weighIns } from '../core/body';
+import { effectName, trend, weighIns } from '../core/body';
 import { weightOn } from '../core/strength';
 
 /** Lets the screen say what is happening before a long piece of work holds it still. */
@@ -92,6 +93,15 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
     </Sheet>
   );
 }
+/** Two steps with a file between them, which is all a move takes when there is no account. */
+export function MoveSheet({ onClose, onBackup }: { onClose: () => void; onBackup: () => void }) {
+  return (
+    <Sheet title="Move to a new phone" onClose={onClose} foot={<button type="button" class="btn" onClick={onBackup}>Make the backup file</button>}>
+      <ol class="steps"><li><b>Here:</b> make a backup file, and send it to yourself or save it where the new phone can reach it.</li><li><b>On the new phone:</b> open glpathlete, choose “I have a backup file” on the first screen, and pick it.</li></ol>
+      <p class="hint">Check that everything arrived before you erase this one. The two do not stay in step after that, so log on one of them.</p>
+    </Sheet>
+  );
+}
 export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
   const [text, setText] = useState('');
   const [pass, setPass] = useState('');
@@ -100,7 +110,7 @@ export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?
   const [busy, setBusy] = useState(false);
   const run = async (t: string, pw: string) => {
     setErr(''); setBusy(true);
-    try { const { data: d } = await readBackup(t, pw); const c = await restore(d); onClose(); toast(`Restored: ${c.added} added, ${c.updated} updated`); onDone?.(); } catch (e) {
+    try { const { data: d } = await readBackup(t, pw); const c = await restore(d); onClose(); const n = (k: 'workouts' | 'doses' | 'body', one: string) => { const x = (data.value[k] as { deleted?: boolean }[]).filter((r) => !r.deleted).length; return `${x} ${one}${x === 1 ? '' : 's'}`; }; toast(c.added + c.updated ? `Restored. Here now: ${n('workouts', 'workout')}, ${n('doses', 'dose')}, ${n('body', 'check-in')}` : 'Nothing new in that file. Your log is as it was'); onDone?.(); } catch (e) {
       if (e instanceof BackupError && e.code === 'needs-pass') setNeed(true); else setErr(e instanceof BackupError ? e.message : 'The backup could not be saved here. Your log is unchanged.');
     } finally { setBusy(false); }
   };
@@ -142,11 +152,11 @@ export function exportCsv(kind: 'workouts' | 'doses' | 'body') {
     rows = [['date', 'time', 'workout', 'easy', 'exercise', 'set', 'warm_up', 'weight_kg', 'reps', 'reps_left', 'drop', 'seconds', 'exercise_note', 'missed']];
     for (const w of d.workouts.filter((x) => !x.deleted).sort((a, b) => a.start.localeCompare(b.start))) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([w.start.slice(0, 10), w.start.slice(11), w.name, w.easy ? 'yes' : '', exById(e.exerciseId).name, i + 1, s.warm ? 'yes' : '', Number(s.kg.toFixed(3)), exById(e.exerciseId).kind === 'time' ? undefined : s.reps, s.rir, s.drop ? 'yes' : '', exById(e.exerciseId).kind === 'time' ? s.reps : undefined, i ? undefined : e.note, s.missed ? 'yes' : '']));
   } else if (kind === 'doses') {
-    rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note', 'vial', 'batch', 'second_vial_amount']];
-    for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note, ...((v) => [v && vialName(v, '1999', d.protocols.find((p) => p.id === x.protocolId)?.route), v?.batch])(d.vials.find((v) => v.id === x.vialId)), x.split?.amount]);
+    rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note', 'vial', 'batch', 'second_vial_amount', 'spot_reacted']];
+    for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note, ...((v) => [v && vialName(v, '1999', d.protocols.find((p) => p.id === x.protocolId)?.route), v?.batch])(d.vials.find((v) => v.id === x.vialId)), x.split?.amount, x.reacted ? 'yes' : '']);
   } else {
-    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note']];
-    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).map(([k, v]) => `${k} ${v}`).join('; '), b.note]);
+    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note', 'resting_pulse', 'chair_stands', 'grip_kg']];
+    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${effectName(k)} ${v}`).join('; '), b.note, b.pulse, b.chair, b.gripKg && Number(b.gripKg.toFixed(1))]);
   }
   void share(`glpathlete-${kind}-${day.value}.csv`, toCsv(rows), 'text/csv');
 }

@@ -21,6 +21,13 @@ export function siteUse(doses: Dose[], asOf: Day): Map<string, { last: Day; days
   }
   return m;
 }
+export interface Reacted { id: string; hit: number; of: number }
+/** How often a spot reacted, by place or by vial, for those where it happened at all. Counts, and no reason given. */
+export function reactions(doses: Dose[], by: 'site' | 'vialId'): Reacted[] {
+  const m = new Map<string, Reacted>();
+  for (const d of doses) { const id = d[by]; if (d.deleted || d.status !== 'taken' || !id) continue; const c = m.get(id) ?? { id, hit: 0, of: 0 }; c.of++; if (d.reacted) c.hit++; m.set(id, c); }
+  return [...m.values()].filter((x) => x.hit > 0).sort((a, b) => b.hit / b.of - a.hit / a.of || b.hit - a.hit);
+}
 /** The place rested longest. Never-used places come first. */
 export function restedSite(doses: Dose[], asOf: Day): string {
   const u = siteUse(doses, asOf);

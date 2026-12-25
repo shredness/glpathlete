@@ -8,7 +8,7 @@ test('single-use pens: one a dose, counted in pens, and never the wrong strength
   await expect(page.getByLabel('In each pen')).toHaveValue('2.5');
   await page.getByLabel('How many pens').fill('4');
   await sane(page);
-  await page.getByRole('button', { name: 'Add pens' }).click();
+  await page.getByRole('button', { name: 'Add pens', exact: true }).click();
   await expect(page.locator('.vial')).toContainText('2.5 mg pens');
   await expect(page.locator('.vial')).toContainText('4 of 4 pens left');
   await expect(page.getByText('Enough for 2 more doses')).toBeVisible();

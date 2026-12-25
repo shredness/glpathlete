@@ -26,7 +26,7 @@ export function doseBands(d: Data, end: string) {
   const p = mainProtocol(d);
   if (!p) return undefined;
   const st = stepsTaken(d, p, end);
-  return st.map(({ step: s, from }, i) => ({ from, to: st[i + 1]?.from ?? p.endDate ?? end, label: showDose(s.amount, p.unit) }));
+  return [...st.map(({ step: s, from }, i) => ({ from, to: st[i + 1]?.from ?? (p.endDate && p.endDate < end ? p.endDate : end), label: showDose(s.amount, p.unit) })), ...(st.length && p.endDate && p.endDate < end ? [{ from: p.endDate, to: end, label: 'Off' }] : [])];
 }
 
 /** Whether there is a line to draw yet. Until there is, the top of the screen explains and the doses come first. */
@@ -36,6 +36,13 @@ const need = (o: Overview) => {
   const l = [...o.strength.lifts].sort((a, b) => b.totalSessions - a.totalSessions)[0];
   return l ? `Strength shows after four sessions of a lift. ${l.exercise.name} has ${l.totalSessions}` : 'Strength shows after four sessions of a lift';
 };
+/** One lift that has dropped while the rest held is named under the good news, not left for further down. */
+function Look({ o }: { o: Overview }) {
+  const l = o.strength.down[0];
+  if (!l || o.strength.split || verdictOf(o.strength.ratio!) === 'below') return null;
+  const n = o.strength.down.length;
+  return <button type="button" class="look" onClick={() => go(n === 1 ? `lift/${l.exercise.id}` : 'progress/lifts')}><span>{n === 1 ? `One to look at: ${l.exercise.name.toLowerCase()}, ${num((1 - l.ratio!) * 100, 0)}% under your start` : `${n} to look at: ${o.strength.down.slice(0, 2).map((x) => x.exercise.name.toLowerCase()).join(' and ')}${n > 2 ? ' and more' : ''}`}</span><Icon n="next" size={18} /></button>;
+}
 export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('peptides') }: { tall?: boolean; onWeigh?: () => void; onAdd?: () => void }) {
   const d = data.value, o = view.value, u = settings.value.weightUnit;
   const g = useMemo(() => (o ? gapSeries(d, o) : null), [d, o]);
@@ -54,10 +61,9 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
     const n = Math.max(0, ...(o?.strength.lifts.map((l) => l.totalSessions) ?? [])), kgs = d.body.some((b) => !b.deleted && b.kg), dosed = d.doses.some((x) => !x.deleted), plan = d.protocols.some((p) => !p.deleted);
     const win = o && firstWin(o), u2 = settings.value.weightUnit;
     const todo: [boolean, string, string, () => void][] = [
-      [kgs, 'Weigh in', kgs ? 'Weigh in most days if you can: the line smooths the ups and downs' : 'Today’s weight becomes 100%', () => onWeigh?.()],
-      [dosed, plan ? 'Log your first dose' : 'Add what you take', plan ? 'It is waiting under Doses' : 'Doses then show up on their day', () => (plan ? go('peptides') : onAdd?.())],
-      [n >= 2, 'Do the same lifts on two days', n >= 2 ? 'That is your starting point' : n ? 'Once so far' : 'That sets your starting point', () => go('train')],
-      [n >= 4, 'And on two more days', n > 2 ? `${n - 2} of 2 so far` : 'That draws the yellow line', () => go('train')],
+      [kgs, kgs ? 'Weighed in' : 'Weigh in', kgs ? 'Weigh in most days if you can: the line smooths the ups and downs' : 'Today’s weight becomes 100%', () => onWeigh?.()],
+      [dosed, dosed ? 'First dose logged' : plan ? 'Log your first dose' : 'Add what you take', plan ? 'It is waiting under Doses' : 'Doses then show up on their day', () => (plan ? go('peptides') : onAdd?.())],
+      [n >= 4, 'Do the same lifts on four days', `${n ? `${n} of 4 so far. ` : ''}${n >= 2 ? 'Your starting point is set, and two more draw the yellow line' : 'Two set your starting point, two more draw the yellow line'}`, () => go('train')],
     ];
     // a history longer than the first dose: the start is known, and only what comes after it is missing
     const set = todo.every(([ok]) => ok);
@@ -67,14 +73,15 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
         <p>Two lines start at 100%: your lifts and your bodyweight. The space that opens between them is what you are training for.</p>
         {win && <p class="win"><Icon n="star" size={18} /><span>{win.exercise.name} is already moving: {withKg(win.then.kg, u2)} × {win.then.reps}, then {withKg(win.now.kg, u2)} × {win.now.reps}.</span></p>}
         {set && <p><b>Your start is set.</b> It is your lifts in the four weeks around {fmtDay(o!.start, o!.asOf)}{o!.strength.lifts.length ? `, from the ${o!.strength.lifts.length} you have logged` : ''}. The line begins once a lift has been done on two more days after {fmtDay(addDays(o!.start, 7), o!.asOf)}. Your history before that is under Training, lift by lift.</p>}
-        {!set && <ul class="todo">{todo.filter(([ok]) => ok).length > 0 && <li class="ok"><i><Icon n="check" size={14} /></i><span>Done: {todo.filter(([ok]) => ok).map(([, t]) => t.replace(/^./, (c) => c.toLowerCase())).join(', ')}</span></li>}{todo.filter(([ok]) => !ok).map(([, t, sub, run], i) => <li key={t} class={i ? '' : 'next'}><button type="button" onClick={run}><i /><span><b>{t}</b><small>{sub}</small></span></button></li>)}</ul>}</section>
+        {!set && <ul class="todo">{todo.filter(([ok]) => ok).length > 0 && <li class="ok"><i><Icon n="check" size={14} /></i><span>{todo.filter(([ok]) => ok).map(([, t], i) => (i ? t.replace(/^./, (c) => c.toLowerCase()) : t)).join(', ')}</span></li>}{todo.filter(([ok]) => !ok).map(([, t, sub, run], i) => <li key={t} class={i ? '' : 'next'}><button type="button" onClick={run}><i /><span><b>{t}</b><small>{sub}</small></span></button></li>)}</ul>}</section>
     );
   }
   return (
     <section class="hero">
       {!tall && <h1>{(sTxt ? line : [wTxt, old ? (o.strength.lifts.some((l) => l.recentSessions > 0) ? 'Not enough yet to compare your lifts' : 'No lifts logged in the last 28 days') : 'Your strength line comes next']).filter(Boolean).join('. ')}.</h1>}
       <GapChart start={o.start} end={o.asOf} weight={g!.weight} strength={g!.strength} dots={g!.dots} steps={doseBands(d, o.asOf)} height={tall ? 280 : 216} />
-      <p class="sub">{`Week ${o.weeks + 1}`}{!bad && !same && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. Pound for pound, ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (same ? '. Your body is the load on these lifts, so the line falls with your weight even while the reps hold' : bad ? `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}` : (st!.counted < 3 ? `. From ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}` : `. Of your ${st!.counted} lifts, half did better than this and half did worse`)) : !old ? `. ${need(o)}` : ''}.{o.weighedFrom && daysBetween(o.start, o.weighedFrom) > 14 ? ` Weight is measured from ${fmtDay(o.weighedFrom, o.asOf)}, your first weigh-in.` : ''}{since && daysBetween(o.start, since) > 14 ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
+      <p class="sub">{`Week ${o.weeks + 1}`}{!bad && !same && o.perKg && Math.abs(o.perKg - 1) > 0.015 ? `. Pound for pound, ${num(Math.abs(o.perKg - 1) * 100, 0)}% ${o.perKg > 1 ? 'stronger' : 'weaker'} than when you began` : ''}{s !== null ? (same ? '. Your body is the load on these lifts, so the line falls with your weight even while the reps hold' : bad ? `. ${st!.split ? 'The middle result still holds' : `${dn} of ${st!.counted} lifts dropped`}: ${st!.down.slice(0, 3).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio!) * 100, 0)}%`).join(', ')}` : (st!.counted < 3 ? `. From ${st!.counted} ${st!.counted === 1 ? 'lift' : 'lifts'}` : `. The middle result of your ${st!.counted} lifts`)) : !old ? `. ${need(o)}` : ''}.{o.weighedFrom && daysBetween(o.start, o.weighedFrom) > 14 ? ` Weight is measured from ${fmtDay(o.weighedFrom, o.asOf)}, your first weigh-in.` : ''}{since && daysBetween(o.start, since) > 14 ? ` Strength is measured from ${fmtDay(since, o.asOf)}, when these lifts were first logged. What happened before that is not known.` : ''}{blank ? ' If you have been holding back on purpose, mark those sessions easy or log the reps you had left.' : ''}</p>
+      <Look o={o} />
     </section>
   );
 }
@@ -160,7 +167,7 @@ export function Today() {
       <div class="cols">
         {!first && doses}
         <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
-          {draft.value ? <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button> : (<>
+          {draft.value ? <p class="empty">{draft.value.name} is open. It waits in the bar below until you finish it.</p> : (<>
             {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}
             {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : <button type="button" class="btn wide" onClick={() => go('train')}>{lastDone.length ? 'Start a workout' : 'Set up your training'}</button>}{usual && <p class="hint">{usual}</p>}</>)}
         </section>

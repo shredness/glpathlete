@@ -20,7 +20,7 @@ test('going back with a sheet open asks first and stays on the page', async ({ p
 test('a log cleared from under the open app is written back whole', async ({ page }) => {
   await start(page);
   await weigh(page, '180'); await page.getByRole('button', { name: 'Save check-in' }).click();
-  await expect(page.getByText('Check-in saved')).toBeVisible();
+  await expect(page.getByText('That is your 100%')).toBeVisible();
   await page.evaluate(() => new Promise((ok, no) => { const r = indexedDB.deleteDatabase('glpathlete'); r.onsuccess = ok; r.onerror = no; }));
   await page.getByRole('button', { name: /^Check in/ }).click();
   await page.getByLabel('Protein so far').fill('90'); await page.getByRole('button', { name: 'Save check-in' }).click();
@@ -34,7 +34,7 @@ plain('a log that cannot be read is never taken for an empty one', async ({ page
   await page.goto('/');
   await page.getByRole('button', { name: 'Start my log' }).click();
   await weigh(page, '180'); await page.getByRole('button', { name: 'Save check-in' }).click();
-  await expect(page.getByText('Check-in saved')).toBeVisible();
+  await expect(page.getByText('That is your 100%')).toBeVisible();
   await page.addInitScript(() => { if (!sessionStorage.getItem('ok')) IDBObjectStore.prototype.getAll = () => { throw new DOMException('broken'); }; });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Your log did not open' })).toBeVisible();

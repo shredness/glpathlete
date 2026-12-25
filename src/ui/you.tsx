@@ -8,7 +8,7 @@ import { CHECKED, USADA } from '../core/compounds';
 import type { BarrelId } from '../core/types';
 import { data, day, eraseAll, loadSample, setSettings, settings, storage } from '../store';
 import { ask, Field, Icon, Link, Num, Seg, Switch, toast } from './bits';
-import { BackupSheet, CalendarSheet, exportCsv, ImportSheet, RestoreSheet } from './files';
+import { BackupSheet, CalendarSheet, exportCsv, ImportSheet, MoveSheet, RestoreSheet } from './files';
 import { KeepNote } from './keep';
 import { go } from './route';
 import { setDraft } from './workout';
@@ -16,7 +16,7 @@ import pkg from '../../package.json';
 
 export function You() {
   const s = settings.value, d = data.value;
-  const [open, setOpen] = useState<'backup' | 'restore' | 'calendar' | 'import' | null>(null);
+  const [open, setOpen] = useState<'backup' | 'restore' | 'calendar' | 'import' | 'move' | null>(null);
   const start = startDay(d);
   const close = () => setOpen(null);
   const Row = ({ t, sub, onClick }: { t: string; sub?: string; onClick: () => void }) => <li><button type="button" class="line" onClick={onClick}><span class="grow"><b>{t}</b>{sub && <small>{sub}</small>}</span><Icon n="next" size={18} /></button></li>;
@@ -25,7 +25,7 @@ export function You() {
       <div class="pagetitle"><h1>You</h1></div>
       <div class="cols">
         <section class="block"><h2>Your data</h2><p class="hint">Everything stays on this device. There is no account, so a backup is yours to make.</p><KeepNote />
-          <ul class="rows">{!s.sample && <Row t="Back up" sub={s.lastBackup ? `Last one ${relDay(s.lastBackup, day.value)}` : 'No backup yet'} onClick={() => setOpen('backup')} />}<Row t="Restore or merge a backup" sub="Move to a new phone, or join two" onClick={() => setOpen('restore')} /><Row t="Import from Hevy, Strong or a spreadsheet" onClick={() => setOpen('import')} /><Row t="Reminders in your calendar" sub="They fire even with the app closed" onClick={() => setOpen('calendar')} /></ul>
+          <ul class="rows">{!s.sample && <Row t="Back up" sub={s.lastBackup ? `Last one ${relDay(s.lastBackup, day.value)}` : 'No backup yet'} onClick={() => setOpen('backup')} />}{!s.sample && <Row t="Move to a new phone" sub="Two steps, with one file" onClick={() => setOpen('move')} />}<Row t="Restore or merge a backup" onClick={() => setOpen('restore')} /><Row t="Import from Hevy, Strong or a spreadsheet" onClick={() => setOpen('import')} /><Row t="Reminders in your calendar" sub="They fire even with the app closed" onClick={() => setOpen('calendar')} /></ul>
           <h3 class="sub">Spreadsheets</h3><div class="stack row wrap"><button type="button" class="btn ghost small" onClick={() => exportCsv('workouts')}>Workouts</button><button type="button" class="btn ghost small" onClick={() => exportCsv('doses')}>Doses</button><button type="button" class="btn ghost small" onClick={() => exportCsv('body')}>Check-ins</button></div>
         </section>
         <section class="block"><h2>Preferences</h2>
@@ -44,7 +44,7 @@ export function You() {
           <p class="hint">Version {pkg.version}. {storage.value === 'memory' ? 'This browser is not letting the app store anything, so entries vanish when you close it.' : ''}</p>
         </section>
       </div>
-      {open === 'backup' && <BackupSheet onClose={close} />}{open === 'restore' && <RestoreSheet onClose={close} />}{open === 'calendar' && <CalendarSheet onClose={close} />}{open === 'import' && <ImportSheet onClose={close} />}
+      {open === 'backup' && <BackupSheet onClose={close} />}{open === 'move' && <MoveSheet onClose={close} onBackup={() => setOpen('backup')} />}{open === 'restore' && <RestoreSheet onClose={close} />}{open === 'calendar' && <CalendarSheet onClose={close} />}{open === 'import' && <ImportSheet onClose={close} />}
     </main>
   );
 }

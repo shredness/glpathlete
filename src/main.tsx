@@ -52,6 +52,7 @@ function App() {
         {waiting.value && !draft.value && <div class="strip"><span>A new version is ready.</span><button type="button" onClick={applyUpdate}>Update</button></div>}
         <Guard key={pg}>{view}</Guard>
       </div>
+      {draft.value && pg !== 'workout' && <button type="button" class="restbar openbar" onClick={() => go('workout')}><span>{draft.value.name}<small>{(() => { const x = draft.value!.entries.flatMap((e) => e.sets); return `${x.filter((s) => s.done).length} of ${x.length} sets done`; })()}</small></span><b>Continue<span class="sr"> {draft.value.name}</span></b></button>}
       <AskSheet /><Toasts />
     </div>
   );

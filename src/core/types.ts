@@ -62,6 +62,8 @@ export interface Dose extends Rec {
   vialId?: string;
   /** the part that came from a second vial, when one could not cover it */
   split?: { vialId: string; amount: number };
+  /** the spot turned red, itchy or swollen afterwards */
+  reacted?: boolean;
   reason?: string;
   note?: string;
 }
@@ -98,7 +100,7 @@ export interface Vial extends Rec {
 export interface WorkSet {
   kg: number;
   reps: number;
-  /** reps left in the tank */
+  /** reps to spare */
   rir?: number;
   warm?: boolean;
   /** taken straight after the set above it, with less weight */
@@ -154,6 +156,12 @@ export interface BodyDay extends Rec {
   energy?: number;
   /** 0 none, 1 mild, 2 moderate, 3 severe */
   effects?: Record<string, number>;
+  /** resting, beats a minute */
+  pulse?: number;
+  /** times stood up from a chair in 30 seconds */
+  chair?: number;
+  /** best reading on a grip meter */
+  gripKg?: number;
   note?: string;
   /** taken out on purpose, so merging an older copy of this day does not put them back */
   cleared?: string[];

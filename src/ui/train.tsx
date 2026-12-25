@@ -3,7 +3,8 @@ import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, weekday } from '../c
 import { STARTERS } from '../core/exercises';
 import { baseline, evenly, HOLD, isWork, lighterBody, reading, RECENT_DAYS, records, reportLift, sessionsOf, type LiftReport } from '../core/strength';
 import type { Entry, Routine, Workout, WorkSet } from '../core/types';
-import { num, showKg, withKg } from '../core/units';
+import { num, showDose, showKg, withKg } from '../core/units';
+import { mainProtocol, turned, type Stretch, type Turn } from '../core/insight';
 import { data, day, put, remove, save, settings, uid, view } from '../store';
 import { Field, Icon, Num, Seg, Sheet, toast } from './bits';
 import { LineChart } from './charts';
@@ -100,7 +101,8 @@ export function LogPage() {
       {w.note && <p>{w.note}</p>}
       {w.entries.map((e, i) => { const ex = exById(e.exerciseId); return <section class="block" key={i}><div class="bh"><h2>{ex.name}</h2><button type="button" class="link" onClick={() => go(`lift/${ex.id}`)}>History</button></div><p class="setline">{e.sets.map((s, j) => <span key={j} class={s.warm ? 'warm' : ''}>{setText(s, ex)}{(s.warm || s.drop || s.rir !== undefined) && <small>{[s.warm && 'warm-up', s.drop && 'drop', s.rir !== undefined && `${num(s.rir, 1)} spare`].filter(Boolean).join(', ')}</small>}</span>)}</p>{e.note && <p class="hint pre">{e.note}</p>}{w.entries.findIndex((x) => x.exerciseId === ex.id) !== i ? null : stars.includes(ex.id) ? <p><span class="tag good"><Icon n="star" size={14} />Best ever, that day</span></p> : tags.has(ex.id) ? <p><span class={`tag ${tags.get(ex.id)![1]}`}>{tags.get(ex.id)![0]}</span></p> : null}{e.link && w.entries[i + 1] && <p class="hint">Superset with {exById(w.entries[i + 1].exerciseId).name}.</p>}</section>; })}
       <div class="stack">{w.start.slice(0, 10) === day.value && <button type="button" class="btn wide" onClick={() => go('today')}>Done</button>}<button type="button" class={`btn wide${w.start.slice(0, 10) === day.value ? ' ghost' : ''}`} onClick={() => repeatWorkout(w)}>Do this again</button>{!data.value.routines.some((r) => !r.deleted && r.name === w.name) && <button type="button" class="btn ghost wide" onClick={async () => { const r = routineFrom(w, data.value.routines.filter((x) => !x.deleted).length); if (r.items.length && await put('routines', r)) toast(`${r.name} added to your workouts`, () => remove('routines', r.id)); }}>Save as one of your workouts</button>}</div>
-      <div class="stack row"><button type="button" class="btn ghost" onClick={async () => { const un = await remove('workouts', w.id); go('train'); toast('Workout deleted', un); }}>Delete</button><button type="button" class="btn ghost" onClick={() => edit(w)}>Edit</button></div>
+      <div class="stack row"><button type="button" class="btn ghost" onClick={() => edit(w)}>Edit</button></div>
+      <button type="button" class="link bad" onClick={async () => { const un = await remove('workouts', w.id); go('train'); toast('Workout deleted', un); }}>Delete this workout</button>
     </main>
   );
 }
@@ -124,18 +126,32 @@ export function LiftPage() {
   const long = line.length > 1 && daysBetween(line[0].day, line.at(-1)!.day) > 120;
   const cut = span === 'all' || !long ? '' : addDays(day.value, -Number(span)), drawn = line.filter((s) => s.day >= cut);
   const val = (kg: number) => Number(showKg(kg, u, 2).replace(/,/g, ''));
+  const turn = useMemo(() => (o ? turned(d, o, ex.id) : null), [d, o, ex.id]);
   const base = o ? new Set(baseline(all, o.start).map((s) => s.workoutId)) : new Set();
   return (
     <main>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
       {ex.kind === 'time' ? <Holds id={ex.id} /> : !all.length ? <p class="empty">{ex.kind !== 'weight' && d.workouts.some((w) => !w.deleted && w.entries.some((e) => e.exerciseId === ex.id)) ? 'This lift moves your bodyweight, so it needs a weigh-in within three weeks of the workout.' : 'No working sets yet.'}</p> : (<>
+        {turn && <Turned x={turn} name={ex.name} />}
         <section class="block"><LineChart label={`Estimated one-rep max for ${ex.name}`} height={190} fmt={(v) => `${num(v, 0)} ${u}`} pts={drawn.filter((s) => !s.easy).map((s) => ({ day: s.day, v: val(s.best.est) }))} dots={drawn.map((s) => ({ day: s.day, v: val(s.best.est), faint: s.easy }))} mark={r?.base ? { v: val(r.base.est), label: 'Start' } : undefined} hold={HOLD} bands={doseBands(d, day.value)} />
           {long && <Seg label="Period" value={span} onChange={setSpan} options={[{ v: '90', l: '3 months' }, { v: '365', l: '1 year' }, { v: 'all', l: 'All' }]} />}
-          <p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started, and inside the band round it counts as holding.{doseBands(d, day.value)?.length ? ' Along the top: the dose you were on.' : ''}{line.some((s) => s.easy) ? ' Open dots are easy sessions.' : ''}</p></section>
+          <details><summary>How to read this</summary><p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started, and inside the band round it counts as holding.{doseBands(d, day.value)?.length ? ' Along the top: the dose you were on.' : ''}{line.some((s) => s.easy) ? ' Open dots are easy sessions.' : ''}</p></details></section>
         {r && <section class="block"><h2>{verdictText(r)}</h2><p>{explain(r)}.</p>{r.perKg && r.verdict !== 'unclear' ? <p>For your size, that is {num(r.perKg * 100, 0)}% of your start.</p> : null}<p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Within {HOLD * 100}% counts as holding.</p></section>}
         <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText(s.best, ex, true)}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
       </>)}
     </main>
+  );
+}
+/** The timing of a drop and what else the log shows around it. */
+function Turned({ x, name }: { x: Turn; name: string }) {
+  const t = day.value, p = mainProtocol(data.value), say = (s: Stretch) => [s.pctPerWeek === null ? '–' : `${s.pctPerWeek < 0 ? '−' : '+'}${num(Math.abs(s.pctPerWeek), 1)}%`, s.protein === null ? '–' : `${num(s.protein, 0)} g`, num(s.perWeek, 1), `${s.rough}`];
+  const a = say(x.before), b = say(x.after);
+  return (
+    <section class="block"><h2>When it changed</h2>
+      <p>{x.last ? <>Last in your holding range on <b>{fmtDay(x.last, t)}</b>. </> : ''}Under it since <b>{fmtDay(x.since, t)}</b>, {x.sessions} hard sessions in a row.{x.dose && p ? ` You went ${x.dose.up ? 'up' : 'down'} to ${showDose(x.dose.amount, p.unit)} on ${fmtDay(x.dose.from, t)}.` : ''}</p>
+      <table class="ba"><thead><tr><th scope="col"><span class="sr">What</span></th><th scope="col">4 weeks before</th><th scope="col">{x.after.days < 28 ? `${x.after.days} days since` : '4 weeks after'}</th></tr></thead><tbody>
+        {['Bodyweight a week', 'Protein a day', `${name} sessions a week`, 'Days with stronger side effects'].map((l, i) => <tr key={l}><th scope="row">{l}</th><td>{a[i]}</td><td>{b[i]}</td></tr>)}</tbody></table>
+      <p class="hint">What was going on around then. It is timing, not proof of a cause.</p></section>
   );
 }
 /** A hold has seconds and nothing to estimate, so it gets a plain list with its longest first. */

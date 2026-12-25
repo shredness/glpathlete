@@ -392,3 +392,18 @@ main h1:focus { outline: none; }
 .shell:has(> .toasts .toast) .page { padding-bottom: 60px; }
 .shell:has(.restbar) > .toasts { bottom: calc(var(--nav) + 54px + env(safe-area-inset-bottom)); }
 @media (min-width: 640px) { .shell > .toasts { bottom: 0; } .shell:has(.restbar) > .toasts { bottom: 54px; } }
+
+/* the draw stays in sight over the button while the numbers above it change */
+.sheet-pin { padding: 9px var(--gut); background: var(--petrol); color: #fff; font-size: 1.0625rem; } .sheet-pin b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.look { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; margin-top: 10px; padding-top: 6px; border-top: 1px solid rgb(255 255 255 / .22); color: #fff; font-weight: 600; text-align: left; } .look .ic { flex: none; }
+.restbar { min-height: 54px; height: auto; } .restbar span { white-space: normal; padding-block: 5px; } .restbar > button { min-width: 48px; }
+.restbar .nextset { display: block; min-height: 28px; padding: 0; font-size: .8125rem; font-weight: 600; font-stretch: 100%; text-align: left; white-space: normal; text-decoration-thickness: 1px; }
+.openbar { width: auto; text-align: left; } .openbar span { padding-block: 7px; line-height: 1.25; } .openbar small { display: block; font-weight: 500; font-stretch: 100%; } .openbar b { position: relative; text-decoration: underline; text-underline-offset: 4px; }
+.shell:has(.openbar) .page { padding-bottom: 66px; }
+.ba { width: 100%; border-collapse: collapse; margin: 12px 0 6px; font-variant-numeric: tabular-nums; } .ba th, .ba td { padding: 8px 0 8px 10px; border-top: 1px solid var(--line); text-align: right; } .ba thead th { border: 0; font-size: .8125rem; font-weight: 600; color: var(--soft); vertical-align: bottom; } .ba tbody th { text-align: left; font-weight: 500; padding-left: 0; } .ba td { font-weight: 700; white-space: nowrap; }
+.link.bad { color: var(--red); margin-top: 14px; }
+.chip.add { display: inline-flex; align-items: center; gap: 6px; } .two.end { align-items: end; }
+.steps { padding-left: 1.3em; } .steps li + li { margin-top: 10px; }
+.notice .link, .bh > .link { min-height: 44px; }
+.report .lede ul { margin: 6px 0 0; } .report .lede li { margin-top: 4px; } .tight th, .tight td { font-size: .8125rem; }
+[id='kept'], [id='lifts'] { scroll-margin-top: 12px; }

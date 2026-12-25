@@ -4,8 +4,8 @@ import { APPROVAL_WORD, CHECKED, compound, PILL, COMPOUNDS, findCompounds, GLOBA
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
 import { adherence, answered, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
-import { holder, holders, needsMix, plan, portion } from '../core/portion';
-import { siteName } from '../core/sites';
+import { holder, holders, needsMix, plan, portion, vialName } from '../core/portion';
+import { reactions, siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
 import { costPerDose, currentVial, goodUntil, left, supply, used, vialsFor, vialState } from '../core/vials';
@@ -89,10 +89,14 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
     const old: Dose[] = fill ? past.map((s) => ({ id: uid(), updatedAt: 0, protocolId: p.id, slot: s.key, at: `${s.day}T${s.time}`, status: 'taken', amount: s.step.amount, unit, note: FILLED })) : [];
     if (await save([{ c: 'protocols', r: p }, ...old.map((r) => ({ c: 'doses' as const, r }))])) { onClose(); toast(edit ? 'Saved' : `${p.name} added${old.length ? `, with ${old.length} past doses` : ''}`); if (!edit) go(`protocol/${p.id}`); } else setBusy(false);
   }
+  // one picked from the list already has its name and the usual way of taking it
+  const short = !edit && !!picked.c;
+  const who = <><Field label="Name" error={tried && !name.trim() ? 'Give it a name.' : null}>{(id, h) => <input id={id} aria-describedby={h} value={name} onInput={(e) => setName(e.currentTarget.value)} />}</Field>
+    <Seg label="How you take it" value={route} onChange={setRoute} options={ROUTES} /></>;
+  const note = <Field label="Notes">{(id) => <textarea id={id} rows={2} value={notes} onInput={(e) => setNotes(e.currentTarget.value)} />}</Field>;
   return (
-    <Sheet title={edit ? 'Edit details' : picked.c?.name ?? 'Add a peptide'} onClose={onClose} foot={<button type="button" class="btn" disabled={busy || blocked} onClick={submit}>{edit ? 'Save changes' : 'Add to my plan'}</button>}>
-      <Field label="Name" error={tried && !name.trim() ? 'Give it a name.' : null}>{(id, h) => <input id={id} aria-describedby={h} value={name} onInput={(e) => setName(e.currentTarget.value)} />}</Field>
-      <Seg label="How you take it" value={route} onChange={setRoute} options={ROUTES} />
+    <Sheet title={edit ? 'Edit details' : picked.c ? `${name || picked.c.name}, ${ROUTES.find((r) => r.v === route)!.l.toLowerCase()}` : 'Add a peptide'} onClose={onClose} foot={<button type="button" class="btn" disabled={busy || blocked} onClick={submit}>{edit ? 'Save changes' : 'Add to my plan'}</button>}>
+      {!short && who}
       {!edit && <>
         <div class="two"><Field label="Dose each time" error={tried && badAmt ? 'Enter the dose.' : null}>{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={(v) => { setAmount(v); setSure(false); }} big />}</Field>
           <Seg label="Unit" value={unit} onChange={(v) => { setUnit(v); setSure(false); }} options={UNITS} /></div>
@@ -108,7 +112,7 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
       {edit && <Field label="Unit" hint={used ? 'Fixed once doses are logged, so old entries keep their meaning.' : undefined}>{(id, h) => <select id={id} aria-describedby={h} disabled={!!used} value={unit} onChange={(e) => { setUnit(e.currentTarget.value as DoseUnit); setSure(false); }}>{UNITS.map((u) => <option key={u.v}>{u.v}</option>)}</select>}</Field>}
       {edit && unit !== edit.unit && <p class="check care" role="status">The number stays: {showDose(cur!.amount, edit.unit)} becomes {showDose(cur!.amount, unit)}. If the dose itself is right, change it under Change dose instead.</p>}
       {edit && size && <SizeCheck c={size} sure={sure} set={setSure} />}
-      <Field label="Notes">{(id) => <textarea id={id} rows={2} value={notes} onInput={(e) => setNotes(e.currentTarget.value)} />}</Field>
+      {short ? <details><summary>Name, how you take it, notes</summary>{who}{note}</details> : note}
     </Sheet>
   );
 }
@@ -240,7 +244,7 @@ export function MixSheet({ p, vial, onClose }: { p?: Protocol; vial?: Vial; onCl
     if (await save([{ c: 'vials', r: { ...vial, amount: amt, unit: vu, waterMl: water, mixedOn: on, useWithinDays: keep || null, ...(vial.lost ? { lost: convert(vial.lost, vial.unit, vu) ?? vial.lost } : {}), ...(nasal && spray ? { sprayMl: spray } : {}) } as Vial }], { barrel: bid })) { onClose(); toast(vial.mixedOn ? 'Vial corrected' : 'Vial mixed', () => put('vials', vial)); }
   }
   return (
-    <Sheet title={vial ? (vial.mixedOn ? `${p!.name} vial: water and date` : `Mix your ${p!.name} ${holder(p!.route)}`) : 'Mix and draw'} onClose={onClose} foot={vial ? <button type="button" class="btn" disabled={!water || !amt || (stop && !sure)} onClick={submit}>{vial.mixedOn ? 'Save changes' : 'Save mixed vial'}</button> : undefined}>
+    <Sheet title={vial ? (vial.mixedOn ? `${p!.name} vial: water and date` : `Mix your ${p!.name} ${holder(p!.route)}`) : 'Mix and draw'} onClose={onClose} foot={vial ? <button type="button" class="btn" disabled={!water || !amt || (stop && !sure)} onClick={submit}>{vial.mixedOn ? 'Save changes' : 'Save mixed vial'}</button> : undefined} pin={d && !stop ? <>Draw to <b>{num(d.units, 1)} units</b> on a {barrelKind(b)} syringe</> : undefined}>
       <div class="two"><Field label="In the vial">{(id) => <Num id={id} value={amt} onChange={setAmt} big />}</Field><Seg label="Vial unit" value={vu} onChange={setVu} options={UNITS} /></div>
       <Field label="Water added" hint="The bacteriostatic water you put in. Go by what your pharmacy or prescriber wrote. More water does not change the dose, only how far you draw.">{(id, h) => <Num id={id} describedBy={h} value={water} onChange={setWater} unit="mL" big />}</Field>
       <div class="two"><Field label="One dose">{(id) => <Num id={id} value={dose} onChange={setDose} big />}</Field><Seg label="Dose unit" value={du} onChange={setDu} options={UNITS} /></div>
@@ -399,6 +403,23 @@ export function Facts({ c, brief }: { c: Compound; brief?: boolean }) {
 
 const count = (n: number, word: string) => `${num(n, 0)} ${word}${n === 1 ? '' : 's'}`;
 const span = (n: number) => (n < 14 ? `${n} ${n === 1 ? 'day' : 'days'}` : `${Math.round(n / 7)} weeks`);
+/** Spots and vials that came with a reaction, counted and left at that. */
+function Reacted({ p }: { p: Protocol }) {
+  const d = data.value, inj = new Set(d.protocols.filter((q) => q.route === 'injection').map((q) => q.id)), mine = d.doses.filter((x) => x.protocolId === p.id);
+  const site = reactions(d.doses.filter((x) => inj.has(x.protocolId)), 'site'), vial = reactions(mine, 'vialId');
+  const last = mine.filter((x) => !x.deleted && x.status === 'taken').length, hit = mine.filter((x) => !x.deleted && x.reacted).length;
+  return hit > 0 && <><p>A spot reacted after {hit} of {last} {last === 1 ? 'shot' : 'shots'}.</p><ul class="dots">{site.slice(0, 4).map((x) => <li key={x.id}>{siteName(x.id)}: {x.hit} of {x.of}</li>)}{vial.slice(0, 3).map((x) => { const v = d.vials.find((y) => y.id === x.id); return v && <li key={x.id}>{vialName(v, day.value, p.route)}: {x.hit} of {x.of}</li>; })}</ul></>;
+}
+/** What it comes in, filled to what is left: a vial, or a box of pens with one mark for each still in it. */
+function Art({ v, p, l, w }: { v: Vial | null; p: Protocol; l: number; w: number }) {
+  const cap = `var(--cap${p.color % 7})`, st = v && vialState(v);
+  if (v?.pen) {
+    const n = v.each ? Math.min(8, Math.round(v.amount / v.each)) : 1, on = v.each ? Math.ceil(l / v.each - 1e-6) : l / v.amount;
+    return <svg viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true"><rect x="9" y="1" width="10" height="12" rx="3" fill={cap} /><path class="glass" d="M9 13h10v25l-3 2v3h-4v-3l-3-2Z" />{v.each ? Array.from({ length: n }, (_, i) => <rect key={i} class={i < on ? 'liq' : 'powder'} x="11.5" y={35 - i * (20 / n)} width="5" height={20 / n - 1} rx=".8" />) : st === 'finished' ? null : <rect class="liq" x="11.5" y={16 + 20 * (1 - on)} width="5" height={20 * on} rx="1" />}</svg>;
+  }
+  return <svg viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={cap} /><path class="glass" d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{v && st === 'open' && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}{st === 'sealed' && <rect class="powder" x="6" y="37" width="16" height="5" rx="1.5" />}</svg>;
+}
+
 export function VialRow({ v, p, onEdit, onMix }: { v: Vial; p: Protocol; onEdit: () => void; onMix: () => void }) {
   const st = vialState(v), l = left(v, data.value.doses), until = goodUntil(v), t = day.value;
   const step = stepNear(p, t), each = convert(step.amount, p.unit, v.unit), per = costPerDose(v, step.amount, p);
@@ -408,7 +429,7 @@ export function VialRow({ v, p, onEdit, onMix }: { v: Vial; p: Protocol; onEdit:
   const fits = plannedN !== null && each && plannedN < Math.floor(l / each + 1e-6) ? plannedN : null;
   return (
     <li class={`vial ${st}`}>
-      <svg viewBox="0 0 28 44" width="28" height="44" aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={`var(--cap${p.color % 7})`} /><path class="glass" d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{st === 'open' && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}{st === 'sealed' && <rect class="powder" x="6" y="37" width="16" height="5" rx="1.5" />}</svg>
+      <Art v={v} p={p} l={l} w={28} />
       <button type="button" class="grow plain" onClick={onEdit}><b>{v.pen === 'single' ? `${showDose(v.each!, v.unit)} pens` : `${showDose(v.amount, v.unit)}${v.pen ? ' pen' : ''}`}{v.blend?.length ? ' blend' : ''}{v.batch ? <small class="lot"> batch {v.batch}</small> : null}</b>
         <small class={old ? 'err' : ''}>{st === 'open' ? `${v.each ? `${num(l / v.each, 1)} of ${num(v.amount / v.each, 0)} ${v.pen ? 'pens' : 'capsules'}` : showDose(l, v.unit)} left${each && !v.pen ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : v.pen === 'single' && each !== v.each ? `. Your dose now is ${showDose(step.amount, p.unit)}` : v.pen === 'dial' && each ? `, ${count(Math.floor(l / each + 1e-6), 'dose')}` : ''}` : st === 'sealed' ? 'Sealed' : `${v.thrownAway ? `Thrown away ${fmtDay(v.finishedOn!, t)} with ${showDose(v.thrownAway, v.unit)} left` : `Finished ${fmtDay(v.finishedOn!, t)}`}`}{until && st !== 'finished' ? `. ${old ? 'Was good until' : 'Good until'} ${fmtDay(until, t)}${fits !== null ? `, so ${fits ? `only ${count(fits, 'planned dose')} before then` : 'before your next planned dose'}` : ''}` : ''}{per && st !== 'finished' ? `. ${num(per, 2)} per dose` : ''}</small></button>
       {st === 'sealed' && <button type="button" class="btn small ghost" onClick={onMix}>{needsMix(p.route, v) ? 'Mix' : 'Open'}</button>}
@@ -452,7 +473,7 @@ export function ProtocolPage() {
       {nx && <p class="hint">Next dose {relDay(nx.day, t)}, {fmtTime(nx.time)}.{lt ? ` Last taken ${relDay(lt.at.slice(0, 10), t)}.` : ''} <button type="button" class="link" onClick={() => setRemind(true)}>Remind me</button></p>}
       <div class="cols">
         <section class="block"><div class="bh"><h2>{vials.some((v) => v.pen) ? (vials.every((v) => v.pen) ? 'Pens' : 'Vials and pens') : holders(p.route)}</h2><button type="button" class="link" onClick={() => setVial('new')}>Add</button></div>
-          {vials.length ? <ul class="rows">{vials.filter((v) => vialState(v) !== 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => mixOrOpen(v)} />)}</ul> : <div class="empty"><p>Add {p.route === 'injection' ? 'your vials or pens' : `a ${holder(p.route)}`} and each dose you log comes out of {p.route === 'injection' ? 'them' : 'it'}. You will see {p.route === 'injection' ? 'how much to draw and ' : ''}when it runs out.</p></div>}
+          {vials.length ? <ul class="rows">{vials.filter((v) => vialState(v) !== 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => mixOrOpen(v)} />)}</ul> : <div class="empty"><p>Add {p.route === 'injection' ? 'your vials or pens' : `a ${holder(p.route)}`} and each dose you log comes out of {p.route === 'injection' ? 'them' : 'it'}. You will see {p.route === 'injection' ? 'how much to draw and ' : ''}when it runs out.</p><button type="button" class="btn ghost wide" onClick={() => setVial('new')}>Add {p.route === 'injection' ? 'pens or a vial' : `a ${holder(p.route)}`}</button></div>}
           {sup && <p class="hint">{sup.runsOut ? (sup.doses ? `Enough for ${sup.doses} more ${sup.doses === 1 ? 'dose' : 'doses'}. The first one it cannot cover is ${fmtDay(sup.runsOut, t)}.${sup.wasted ? ' Some of what you have passes its date before then.' : ''}` : 'Not enough for the next dose.') : cur?.schedule.every === 'asNeeded' ? '' : 'Enough for more than a year.'}</p>}
           {vials.some((v) => vialState(v) === 'finished') && <details><summary>Finished</summary><ul class="rows">{vials.filter((v) => vialState(v) === 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => {}} />)}</ul></details>}
         </section>
@@ -463,7 +484,7 @@ export function ProtocolPage() {
         {(curve || c) && <section class="block"><div class="bh"><h2>Estimated level</h2></div>
           {curve ? <><LineChart area zero label={`Estimated ${p.name} level`} pts={curve} height={160} fmt={(v) => `${num(v, 0)}%`} from={curve[0].day.slice(0, 10)} to={curve.at(-1)!.day.slice(0, 10)} marks={[{ day: t }]} /><p class="hint">Share of the highest point shown, from {c!.source ? <Link href={c!.source.url}>published half-life figures</Link> : 'published figures'} and your logged doses. The upright line is today, and planned doses are drawn after it. It is an average person, not a blood test.</p></> : <p class="hint">{c!.halfLife && c!.halfLife >= CURVE_MIN_HALF_LIFE ? 'Log a dose to see the estimate.' : c!.halfLifeNote}</p>}
         </section>}
-        {p.route === 'injection' && mine.some((x) => x.site) && <section class="block"><div class="bh"><h2>Sites</h2></div><SiteMap doses={d.doses.filter((x) => d.protocols.some((q) => q.id === x.protocolId && q.route === 'injection'))} /></section>}
+        {p.route === 'injection' && mine.some((x) => x.site) && <section class="block"><div class="bh"><h2>Sites</h2></div><Reacted p={p} /><SiteMap doses={d.doses.filter((x) => d.protocols.some((q) => q.id === x.protocolId && q.route === 'injection'))} /></section>}
         {c && <section class="block"><div class="bh"><h2>About {c.name}</h2></div><Facts c={c} /></section>}
         <section class="block"><div class="bh"><h2>Dose log</h2></div>
           {!mine.length && <p class="empty">No doses logged yet.</p>}
@@ -472,7 +493,7 @@ export function ProtocolPage() {
         </section>
       </div>
       <div class="stack">{live ? <button type="button" class="btn ghost wide" onClick={() => ask({ title: `Stop ${p.name}?`, body: 'It leaves your plan from tomorrow. Everything logged stays, and you can restart it later.', yes: 'Stop it', run: async () => { await put('protocols', { ...p, endDate: t } as Protocol); toast(`${p.name} stopped`, () => put('protocols', p)); } })}>Stop taking it</button> : <button type="button" class="btn ghost wide" onClick={() => setBack(true)}>Restart from today</button>}
-        <button type="button" class="btn ghost wide" onClick={() => ask({ title: `Delete ${p.name}?`, body: `${mine.length} logged ${mine.length === 1 ? 'dose' : 'doses'} and ${vials.length} ${vials.length === 1 ? 'vial' : 'vials'} go with it. To keep the history, stop it instead.`, yes: 'Delete', danger: true, run: async () => { const w: Write[] = [{ c: 'protocols' as const, r: p }, ...mine.map((r) => ({ c: 'doses' as const, r })), ...vials.map((r) => ({ c: 'vials' as const, r }))]; await save(w.map((x) => ({ ...x, r: { ...x.r, deleted: true } }) as Write)); go('peptides'); toast(`${p.name} deleted`, () => save(w)); } })}>Delete</button></div>
+        </div><button type="button" class="link bad" onClick={() => ask({ title: `Delete ${p.name}?`, body: `${mine.length} logged ${mine.length === 1 ? 'dose' : 'doses'} and ${vials.length} ${vials.length === 1 ? 'vial' : 'vials'} go with it. To keep the history, stop it instead.`, yes: 'Delete', danger: true, run: async () => { const w: Write[] = [{ c: 'protocols' as const, r: p }, ...mine.map((r) => ({ c: 'doses' as const, r })), ...vials.map((r) => ({ c: 'vials' as const, r }))]; await save(w.map((x) => ({ ...x, r: { ...x.r, deleted: true } }) as Write)); go('peptides'); toast(`${p.name} deleted`, () => save(w)); } })}>Delete {p.name}</button>
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
       {gaps && <GapsSheet of={[p]} from={addDays(t, -90)} onClose={() => setGaps(false)} />}
       {remind && <CalendarSheet onClose={() => setRemind(false)} />}
@@ -498,7 +519,7 @@ export function Peptides() {
         const s = stepNear(p, t), v = currentVial(p, d.vials, d.doses), l = v ? left(v, d.doses) : 0, sup = supply(p, d.vials, d.doses, t);
         const n = nextSlot(p, t, new Set(answered(p, d.doses, t, addDays(t, 60)).keys()));
         return <li key={p.id}><button type="button" onClick={() => go(`protocol/${p.id}`)}>
-          <svg viewBox="0 0 28 44" width="42" height="66" aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={`var(--cap${p.color % 7})`} /><path class="glass" d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{v && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}</svg>
+          <Art v={v} p={p} l={l} w={42} />
           <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{[n ? (relDay(n.day, t) === 'today' ? 'Due today' : `Next ${relDay(n.day, t)}`) : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : `lasts until ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
       })}</ul>
       <button type="button" class="line boxed" onClick={() => setMix(true)}><Icon n="vial" /><span class="grow"><b>Mix and draw</b><small>Work out units for any vial, without saving anything</small></span><Icon n="next" size={18} /></button>
