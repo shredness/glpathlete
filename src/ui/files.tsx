@@ -50,10 +50,10 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
       {err && <p class="check stop">{err}</p>}
       {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(text, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
       {res && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
-      {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps/.test(x.why)) && <p class="check stop">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
+      {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
       {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
         {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} exercises are new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}
-        {res.skipped.length > 0 && <details><summary>{res.skipped.length} rows cannot be used</summary><ul>{res.skipped.slice(0, 30).map((s) => <li key={s.row}>Row {s.row}: {s.why}</li>)}</ul></details>}</div>}
+        {res.skipped.length > 0 && <details><summary>{res.skipped.length} rows cannot be used{res.lost.length ? `, ${res.lost.length} ${res.lost.length === 1 ? 'exercise' : 'exercises'} left out` : ''}</summary>{res.lost.length > 0 && <p>Left out altogether: {res.lost.join(', ')}.</p>}<ul>{res.skipped.slice(0, 30).map((s) => <li key={s.row}>Row {s.row}{s.name ? `, ${s.name}` : ''}: {s.why}</li>)}</ul></details>}</div>}
     </Sheet>
   );
 }
@@ -125,8 +125,8 @@ export function exportCsv(kind: 'workouts' | 'doses' | 'body') {
   const d = data.value;
   let rows: (string | number | undefined)[][];
   if (kind === 'workouts') {
-    rows = [['date', 'time', 'workout', 'easy', 'exercise', 'set', 'warm_up', 'weight_kg', 'reps', 'reps_left']];
-    for (const w of d.workouts.filter((x) => !x.deleted).sort((a, b) => a.start.localeCompare(b.start))) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([w.start.slice(0, 10), w.start.slice(11), w.name, w.easy ? 'yes' : '', exById(e.exerciseId).name, i + 1, s.warm ? 'yes' : '', Number(s.kg.toFixed(3)), s.reps, s.rir]));
+    rows = [['date', 'time', 'workout', 'easy', 'exercise', 'set', 'warm_up', 'weight_kg', 'reps', 'reps_left', 'drop', 'seconds', 'exercise_note']];
+    for (const w of d.workouts.filter((x) => !x.deleted).sort((a, b) => a.start.localeCompare(b.start))) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([w.start.slice(0, 10), w.start.slice(11), w.name, w.easy ? 'yes' : '', exById(e.exerciseId).name, i + 1, s.warm ? 'yes' : '', Number(s.kg.toFixed(3)), exById(e.exerciseId).kind === 'time' ? undefined : s.reps, s.rir, s.drop ? 'yes' : '', exById(e.exerciseId).kind === 'time' ? s.reps : undefined, i ? undefined : e.note]));
   } else if (kind === 'doses') {
     rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note', 'vial', 'batch', 'second_vial_amount']];
     for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note, ...((v) => [v && vialName(v, '1999', d.protocols.find((p) => p.id === x.protocolId)?.route), v?.batch])(d.vials.find((v) => v.id === x.vialId)), x.split?.amount]);

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/dates';
 import { empty } from '../../src/core/defaults';
-import { byDose, gapSeries, mainProtocol, overview, shotWeek } from '../../src/core/insight';
+import { byDose, doseCheck, gapSeries, mainProtocol, overview, shotWeek, thenAndNow } from '../../src/core/insight';
+import { loadBar } from '../../src/core/plates';
 import { notices } from '../../src/core/notices';
 import { rate, trend, trendOn } from '../../src/core/body';
 import { sampleData } from '../../src/core/sample';
@@ -138,3 +139,45 @@ describe('reps left in the tank that were only sometimes logged', () => {
     expect(reportLift(lift, sessionsOf(lift, ws, []), '2026-01-01', '2026-03-06').verdict).toBe('up');
   });
 });
+
+describe('a headline that owns up', () => {
+  const T = '2026-06-30', S = '2026-03-02', names = ['squat', 'bench', 'row', 'press', 'deadlift'];
+  const make = (now: number[], pre = [-9, -4]) => {
+    const e = names.map((n) => ex(n));
+    const w = [...pre.map((n) => addDays(S, n)), '2026-06-15', '2026-06-22'].flatMap((day, i) => names.map((n, k) => ({ ...W(day, n, [[i < pre.length ? 100 : 100 * now[k], 5]]), id: `${day}${n}` })));
+    return strengthIndex(e, sessionMap(e, w, []), S, T);
+  };
+  it('names the lifts that fell when the middle one held', () => {
+    const s = make([1, 0.85, 0.9, 1, 1.02]);
+    expect(s.ratio).toBeCloseTo(1, 2); expect(s.split).toBe(true); expect(s.down.map((l) => l.exercise.id)).toEqual(['bench', 'row']);
+  });
+  it('does not make a headline of one bad lift', () => { expect(make([1, 0.85, 1, 1, 1.02]).split).toBe(false); });
+  it('reaches back for a lift trained too seldom for the window', () => { expect(make([1, 1, 1, 1, 1], [-45, -30]).since).toBeNull(); });
+});
+
+describe('sample lifter', () => {
+  const T = '2026-12-20', d = sampleData(T), o = overview(d, T)!;
+  it('finds sets matched at a lighter bodyweight, and they really happened', () => {
+    const xs = thenAndNow(d, o); expect(xs.length).toBeGreaterThan(2);
+    for (const x of xs) { expect(x.now.kg).toBeGreaterThanOrEqual(x.then.kg - 0.01); expect(x.now.reps).toBeGreaterThanOrEqual(x.then.reps); expect(x.nowKg).toBeLessThan(x.thenKg); }
+    expect(xs.some((x) => x.exercise.id === 'bench')).toBe(false);
+  });
+  it('checks each lift while a dose is new, and stops once it is not', () => {
+    const p = mainProtocol(d)!, from = p.steps.at(-1)!.from, on = (n: number) => { const day = addDays(from, n); return doseCheck({ ...d, workouts: d.workouts.filter((w) => w.start.slice(0, 10) <= day) }, p, overview({ ...d, workouts: d.workouts.filter((w) => w.start.slice(0, 10) <= day) }, day)!); };
+    expect(on(6)).toMatchObject({ day: 7, full: false }); expect(on(15)).toMatchObject({ full: true }); expect(on(40)).toBeNull();
+  });
+});
+
+it('a heavier set than any before is a best, even when reps left were only logged earlier', () => {
+  const e = [ex('bench')], w = [80, 82, 84].map((kg, i) => ({ ...W(`2026-03-0${i + 1}`, 'bench', [[kg, 5]]) }));
+  for (const x of w) x.entries[0].sets[0].rir = 3;
+  const now = W('2026-03-08', 'bench', [[90, 5]]);
+  expect(records(now, e, sessionMap(e, [...w, now], []))[0]?.kind).toMatch(/strongest|most for reps/);
+});
+
+describe('plates', () => {
+  it('loads each side, heaviest first', () => { expect(loadBar(172.5, 45, 'lb')).toMatchObject({ side: [45, 10, 5, 2.5, 1.25], exact: true }); expect(loadBar(100, 20, 'kg')!.side).toEqual([25, 15]); });
+  it('says what is closest when the plates cannot make it', () => { expect(loadBar(101, 45, 'lb')).toMatchObject({ total: 100, exact: false }); });
+  it('knows an empty bar, and one that is already too heavy', () => { expect(loadBar(45, 45, 'lb')!.side).toEqual([]); expect(loadBar(30, 45, 'lb')).toBeNull(); });
+});
+it('a hold stays out of the strength line', () => { const e = [{ ...ex('plank'), kind: 'time' as const }]; expect(sessionMap(e, [W('2026-03-01', 'plank', [[0, 60]])], []).size).toBe(0); });

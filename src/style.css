@@ -346,3 +346,12 @@ h3.sub { margin: 22px 0 8px; } .lot { display: inline; font-weight: 400; }
 .line .dband { fill: var(--sunk); opacity: .75; } .line .dband.odd { opacity: .3; } .line .hold { fill: var(--strength); opacity: .13; }
 .chart + .seg { margin: 10px 0; }
 @media (min-width: 900px) { .doses > li { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 0 20px; } .doses dl { margin-top: 0; } .doses li > p { grid-column: 2; } .doses h3 small { display: block; margin: 2px 0 0; } .tn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .tn li + li { border-top: 0; border-left: 1px solid var(--line); } }
+
+/* logging, round two */
+.lift.joined { margin-top: 0; border-radius: 0 0 var(--r) var(--r); border-top: 2px dashed var(--strength); } .super { font-size: .875rem; font-weight: 600; color: var(--strength); }
+.timed .sethead, .timed .set { grid-template-columns: 40px minmax(0, 1.25fr) minmax(0, 1fr) 50px; } .set.drop .setno { color: var(--strength); } .set.drop { padding-left: 12px; }
+.enote { min-height: 44px !important; margin-bottom: 8px; font-size: .9375rem; } .plates { margin-top: 4px; } .pre { white-space: pre-line; }
+.tag.held { background: var(--greenbg); color: var(--green); }
+.sheet .win { display: flex; gap: 9px; margin: 12px 0; } .sheet .win .ic { color: var(--strength); flex: none; }
+.week + .week { margin-top: 16px; } .week h3 { margin-bottom: 6px; } .week h3 small { font-size: .875rem; margin-left: 4px; }
+.tick.small { min-height: 44px; margin-top: 4px; font-size: .9375rem; font-weight: 500; } .ritem .tick input { accent-color: var(--green); }

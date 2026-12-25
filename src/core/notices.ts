@@ -222,7 +222,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
   // 7. Something worth being glad about, kept to one and made only of sets that happened
   if (o && o.weeks >= 4) {
     // down a month or two ago and level again now is worth more than any total
-    const back = o.strength.lifts.find((l) => (l.verdict === 'holding' || l.verdict === 'up') && [28, 56].some((n) => {
+    const back = o.strength.lifts.find((l) => !l.since && (l.verdict === 'holding' || l.verdict === 'up') && [28, 56].some((n) => {
       const was = reportLift(l.exercise, o.map.get(l.exercise.id)!, o.start, addDays(today, -n));
       return was.verdict === 'below' && was.ratio! <= 0.95 && !lighterBody(was);
     }));

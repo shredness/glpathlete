@@ -12,7 +12,9 @@ export interface ImportResult {
   body: BodyDay[];
   sets: number;
   /** rows that could not be read, with the reason */
-  skipped: { row: number; why: string }[];
+  skipped: { row: number; why: string; /** the exercise, when it is known */ name?: string }[];
+  /** exercises with nothing in them that could be used */
+  lost: string[];
   /** the file does not say lb or kg, so the person has to */
   needsUnit: boolean;
 }
@@ -63,7 +65,7 @@ const hash = (s: string) => {
 const slug = (s: string) => 'x-' + (s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'lift') + '-' + hash(s.toLowerCase()).slice(0, 4);
 
 export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], stampMs: number): ImportResult {
-  const res: ImportResult = { kind: 'unknown', workouts: [], newExercises: [], body: [], sets: 0, skipped: [], needsUnit: false };
+  const res: ImportResult = { kind: 'unknown', workouts: [], newExercises: [], body: [], sets: 0, skipped: [], lost: [], needsUnit: false };
   const rows = parseCsv(text);
   if (rows.length < 2) return res;
   const head = rows[0].map(key);
@@ -102,6 +104,9 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
   const wuCol = col('weight_unit');
   const typeCol = col('set_type', 'set_order');
   const rpeCol = col('rpe');
+  const secCol = col('duration_seconds', 'seconds'), superCol = hevy ? col('superset_id') : -1, exNoteCol = col('exercise_notes', 'notes', 'exercise_note'), dropCol = ours ? col('drop') : -1;
+  const read = new Set<string>();
+  const supers = new Map<Entry, string>();
   const noteCol = col('description', 'workout_notes');
   const headUnit = wCol >= 0 ? (/kg/.test(head[wCol]) ? 'kg' : /lb/.test(head[wCol]) ? 'lb' : null) : null;
   res.needsUnit = !headUnit && wuCol < 0;
@@ -118,18 +123,21 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     const type = (r[typeCol] ?? '').trim().toLowerCase();
     if (/rest|note/.test(type)) return;
     const reps = parseNum(r[repCol] ?? '');
-    if (reps === null || reps < 1) return void res.skipped.push({ row: i + 2, why: 'No reps (timed or distance set)' });
+    const secs = secCol >= 0 ? parseNum(r[secCol] ?? '') : null, bare = reps === null || reps < 1;
+    if (bare && !(secs && secs >= 1)) return void res.skipped.push({ row: i + 2, why: 'No reps or time', name: exName });
     const rowUnit = wuCol >= 0 ? (/kg/i.test(r[wuCol] ?? '') ? 'kg' : 'lb') : headUnit ?? unit;
     const got = wCol >= 0 ? readWeight(r[wCol] ?? '') : { v: 0, unit: null };
-    if (!got) return void res.skipped.push({ row: i + 2, why: `Weight not understood: ${r[wCol]}` });
+    if (!got) return void res.skipped.push({ row: i + 2, why: `Weight not understood: ${r[wCol]}`, name: exName });
     let ex = matchExercise(exName, pool);
     if (!ex) {
-      const g = guessKind(exName);
+      const g = bare ? { kind: 'time' as const } : guessKind(exName);
       ex = { id: slug(exName), name: exName, area: 'Other', ...g, updatedAt: stampMs };
       pool.push(ex);
       res.newExercises.push(ex);
     }
-    if (got.v < 0 && ex.kind !== 'assisted') return void res.skipped.push({ row: i + 2, why: 'A weight below zero, on a lift that is not assisted' });
+    if (bare && ex.kind !== 'time') return void res.skipped.push({ row: i + 2, why: 'A timed set on a lift counted in reps', name: exName });
+    if (!bare && ex.kind === 'time') return void res.skipped.push({ row: i + 2, why: 'Reps on a lift counted in seconds', name: exName });
+    if (got.v < 0 && ex.kind !== 'assisted') return void res.skipped.push({ row: i + 2, why: 'A weight below zero, on a lift that is not assisted', name: exName });
     const wName = (r[nameCol] ?? '').trim() || 'Workout';
     const k = `${when}|${wName}`;
     let wo = by.get(k);
@@ -143,11 +151,18 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     }
     let en: Entry | undefined = wo.entries.find((e) => e.exerciseId === ex!.id);
     if (!en) { en = { exerciseId: ex.id, sets: [] }; wo.entries.push(en); }
+    const said = exNoteCol >= 0 ? (r[exNoteCol] ?? '').trim() : '';
+    if (said && !(en.note ?? '').split('\n').includes(said)) en.note = en.note ? `${en.note}\n${said}` : said;
+    const sup = superCol >= 0 ? (r[superCol] ?? '').trim() : '';
+    if (sup) supers.set(en, sup);
     const rpe = rpeCol >= 0 ? parseNum(r[rpeCol] ?? '') : null;
     const rir = leftCol >= 0 ? parseNum(r[leftCol] ?? '') : null;
-    en.sets.push({ kg: toKg(Math.abs(got.v), got.unit ?? rowUnit), reps: Math.round(reps), done: true, ...(rpe !== null && rpe >= 5 && rpe <= 10 ? { rir: 10 - rpe } : rir !== null ? { rir } : {}), ...(/^w/.test(type) || (warmCol >= 0 && r[warmCol] === 'yes') ? { warm: true } : {}) });
+    en.sets.push({ kg: toKg(Math.abs(got.v), got.unit ?? rowUnit), reps: Math.round(bare ? secs! : reps!), done: true, ...(rpe !== null && rpe >= 5 && rpe <= 10 ? { rir: 10 - rpe } : rir !== null ? { rir } : /^f/.test(type) ? { rir: 0 } : {}), ...(/^d/.test(type) || (dropCol >= 0 && r[dropCol] === 'yes') ? { drop: true } : {}), ...(/^w/.test(type) || (warmCol >= 0 && r[warmCol] === 'yes') ? { warm: true } : {}) });
+    read.add(exName);
     res.sets++;
   });
+  res.lost = [...new Set(res.skipped.flatMap((x) => (x.name && !read.has(x.name) ? [x.name] : [])))];
+  for (const w of by.values()) w.entries.forEach((e, i) => { const g = supers.get(e), next = w.entries[i + 1]; if (g && next && supers.get(next) === g) e.link = true; });
   res.workouts = [...by.values()].sort((a, b) => a.start.localeCompare(b.start));
   return res;
 }

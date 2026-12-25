@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'preact/hooks';
-import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday } from '../core/dates';
+import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, weekday } from '../core/dates';
 import { STARTERS } from '../core/exercises';
-import { baseline, evenly, HOLD, isWork, lighterBody, RECENT_DAYS, reportLift, sessionsOf, type LiftReport } from '../core/strength';
-import type { Routine, Workout } from '../core/types';
+import { baseline, evenly, HOLD, isWork, lighterBody, RECENT_DAYS, records, reportLift, sessionsOf, type LiftReport } from '../core/strength';
+import type { Entry, Routine, Workout, WorkSet } from '../core/types';
 import { num, showKg, withKg } from '../core/units';
 import { data, day, put, remove, save, settings, uid, view } from '../store';
 import { Field, Icon, Num, Seg, Sheet, toast } from './bits';
@@ -10,7 +10,7 @@ import { LineChart } from './charts';
 import { ImportSheet } from './files';
 import { doseBands } from './today';
 import { arg, go } from './route';
-import { draft, exById, ExercisePicker, setDraft, setText, startWorkout } from './workout';
+import { draft, exById, ExercisePicker, nextRoutine, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
 export function Train() {
   const d = data.value;
@@ -19,19 +19,29 @@ export function Train() {
   const [shown, setShown] = useState(20);
   const routines = d.routines.filter((r) => !r.deleted).sort((a, b) => a.order - b.order);
   const log = useMemo(() => d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start)), [d.workouts]);
+  const next = nextRoutine()?.id;
+  const stars = useMemo(() => new Map(view.value ? log.slice(0, shown).filter((w) => !w.easy).map((w) => [w.id, records(w, d.exercises, view.value!.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id)]) : []), [log, shown]);
+  // titles that came in with an import, or that keep coming back, and are not among your workouts yet
+  const known = new Set(routines.map((r) => r.name.toLowerCase()));
+  const titles = useMemo(() => { const m = new Map<string, Workout[]>(); for (const w of log) if (w.entries.length > 1 && w.start.slice(0, 10) > addDays(day.value, -120)) m.set(w.name, [...(m.get(w.name) ?? []), w]); return [...m].filter(([n, ws]) => ws.length >= 3 && n !== 'Workout').slice(0, 8); }, [log]).filter(([n]) => !known.has(n.toLowerCase()));
+  const t = day.value, monday = addDays(t, -((weekday(t) + 6) % 7));
+  const weekOf = (x: string) => { const a = addDays(x, -((weekday(x) + 6) % 7)); return a === monday ? 'This week' : a === addDays(monday, -7) ? 'Last week' : `Week of ${fmtDay(a, t)}`; };
+  const weeks: [string, Workout[]][] = [];
+  for (const w of log.slice(0, shown)) { const k = weekOf(w.start.slice(0, 10)); if (weeks.at(-1)?.[0] === k) weeks.at(-1)![1].push(w); else weeks.push([k, [w]]); }
   return (
     <main>
       <div class="pagetitle"><h1>Training</h1></div>
       {draft.value && <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button>}
       <div class="cols">
         <section class="block"><div class="bh"><h2>Your workouts</h2><button type="button" class="link" onClick={() => setEdit('new')}>New</button></div>
-          {routines.length > 0 && <ul class="rows">{routines.map((r) => <li key={r.id} class="line"><button type="button" class="grow plain" onClick={() => setEdit(r)}><b>{r.name}</b><small>{r.items.map((i) => exById(i.exerciseId).name).join(', ')}</small></button><button type="button" class="btn small" onClick={() => startWorkout(r)}>Start<span class="sr"> {r.name}</span></button></li>)}</ul>}
+          {routines.length > 0 && <ul class="rows">{routines.map((r) => <li key={r.id} class="line"><button type="button" class="grow plain" onClick={() => setEdit(r)}><b>{r.name}</b><small>{r.items.map((i) => exById(i.exerciseId).name).join(', ')}</small></button><button type="button" class={`btn small${r.id === next ? '' : ' ghost'}`} onClick={() => startWorkout(r)}>Start<span class="sr"> {r.name}</span></button></li>)}</ul>}
           {!routines.length && <div class="starters"><p>Pick a starting point and change it as you like, or build your own.</p>{STARTERS.map((s) => <button type="button" key={s.name} class="line boxed" onClick={async () => { if (await save(s.routines.map((r, i) => ({ c: 'routines' as const, r: { ...r, id: uid(), order: i, updatedAt: 0 } })))) toast(`${s.name} added`); }}><span class="grow"><b>{s.name}</b><small>{s.blurb}. {s.routines.map((r) => r.name).join(', ')}.</small></span><Icon n="plus" size={18} /></button>)}</div>}
+          {titles.length > 0 && <div class="note"><p>From your log: {titles.map(([n]) => n).join(', ')}. Keep {titles.length === 1 ? 'it' : 'them'} here to start with your last numbers filled in.</p><button type="button" class="link" onClick={async () => { const rs = titles.map(([, ws], i) => routineFrom(ws[0], routines.length + i)); if (await save(rs.map((r) => ({ c: 'routines' as const, r })))) toast(`${rs.length} ${rs.length === 1 ? 'workout' : 'workouts'} added`, () => save(rs.map((r) => ({ c: 'routines' as const, r: { ...r, deleted: true } })))); }}>Add {titles.length === 1 ? 'it' : `all ${titles.length}`}</button></div>}
           <button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button>
         </section>
         <section class="block"><div class="bh"><h2>Log</h2>{log.length > 0 && <button type="button" class="link" onClick={() => setImp(true)}>Import</button>}</div>
           {!log.length && <div class="empty"><p>Bring your history from Hevy or Strong and your strength line starts with it already drawn.</p><button type="button" class="btn ghost" onClick={() => setImp(true)}>Import from Hevy or Strong</button></div>}
-          <ul class="rows">{log.slice(0, shown).map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, day.value)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.map((e) => exById(e.exerciseId).name).join(', ')}</small></span>{w.easy && <span class="tag">Easy</span>}<Icon n="next" size={18} /></button></li>)}</ul>
+          {weeks.map(([k, ws]) => <div key={k} class="week"><h3>{k} <small>{ws.length} {ws.length === 1 ? 'workout' : 'workouts'}</small></h3><ul class="rows">{ws.map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, t)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}{w.entries.length > 3 ? `, and ${w.entries.length - 3} more` : ''}</small></span>{w.easy ? <span class="tag">Easy</span> : stars.get(w.id)?.length ? <span class="tag good"><Icon n="star" size={14} />{stars.get(w.id)!.length}<span class="sr"> {stars.get(w.id)!.length === 1 ? 'personal best' : 'personal bests'}</span></span> : null}<Icon n="next" size={18} /></button></li>)}</ul></div>)}
           {log.length > shown && <button type="button" class="btn ghost wide" onClick={() => setShown(shown + 40)}>Show older</button>}
         </section>
       </div>
@@ -41,16 +51,24 @@ export function Train() {
   );
 }
 
+/** The heaviest set by what it points to; plain order for lifts without a one-rep max. */
+export const topSet = (e: Entry): WorkSet | null => e.sets.filter(isWork).reduce<WorkSet | null>((m, s) => (!m || s.kg * (1 + s.reps / 30) > m.kg * (1 + m.reps / 30) || (s.kg === m.kg && s.reps > m.reps) ? s : m), null);
+const routineFrom = (w: Workout, order: number): Routine => {
+  const items: Routine['items'] = [];
+  for (const e of w.entries) { const work = e.sets.filter((s) => isWork(s) && !s.drop); if (work.length && !items.some((i) => i.exerciseId === e.exerciseId)) items.push({ exerciseId: e.exerciseId, sets: work.length, reps: work[0].reps, ...(e.link ? { link: true } : {}) }); }
+  return { id: uid(), updatedAt: 0, name: w.name, items, order };
+};
+
 function RoutineSheet({ r, onClose, order }: { r: Routine | null; onClose: () => void; order: number }) {
   const [f, setF] = useState<Routine>(r ?? { id: uid(), updatedAt: 0, name: '', items: [], order });
   const [pick, setPick] = useState(false);
   if (pick) return <ExercisePicker skip={f.items.map((i) => i.exerciseId)} onClose={() => setPick(false)} onPick={(id) => { setF({ ...f, items: [...f.items, { exerciseId: id, sets: 3, reps: 8 }] }); setPick(false); }} />;
   const item = (i: number, p: Partial<Routine['items'][number]>) => setF({ ...f, items: f.items.map((x, k) => (k === i ? { ...x, ...p } : x)) });
   return (
-    <Sheet title={r ? 'Edit workout' : 'New workout'} onClose={onClose} foot={<>{r && <button type="button" class="btn ghost" onClick={async () => { const u = await remove('routines', r.id); onClose(); toast('Workout deleted', u); }}>Delete</button>}<button type="button" class="btn" disabled={!f.name.trim() || !f.items.length} onClick={async () => { if (await put('routines', { ...f, name: f.name.trim(), items: f.items.map((i) => ({ ...i, sets: Math.min(20, Math.max(1, i.sets)), reps: Math.min(100, Math.max(1, i.reps)) })) })) { onClose(); toast('Workout saved'); } }}>Save</button></>}>
+    <Sheet title={r ? 'Edit workout' : 'New workout'} onClose={onClose} foot={<>{r && <button type="button" class="btn ghost" onClick={async () => { const u = await remove('routines', r.id); onClose(); toast('Workout deleted', u); }}>Delete</button>}<button type="button" class="btn" disabled={!f.name.trim() || !f.items.length} onClick={async () => { if (await put('routines', { ...f, name: f.name.trim(), items: f.items.map((i) => ({ ...i, sets: Math.min(20, Math.max(1, i.sets)), reps: Math.min(exById(i.exerciseId).kind === 'time' ? 3600 : 100, Math.max(1, i.reps)) })) })) { onClose(); toast('Workout saved'); } }}>Save</button></>}>
       <Field label="Name">{(id) => <input id={id} value={f.name} placeholder="Upper, Leg day, Full body A" onInput={(e) => setF({ ...f, name: e.currentTarget.value })} />}</Field>
-      <ul class="rows">{f.items.map((it, i) => { const n = exById(it.exerciseId).name; return <li key={it.exerciseId} class="ritem"><b>{n}</b><span class="rnum"><Num label={`${n} sets`} int value={it.sets} onChange={(v) => item(i, { sets: v ?? 1 })} unit="sets" /><Num label={`${n} reps`} int value={it.reps} onChange={(v) => item(i, { reps: v ?? 1 })} unit="reps" />
-        <button type="button" class="icon" disabled={i === 0} aria-label={`Move ${n} up`} onClick={() => { const a = [...f.items]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setF({ ...f, items: a }); }}><Icon n="up" size={18} /></button><button type="button" class="icon" aria-label={`Remove ${n}`} onClick={() => setF({ ...f, items: f.items.filter((_, k) => k !== i) })}><Icon n="x" size={18} /></button></span></li>; })}</ul>
+      <ul class="rows">{f.items.map((it, i) => { const n = exById(it.exerciseId).name; return <li key={it.exerciseId} class="ritem"><b>{n}</b><span class="rnum"><Num label={`${n} sets`} int value={it.sets} onChange={(v) => item(i, { sets: v ?? 1 })} unit="sets" /><Num label={`${n} reps`} int value={it.reps} onChange={(v) => item(i, { reps: v ?? 1 })} unit={exById(it.exerciseId).kind === 'time' ? 's' : 'reps'} />
+        <button type="button" class="icon" disabled={i === 0} aria-label={`Move ${n} up`} onClick={() => { const a = [...f.items]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setF({ ...f, items: a }); }}><Icon n="up" size={18} /></button><button type="button" class="icon" aria-label={`Remove ${n}`} onClick={() => setF({ ...f, items: f.items.filter((_, k) => k !== i).map((x, k, a) => (k === a.length - 1 ? { ...x, link: undefined } : x)) })}><Icon n="x" size={18} /></button></span>{i < f.items.length - 1 && <label class="tick small"><input type="checkbox" checked={!!it.link} onChange={(ev) => item(i, { link: ev.currentTarget.checked || undefined })} />Superset with {exById(f.items[i + 1].exerciseId).name}</label>}</li>; })}</ul>
       <button type="button" class="btn ghost wide" onClick={() => setPick(true)}><Icon n="plus" size={18} />Add exercise</button>
     </Sheet>
   );
@@ -62,13 +80,15 @@ export function LogPage() {
   if (!w) return <main><p class="empty">That workout is no longer here.</p><button type="button" class="btn" onClick={() => go('train')}>Go to training</button></main>;
   const mins = w.end ? Math.round(((new Date(w.end).getTime() - new Date(w.start).getTime()) / 60000)) : 0;
   const vol = w.entries.reduce((n, e) => n + (exById(e.exerciseId).kind === 'weight' ? e.sets.filter(isWork).reduce((m, s) => m + s.kg * s.reps, 0) : 0), 0);
+  const stars = !w.easy && view.value ? records(w, data.value.exercises, view.value.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id) : [];
   const edit = (x: Workout) => { if (draft.value && draft.value.id !== x.id) { toast('Finish the workout you have open first'); go('workout'); return; } setDraft(structuredClone(x)); go('workout'); };
   return (
     <main>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{fmtWeekday(w.start)} {fmtDay(w.start, day.value)}, {fmtTime(w.start)}{mins > 0 && mins < 600 ? `, ${mins} min` : ''}{vol ? `, ${Number(showKg(vol, u, 0).replace(/,/g, '')).toLocaleString('en-US')} ${u} lifted` : ''}</p></div></header>
       {w.easy && <p class="note">Easy session, left out of your strength line.</p>}
       {w.note && <p>{w.note}</p>}
-      {w.entries.map((e, i) => { const ex = exById(e.exerciseId); return <section class="block" key={i}><div class="bh"><h2>{ex.name}</h2><button type="button" class="link" onClick={() => go(`lift/${ex.id}`)}>History</button></div><p class="setline">{e.sets.map((s, j) => <span key={j} class={s.warm ? 'warm' : ''}>{setText(s, ex)}{s.rir !== undefined && <small>{s.rir} left</small>}</span>)}</p></section>; })}
+      {w.entries.map((e, i) => { const ex = exById(e.exerciseId); return <section class="block" key={i}><div class="bh"><h2>{ex.name}</h2><button type="button" class="link" onClick={() => go(`lift/${ex.id}`)}>History</button></div><p class="setline">{e.sets.map((s, j) => <span key={j} class={s.warm ? 'warm' : ''}>{setText(s, ex)}{(s.warm || s.drop || s.rir !== undefined) && <small>{[s.warm && 'warm-up', s.drop && 'drop', s.rir !== undefined && `${s.rir} left`].filter(Boolean).join(', ')}</small>}</span>)}</p>{e.note && <p class="hint pre">{e.note}</p>}{stars.includes(ex.id) && <p><span class="tag good"><Icon n="star" size={14} />Best ever, that day</span></p>}{e.link && w.entries[i + 1] && <p class="hint">Superset with {exById(w.entries[i + 1].exerciseId).name}.</p>}</section>; })}
+      <div class="stack"><button type="button" class="btn wide" onClick={() => repeatWorkout(w)}>Do this again</button>{!data.value.routines.some((r) => !r.deleted && r.name === w.name) && <button type="button" class="btn ghost wide" onClick={async () => { const r = routineFrom(w, data.value.routines.filter((x) => !x.deleted).length); if (r.items.length && await put('routines', r)) toast(`${r.name} added to your workouts`, () => remove('routines', r.id)); }}>Save as one of your workouts</button>}</div>
       <div class="stack row"><button type="button" class="btn ghost" onClick={async () => { const un = await remove('workouts', w.id); go('train'); toast('Workout deleted', un); }}>Delete</button><button type="button" class="btn ghost" onClick={() => edit(w)}>Edit</button></div>
     </main>
   );
@@ -97,13 +117,23 @@ export function LiftPage() {
   return (
     <main>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
-      {!all.length ? <p class="empty">{ex.kind !== 'weight' && d.workouts.some((w) => !w.deleted && w.entries.some((e) => e.exerciseId === ex.id)) ? 'This lift moves your bodyweight, so it needs a weigh-in within three weeks of the workout.' : 'No working sets yet.'}</p> : (<>
+      {ex.kind === 'time' ? <Holds id={ex.id} /> : !all.length ? <p class="empty">{ex.kind !== 'weight' && d.workouts.some((w) => !w.deleted && w.entries.some((e) => e.exerciseId === ex.id)) ? 'This lift moves your bodyweight, so it needs a weigh-in within three weeks of the workout.' : 'No working sets yet.'}</p> : (<>
         <section class="block"><LineChart label={`Estimated one-rep max for ${ex.name}`} height={190} fmt={(v) => `${num(v, 0)} ${u}`} pts={drawn.filter((s) => !s.easy).map((s) => ({ day: s.day, v: val(s.best.est) }))} dots={drawn.map((s) => ({ day: s.day, v: val(s.best.est), faint: s.easy }))} mark={r?.base ? { v: val(r.base.est), label: 'Start' } : undefined} hold={HOLD} bands={doseBands(d, day.value)} />
           {long && <Seg label="Period" value={span} onChange={setSpan} options={[{ v: '90', l: '3 months' }, { v: '365', l: '1 year' }, { v: 'all', l: 'All' }]} />}
           <p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started, and inside the band round it counts as holding.{doseBands(d, day.value)?.length ? ' Along the top: the dose you were on.' : ''}{line.some((s) => s.easy) ? ' Open dots are easy sessions.' : ''}</p></section>
         {r && <section class="block"><h2>{verdictText(r)}</h2><p>{explain(r)}.</p>{r.perKg && r.verdict !== 'unclear' ? <p>For your size, that is {num(r.perKg * 100, 0)}% of your start.</p> : null}<p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Within {HOLD * 100}% counts as holding.</p></section>}
-        <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText({ kg: s.best.kg, reps: s.best.reps, done: true }, ex)}{ex.kind === 'weight' ? ` ${u}` : ''}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
+        <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText(s.best, ex, true)}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
       </>)}
     </main>
   );
+}
+/** A hold has seconds and nothing to estimate, so it gets a plain list with its longest first. */
+function Holds({ id }: { id: string }) {
+  const ex = exById(id);
+  const rows = data.value.workouts.filter((w) => !w.deleted).flatMap((w) => { const ss = w.entries.filter((e) => e.exerciseId === id).flatMap((e) => e.sets.filter(isWork)); return ss.length ? [{ w, s: ss.reduce((a, b) => (b.reps > a.reps ? b : a)) }] : []; }).sort((a, b) => b.w.start.localeCompare(a.w.start));
+  if (!rows.length) return <p class="empty">No holds logged yet.</p>;
+  const best = rows.reduce((m, r) => Math.max(m, r.s.reps), 0);
+  return (<>
+    {rows.length > 1 && <section class="block"><LineChart label={`Longest ${ex.name} each session, in seconds`} height={170} fmt={(v) => `${num(v, 0)} s`} pts={[...rows].reverse().map((r) => ({ day: r.w.start.slice(0, 10), v: r.s.reps }))} dots={rows.map((r) => ({ day: r.w.start.slice(0, 10), v: r.s.reps }))} /></section>}
+    <section class="block"><h2>Sessions</h2><ul class="rows">{rows.slice(0, 60).map((r) => <li key={r.w.id}><button type="button" class="line" onClick={() => go(`log/${r.w.id}`)}><span class="when"><b>{fmtDay(r.w.start.slice(0, 10))}</b></span><span class="grow"><b>{setText(r.s, ex, true)}</b></span>{r.s.reps === best && <span class="tag good">Longest</span>}</button></li>)}</ul></section></>);
 }

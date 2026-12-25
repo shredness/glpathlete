@@ -1,4 +1,4 @@
-import { expect, sample, sane, start, tab, test } from './help';
+import { expect, sample, sane, seed, start, tab, test } from './help';
 import { readFileSync } from 'node:fs';
 
 test('from nothing: add a peptide, mix a vial, log the dose, and it is all there after a reload', async ({ page }) => {
@@ -62,9 +62,48 @@ test('a workout survives closing the app, and finishes into the log', async ({ p
   await page.getByRole('button', { name: 'Finish workout' }).click();
   await page.getByRole('button', { name: 'Save workout' }).click();
   await expect(page.getByText('225 × 5')).toBeVisible();
+  // undoing a finish gives the workout back, still open, rather than throwing an hour away
   await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Finish workout' })).toBeVisible();
+  await expect(page.getByLabel('Back squat set 1 weight')).toHaveValue('225');
   await tab(page, 'Train');
   await expect(page.getByText('Bring your history')).toBeVisible();
+});
+
+test('last time fills in the next time, and supersets, swaps and plates work', async ({ page }) => {
+  const set = (kg: number, reps: number, x = {}) => ({ kg: kg * 0.45359237, reps, done: true, ...x });
+  await seed(page, '2026-12-25T10:00:00', { workouts: [{ id: 'w', updatedAt: 1, name: 'Push', start: '2026-12-22T10:00', entries: [
+    { exerciseId: 'bench', link: true, note: 'Feet back', sets: [set(95, 5, { warm: true }), set(185, 6), set(185, 5), set(135, 9, { drop: true })] },
+    { exerciseId: 'lateral-raise', sets: [set(20, 12), set(20, 11)] }] }] });
+  await tab(page, 'Train');
+  await page.getByRole('button', { name: /Push/ }).first().click();
+  await page.getByRole('button', { name: 'Do this again' }).click();
+  await expect(page.getByLabel('Bench press set 1 reps', { exact: true })).toHaveValue('6');
+  await expect(page.getByLabel('Bench press set 2 reps', { exact: true })).toHaveValue('5');
+  await expect(page.getByLabel('Bench press drop set 1 weight')).toHaveValue('135');
+  await expect(page.getByText('Feet back')).toBeVisible();
+  await page.getByLabel('Bench press warm-up 1 done').click();
+  await expect(page.getByText('185 lb: 45 + 25 each side')).toBeVisible();
+  await page.getByLabel('Bench press set 1 done').click();
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await page.getByLabel('Lateral raise set 1 done').click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await page.getByLabel('Lateral raise options').click();
+  await page.getByRole('button', { name: 'Move up' }).click();
+  await expect(page.locator('.lift h2').first()).toHaveText('Lateral raise');
+  await page.getByLabel('Bench press options').click();
+  await page.getByRole('button', { name: 'Do another exercise instead' }).click();
+  await page.getByLabel('Search exercises').fill('chest press');
+  await page.getByRole('button', { name: /Machine chest press/ }).click();
+  await expect(page.getByRole('heading', { name: 'Machine chest press' })).toBeVisible();
+  await sane(page);
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await expect(page.getByText(/not ticked/)).toBeVisible();
+  await page.getByRole('button', { name: /tick them all/ }).click();
+  await expect(page.getByText(/not ticked/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Push');
 });
 
 test('a check-in saves what was filled in and warns about severe pain', async ({ page }) => {

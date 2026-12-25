@@ -41,10 +41,10 @@ describe('importing', () => {
 "Leg, day","28 Mar 2025, 17:29","28 Mar 2025, 18:20","","Plank","","",0,"normal","","","",60,""`;
   it('reads a Hevy file', () => {
     const r = importCsv(hevy, 'kg', empty().exercises, 1);
-    expect(r).toMatchObject({ kind: 'hevy', sets: 3, needsUnit: false }); expect(r.workouts).toHaveLength(1);
+    expect(r).toMatchObject({ kind: 'hevy', sets: 4, needsUnit: false }); expect(r.workouts).toHaveLength(1);
     const w = r.workouts[0]; expect(w).toMatchObject({ name: 'Leg, day', start: '2025-03-28T17:29', end: '2025-03-28T18:20' });
     expect(w.entries[0].exerciseId).toBe('squat'); expect(w.entries[0].sets[0].warm).toBe(true); expect(w.entries[0].sets[1].kg).toBeCloseTo(102.06, 2); expect(w.entries[0].sets[1].rir).toBe(2);
-    expect(r.newExercises.map((e) => e.name)).toEqual(['Sissy "Squat"']); expect(r.skipped).toEqual([{ row: 5, why: 'No reps (timed or distance set)' }]);
+    expect(r.newExercises.map((e) => e.name)).toEqual(['Sissy "Squat"']); expect(r.skipped).toEqual([]);
   });
   it('gives the same ids twice', () => { const go = () => importCsv(hevy, 'lb', empty().exercises, 1).workouts[0].id; expect(go()).toBe(go()); });
   it('reads Strong files, both separators, and asks for the unit', () => {
@@ -111,11 +111,28 @@ describe('damaged and odd files', () => {
   });
   it('says which rows it had to leave out', () => {
     const r = importCsv('title,start_time,exercise_title,set_type,weight_kg,reps\nA,"1 Mar 2026, 07:00",Squat (Barbell),normal,heavy,5\nA,"1 Mar 2026, 07:00",Squat (Barbell),normal,100,5', 'kg', empty().exercises, 1);
-    expect(r.sets).toBe(1); expect(r.skipped).toEqual([{ row: 2, why: 'Weight not understood: heavy' }]);
+    expect(r.sets).toBe(1); expect(r.skipped).toEqual([{ row: 2, why: 'Weight not understood: heavy', name: 'Squat (Barbell)' }]);
   });
   it('takes back its own workouts CSV', () => {
     const r = importCsv('date,time,workout,easy,exercise,set,warm_up,weight_kg,reps,reps_left\n2026-03-01,07:15,Push,yes,Bench press,1,yes,40,8,\n2026-03-01,07:15,Push,yes,Bench press,2,,80,5,2', 'lb', empty().exercises, 1);
     expect(r).toMatchObject({ kind: 'ours', needsUnit: false, sets: 2, newExercises: [] }); expect(r.workouts[0]).toMatchObject({ start: '2026-03-01T07:15', easy: true });
     expect(r.workouts[0].entries[0].sets).toMatchObject([{ kg: 40, warm: true }, { kg: 80, reps: 5, rir: 2 }]);
   });
+});
+
+describe('what other apps know about a set', () => {
+  const file = `title,start_time,exercise_title,superset_id,exercise_notes,set_type,weight_kg,reps,duration_seconds,rpe
+A,"1 Mar 2026, 07:00",Bench Press (Barbell),1,Pause on chest,normal,80,5,,8
+A,"1 Mar 2026, 07:00",Bench Press (Barbell),1,Pause on chest,dropset,60,8,,
+A,"1 Mar 2026, 07:00",Bent Over Row (Barbell),1,,failure,70,8,,
+A,"1 Mar 2026, 07:00",Curl Machine Special,,,normal,20,12,,
+A,"1 Mar 2026, 07:00",Plank,,,normal,,,60,
+A,"1 Mar 2026, 07:00",Running,,,normal,,,,`;
+  const r = importCsv(file, 'kg', empty().exercises, 1), es = r.workouts[0].entries;
+  it('keeps drop sets, sets to failure, notes and supersets', () => {
+    expect(es[0]).toMatchObject({ exerciseId: 'bench', note: 'Pause on chest', link: true });
+    expect(es[0].sets).toMatchObject([{ rir: 2 }, { drop: true }]);
+    expect(es[1].sets[0].rir).toBe(0); expect(es[1].link).toBeUndefined(); expect(es[2].link).toBeUndefined();
+  });
+  it('keeps a hold as seconds, and names what it had to leave out', () => { expect(es[3]).toMatchObject({ exerciseId: 'plank', sets: [{ reps: 60 }] }); expect(r.lost).toEqual(['Running']); });
 });

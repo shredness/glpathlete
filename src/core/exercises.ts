@@ -13,6 +13,7 @@ export const EXERCISES: Exercise[] = [
   E('press', 'Overhead press', 'Shoulders'), E('db-press', 'Dumbbell shoulder press', 'Shoulders'), E('lateral-raise', 'Lateral raise', 'Shoulders'), E('rear-delt', 'Rear delt fly', 'Shoulders'), E('face-pull', 'Face pull', 'Shoulders'),
   E('curl', 'Biceps curl', 'Arms'), E('hammer-curl', 'Hammer curl', 'Arms'), E('pushdown', 'Triceps pushdown', 'Arms'), E('skullcrusher', 'Skullcrusher', 'Arms'), E('close-grip', 'Close-grip bench press', 'Arms'),
   E('cable-crunch', 'Cable crunch', 'Core'), E('leg-raise', 'Hanging leg raise', 'Core', 'bodyweight', 0.5), E('ab-wheel', 'Ab wheel', 'Core', 'bodyweight', 0.5),
+  E('plank', 'Plank', 'Core', 'time'), E('side-plank', 'Side plank', 'Core', 'time'), E('dead-hang', 'Dead hang', 'Back', 'time'), E('wall-sit', 'Wall sit', 'Legs', 'time'),
   E('deadlift', 'Deadlift', 'Full body'), E('sumo', 'Sumo deadlift', 'Full body'), E('rdl', 'Romanian deadlift', 'Legs'), E('trap-bar', 'Trap bar deadlift', 'Full body'),
   E('kb-swing', 'Kettlebell swing', 'Full body'), E('kb-clean-press', 'Kettlebell clean and press', 'Full body'), E('power-clean', 'Power clean', 'Full body'), E('farmer-carry', 'Farmer carry', 'Full body'),
 ];
@@ -50,6 +51,8 @@ const ALIASES: Record<string, string> = {
   'triceps pushdown cable straight bar': 'pushdown', 'lateral raise dumbbell': 'lateral-raise', 'leg extension machine': 'leg-extension', 'lying leg curl machine': 'leg-curl',
   'hip thrust barbell': 'hip-thrust', 'bulgarian split squat': 'split-squat', 'trap bar deadlift': 'trap-bar', 'hack squat machine': 'hack-squat', 'chest press machine': 'chest-press', 'face pull': 'face-pull', 'face pull cable': 'face-pull',
 };
+/** Other names a lift goes by, so a search for the Hevy or Strong name finds it. */
+export const otherNames = (id: string): string => Object.keys(ALIASES).filter((k) => ALIASES[k] === id).join(' ');
 export function matchExercise(name: string, have: Exercise[]): Exercise | null {
   const n = norm(name);
   const hit = have.find((e) => !e.deleted && norm(e.name) === n);
@@ -64,5 +67,6 @@ export function guessKind(name: string): { kind: LiftKind; share?: number } {
   if (own && /assist/.test(n)) return { kind: 'assisted', share: 1 };
   if (own) return { kind: 'bodyweight', share: 1 };
   if (/\bpush ?ups?\b/.test(n)) return { kind: 'bodyweight', share: 0.64 };
+  if (/\b(planks?|dead ?hang|wall ?sit|l ?sit|hollow hold|isometric)\b/.test(n)) return { kind: 'time' };
   return { kind: 'weight' };
 }

@@ -18,7 +18,8 @@ import { CheckIn } from './checkin';
 import { DoseSheet, LogAll, type DoseTarget } from './dose';
 import { ProtocolEditor } from './protocol';
 import { go } from './route';
-import { draft, startWorkout } from './workout';
+import { topSet } from './train';
+import { draft, exById, nextRoutine, setText, startWorkout } from './workout';
 
 export function doseBands(d: Data, end: string) {
   const p = mainProtocol(d);
@@ -117,11 +118,9 @@ export function Today() {
   const body = d.body.find((b) => b.id === t && !b.deleted);
   const running = d.protocols.filter((p) => isRunning(p, t));
   const upcoming = running.map((p) => ({ p, n: nextSlot(p, addDays(t, 1), new Set(answered(p, d.doses, t, addDays(t, 60)).keys())) })).filter((x) => x.n).sort((a, b) => a.n!.day.localeCompare(b.n!.day))[0];
-  const routines = d.routines.filter((r) => !r.deleted).sort((a, b) => a.order - b.order);
   const lastDone = d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start));
   const doneToday = lastDone.filter((w) => w.start.slice(0, 10) === t);
-  const lastIx = routines.findIndex((r) => r.name === lastDone[0]?.name);
-  const nextR = routines.length ? routines[(lastIx + 1) % routines.length] : null;
+  const nextR = nextRoutine();
   const mp = mainProtocol(d);
   const sw = useMemo(() => (view.value && mp ? shotWeek(d, mp, view.value.map, t) : null), [d, t]);
   const shot = mp && lastTaken(mp, d.doses), since = shot ? daysBetween(shot.at.slice(0, 10), t) : -1;
@@ -142,7 +141,7 @@ export function Today() {
         </section>
         <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
           {draft.value ? <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button> : (<>
-            {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today, {w.entries.reduce((n, e) => n + e.sets.filter((x) => x.done && !x.warm).length, 0)} working sets</small></span><Icon n="next" size={18} /></button>)}
+            {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}
             {nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : <button type="button" class="btn wide" onClick={() => go('train')}>{lastDone.length ? 'Start a workout' : 'Set up your training'}</button>}{usual && <p class="hint">{usual}</p>}</>)}
         </section>
         <section class="block"><div class="bh"><h2>Check-in</h2></div>

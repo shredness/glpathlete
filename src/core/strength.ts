@@ -46,6 +46,7 @@ export function weightOn(day: Day, tr: Point[]): number | null {
 /** What was actually moved: added weight plus the share of bodyweight, less any assistance. */
 export function loadOf(set: WorkSet, ex: Exercise, bw: number | null): number | null {
   if (ex.kind === 'weight') return set.kg;
+  if (ex.kind === 'time') return null;
   if (!bw) return null;
   const own = bw * (ex.share ?? 1);
   return ex.kind === 'assisted' ? own - set.kg : own + set.kg;

@@ -95,11 +95,15 @@ export interface WorkSet {
   /** reps left in the tank */
   rir?: number;
   warm?: boolean;
+  /** taken straight after the set above it, with less weight */
+  drop?: boolean;
   done: boolean;
 }
 export interface Entry {
   exerciseId: string;
   sets: WorkSet[];
+  /** done back to back with the exercise after it */
+  link?: boolean;
   note?: string;
 }
 export interface Workout extends Rec {
@@ -113,17 +117,22 @@ export interface Workout extends Rec {
   source?: string;
 }
 
-export type LiftKind = 'weight' | 'bodyweight' | 'assisted';
+/** A timed lift keeps its seconds where the others keep reps. It has no one-rep max, so it stays out of the strength line. */
+export type LiftKind = 'weight' | 'bodyweight' | 'assisted' | 'time';
 export interface Exercise extends Rec {
   name: string;
   area: string;
   kind: LiftKind;
   /** share of bodyweight moved, for bodyweight lifts */
   share?: number;
+  /** what its bar weighs, 0 for no bar; left out, the usual bar for that lift */
+  barKg?: number;
+  /** its own rest, when the usual one does not suit it */
+  restSec?: number;
 }
 export interface Routine extends Rec {
   name: string;
-  items: { exerciseId: string; sets: number; reps: number }[];
+  items: { exerciseId: string; sets: number; reps: number; link?: boolean }[];
   order: number;
 }
 
@@ -150,6 +159,7 @@ export interface Settings extends Rec {
   tested: boolean;
   theme: 'auto' | 'light' | 'dark';
   restSec: number;
+  restSound: boolean;
   lastBackup: Day | null;
   /** first record made on this device, for the backup nudge */
   firstUse: Day | null;
