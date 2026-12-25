@@ -32,7 +32,7 @@ Ranked by harm if it goes wrong, then how often it came up, then how poorly it i
 - A lifters' guide to tirzepatide names the signals to watch: weight trend, "anchor lift" performance, protein average, and how each dose increase changes them ([Fuel](https://fuelnutrition.app/blog/tirzepatide-and-zepbound-training-nutrition-plan-for-lifters)).
 - According to PubMed, lean mass was 25 to 39% of weight lost on incretin drugs across 20 trials, and 17.5% with lifestyle change plus resistance training ([DOI](https://doi.org/10.1111/dom.70666)). Reviews ask for monitoring of performance as well as body composition ([DOI](https://doi.org/10.1111/eci.70155)).
 
-**Built as:** strength and bodyweight on one chart, both as a percentage of where you started, and a table with one row per dose.
+**Built as:** strength and bodyweight on one chart, both as a percentage of where you started; a headline that names the lifts that dropped even when the rest held; what every lift did on each dose, with a check two weeks after a change; and pairs of real sets, then and now, matched by a lighter body.
 
 ### 2. Do not let me draw the wrong amount
 - The FDA has reports of people drawing 50 units instead of 5, a tenfold overdose, and points to confusion among milligrams, millilitres and units ([FDA](https://www.fda.gov/drugs/human-drug-compounding/fda-alerts-health-care-providers-compounders-and-patients-dosing-errors-associated-compounded)).
@@ -78,6 +78,15 @@ Ranked by harm if it goes wrong, then how often it came up, then how poorly it i
 My inference: no app reviewed was seen to answer it, and it matters to strength athletes in tested federations. BPC-157, TB-500, CJC-1295, ipamorelin, sermorelin, tesamorelin and MOTS-c are prohibited. Semaglutide and tirzepatide are monitored, not prohibited ([USADA, 2027 list](https://www.usada.org/spirit-of-sport/athlete-advisory-2027-prohibited-list/)).
 
 **Built as:** a sport status on each compound, off unless you say you compete in a tested sport.
+
+### 10. A workout log good enough to be the only one
+People will not log the same session twice, so the training half has to hold up next to Hevy and Strong.
+- Supersets: 162 votes on another fitness app's board. One asks "to flag a set as a warm-up set or a drop-set and combine multiple exercises as a super-set" ([Bevel](https://bevel.canny.io/feature-requests/p/supersets-for-strength-tracking), Mar 2024 to Sep 2025).
+- Rest timer: 346 votes. "I also really miss the haptic feedback and bell sound after my rest time is up" ([Bevel](https://bevel.canny.io/feature-requests/p/rest-timer-between-sets)).
+- Notes: "so I can write things like \"keep this weight the same as last time\"" ([WHOOP community](https://www.community.whoop.com/t/feature-request-workout-notes-rest-timer-tap-controls/14641), Apr 2026).
+- Plates for the bar and swapping one exercise for another are my inference: the big lifting logs have them, and leaving would cost people something they use.
+
+**Built as:** last time's weights and reps filled in set by set, warm-up and drop sets, supersets that hold the rest timer until the round is done, a sound and buzz, notes that come back next time, plates for each side, swaps, and timed holds. An import keeps all of it.
 
 ## Asked for, and deliberately left out
 - **Food and calorie logging** (Glapp, PepTracker reviewers). Done well by others, and it would swamp the daily routine. Protein is one number a day here.

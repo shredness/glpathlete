@@ -10,15 +10,20 @@ The app shows the same rules under You, How it works things out. The code is the
 | Only some sessions have reps left | Compared both ways, the smaller change is shown | A blank box must never read as a loss or a gain |
 | Longest set used | Reps past 15 count as 15 | Estimates from longer sets are guesses |
 | Start | Best from 20 days before to 7 after your start day, at least two sessions | As long as the recent window: the best of a longer window is higher by luck |
+| A lift trained seldom | With fewer than two sessions in that window, its last three from 60 days before to 7 after | Otherwise its loss at the start would go unseen |
 | A lift added later | Starts from its own first two sessions | |
 | Now | Best of the last 28 days | One bad day is not a trend |
 | Equal counts | Both sides are read as the expected best of the same number of sessions | The best of ten beats the best of three by luck |
 | Rep scheme changed | A move of four reps or more needs a change of 10% before it counts | The formula drifts across rep ranges |
 | Same reps at a lower bodyweight | Shown as strength for your size, not as new strength | Pull-ups get easier as you get lighter |
-| Holding | Within 3% | Ordinary day-to-day movement |
+| Holding | Within 3%, judged on the rounded figure shown | Ordinary day-to-day movement |
 | Proof | Matching the old best set outright is never "below" | A formula does not overrule a lift that happened |
 | "Under your start" | Needs two recent sessions | |
 | Headline | Median of the lifts that go back to the start; newer lifts only when none do, and it says so | One lift cannot sink or carry it |
+| Lifts down | Named in the headline when at least two are under their start and they are a quarter of the lifts, or three | A middle result can hide a bench that fell 15% |
+| Then and now | The best set of your start weeks beside a later set of at least the same weight and reps, at 2% less bodyweight or lower | Both sets happened. Nothing is estimated |
+| Best ever | Beats every earlier session after at least three, or is heavier than any set before it | |
+| Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
 | Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of them | The best of 28 days hides a slide for weeks |
 | Bodyweight lifts | Load is bodyweight × a share + what was added, less any help | Otherwise losing weight looks like getting stronger at pull-ups |
 
@@ -31,12 +36,17 @@ drawing a bar. Six sessions per day before it shows anything. A flat day is name
 least 2% and more than four times the scatter: with seven days to pick from, one always looks worst by chance.
 
 ## Strength on each dose
-The last two weeks on a step against the two weeks before it, over at least two lifts done twice in both.
+The last two weeks on a step against the two weeks before it, for lifts done at least twice in both. The figure is
+the middle of at least two lifts. A single lift is named when it fell 5% or more, with a note if it was already
+falling in the two weeks before that. While a dose is under four weeks old the same comparison shows on Today, and
+is called complete after two weeks. It says what happened, and never that the dose did it.
 
 ## Doses
 - A dose change is a dated step. Adding one never changes what came before it.
 - Volume is dose ÷ vial amount × water. mg and mcg convert. IU never converts to either.
 - It stops and asks when a dose is five times the last one or more, more than the vial holds, or more than the syringe holds.
+- It draws from the vial that covers the whole dose, or splits a dose over two and says how much from each.
+- Late and early are counted in hours, from the label's own limits where it has them.
 - It warns when two doses are closer than the drug's label allows, when a jump is far larger than your last step, and
   when two incretin drugs run at once. It names the reason, never a number to take instead.
 - "2,500" is refused, because it is 2.5 in one country and 2500 in another.

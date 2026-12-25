@@ -14,6 +14,7 @@ glpathlete: a local-first strength tracker for people who lift and use peptides.
 - `src/core/` is pure logic with no DOM: change a rule here, with a unit test in `tests/unit/`, and update `docs/method.md` and `Method` in `src/ui/you.tsx` in the same change.
 - `src/store.ts` holds everything in memory and mirrors it record by record to IndexedDB. Deletes are tombstones (`deleted: true`), so merging a backup cannot bring things back. A record is written through `put`, `save` or `remove`, never directly.
 - `src/ui/` is Preact. Sheets are native `<dialog>`. Preact 11 does not add `px` to numeric styles.
+- A timed lift (`kind: 'time'`) keeps seconds in `reps` and has no one-rep max, so it never enters strength. Check `kind` before treating a lift that is not `weight` as bodyweight.
 - `src/sw.js` gets its file list and version from `vite.config.ts`. A new version waits until the person taps Update.
 
 ## Before a commit
