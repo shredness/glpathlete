@@ -404,7 +404,7 @@ main h1:focus { outline: none; }
 .ba { width: 100%; border-collapse: collapse; margin: 12px 0 6px; font-variant-numeric: tabular-nums; } .ba th, .ba td { padding: 8px 0 8px 10px; border-top: 1px solid var(--line); text-align: right; } .ba thead th { border: 0; font-size: .8125rem; font-weight: 600; color: var(--soft); vertical-align: bottom; } .ba tbody th { text-align: left; font-weight: 500; padding-left: 0; } .ba td { font-weight: 700; white-space: nowrap; }
 .link.bad { color: var(--red); margin-top: 14px; }
 .chip.add { display: inline-flex; align-items: center; gap: 6px; } .two.end { align-items: end; }
-.steps { padding-left: 1.3em; } .steps li + li { margin-top: 10px; }
+.moves { list-style: decimal; padding-left: 1.4em; } .moves + .hint { margin-top: 12px; } .moves li + li { margin-top: 10px; }
 .notice .link, .bh > .link { min-height: 44px; }
 .report .lede ul { margin: 6px 0 0; } .report .lede li { margin-top: 4px; } .tight th, .tight td { font-size: .8125rem; }
 [id='kept'], [id='lifts'] { scroll-margin-top: 12px; }

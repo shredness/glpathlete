@@ -121,7 +121,7 @@ export function BackupSheet({ onClose }: { onClose: () => void }) {
 export function MoveSheet({ onClose, onBackup }: { onClose: () => void; onBackup: () => void }) {
   return (
     <Sheet title="Move to a new phone" onClose={onClose} foot={<button type="button" class="btn" onClick={onBackup}>Make the backup file</button>}>
-      <ol class="steps"><li><b>Here:</b> make a backup file, and send it to yourself or save it where the new phone can reach it.</li><li><b>On the new phone:</b> open glpathlete, choose “I have a backup file” on the first screen, and pick it.</li></ol>
+      <ol class="moves"><li><b>Here:</b> make a backup file, and send it to yourself or save it where the new phone can reach it.</li><li><b>On the new phone:</b> open glpathlete, choose “I have a backup file” on the first screen, and pick it.</li></ol>
       <p class="hint">Check that everything arrived before you erase this one. The two do not stay in step after that, so log on one of them.</p>
     </Sheet>
   );
