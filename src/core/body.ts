@@ -1,0 +1,71 @@
+import { addDays, dayNum, daysBetween } from './dates';
+import type { BodyDay, Day } from './types';
+
+export interface Point { day: Day; kg: number }
+export const weighIns = (body: BodyDay[]): Point[] =>
+  body.filter((b) => !b.deleted && b.kg).map((b) => ({ day: b.id, kg: b.kg! })).sort((a, b) => a.day.localeCompare(b.day));
+
+/** Smoothed weight. Each weigh-in moves the line more the longer it has been since the last one. */
+export function trend(pts: Point[], days = 7): Point[] {
+  const out: Point[] = [];
+  let v = 0;
+  pts.forEach((p, i) => {
+    if (i === 0) {
+      // start from the average of the first week, not one reading
+      const first = pts.filter((q) => daysBetween(p.day, q.day) < 7);
+      v = first.reduce((s, q) => s + q.kg, 0) / first.length;
+    } else {
+      const a = 1 - Math.exp(-daysBetween(pts[i - 1].day, p.day) / days);
+      v += a * (p.kg - v);
+    }
+    out.push({ day: p.day, kg: v });
+  });
+  return out;
+}
+/** The trend on a day, drawn straight between weigh-ins. Null outside them, give or take ten days. */
+export function trendOn(tr: Point[], day: Day): number | null {
+  if (!tr.length) return null;
+  const n = dayNum(day);
+  if (n <= dayNum(tr[0].day)) return dayNum(tr[0].day) - n <= 10 ? tr[0].kg : null;
+  const last = tr[tr.length - 1];
+  if (n >= dayNum(last.day)) return n - dayNum(last.day) <= 10 ? last.kg : null;
+  for (let i = 1; i < tr.length; i++) {
+    const b = dayNum(tr[i].day);
+    if (b >= n) {
+      const a = dayNum(tr[i - 1].day);
+      return tr[i - 1].kg + ((tr[i].kg - tr[i - 1].kg) * (n - a)) / (b - a || 1);
+    }
+  }
+  return null;
+}
+
+export interface Rate { kgPerWeek: number; pctPerWeek: number; points: number }
+/** Straight-line fit over the last four weeks. Needs four weigh-ins across two weeks. */
+export function rate(pts: Point[], asOf: Day, window = 28): Rate | null {
+  const xs = pts.filter((p) => p.day > addDays(asOf, -window) && p.day <= asOf);
+  if (xs.length < 4 || daysBetween(xs[0].day, xs[xs.length - 1].day) < 13) return null;
+  const mx = xs.reduce((s, p) => s + dayNum(p.day), 0) / xs.length;
+  const my = xs.reduce((s, p) => s + p.kg, 0) / xs.length;
+  let a = 0;
+  let b = 0;
+  for (const p of xs) { a += (dayNum(p.day) - mx) * (p.kg - my); b += (dayNum(p.day) - mx) ** 2; }
+  const w = (a / b) * 7;
+  return { kgPerWeek: w, pctPerWeek: (w / my) * 100, points: xs.length };
+}
+
+export const EFFECTS: { id: string; name: string; urgent?: boolean }[] = [
+  { id: 'nausea', name: 'Nausea' },
+  { id: 'vomiting', name: 'Vomiting', urgent: true },
+  { id: 'belly', name: 'Stomach pain', urgent: true },
+  { id: 'constipation', name: 'Constipation' },
+  { id: 'diarrhea', name: 'Diarrhea', urgent: true },
+  { id: 'reflux', name: 'Reflux' },
+  { id: 'fatigue', name: 'Fatigue' },
+  { id: 'headache', name: 'Headache' },
+  { id: 'dizzy', name: 'Dizziness' },
+  { id: 'site', name: 'Injection site reaction' },
+  { id: 'sleep', name: 'Poor sleep' },
+  { id: 'hair', name: 'Hair shedding' },
+];
+export const effectName = (id: string) => EFFECTS.find((e) => e.id === id)?.name ?? id;
+export const LEVELS = ['None', 'Mild', 'Moderate', 'Severe'];

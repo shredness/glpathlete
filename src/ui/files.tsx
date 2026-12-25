@@ -1,0 +1,127 @@
+import { useState } from 'preact/hooks';
+import { BackupError, makeBackup, readBackup } from '../core/backup';
+import { toCsv } from '../core/csv';
+import { fmtDay } from '../core/dates';
+import { calendar } from '../core/ics';
+import { importCsv, type ImportResult } from '../core/importers';
+import { isRunning } from '../core/schedule';
+import { siteName } from '../core/sites';
+import type { Data, Workout } from '../core/types';
+import { num } from '../core/units';
+import { data, day, restore, save, setSettings, settings } from '../store';
+import { download, Field, Seg, Sheet, Switch, toast } from './bits';
+import { exById } from './workout';
+
+export function ImportSheet({ onClose }: { onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [unit, setUnit] = useState(settings.value.weightUnit);
+  const [res, setRes] = useState<ImportResult | null>(null);
+  const [err, setErr] = useState('');
+  const run = (t: string, u: 'lb' | 'kg') => {
+    const r = importCsv(t, u, data.value.exercises, Date.now());
+    if (r.kind === 'unknown') { setErr('This file has no columns this app knows. It reads Hevy and Strong exports, and any list with a date and a weight column.'); setRes(null); } else { setErr(''); setRes(r); }
+  };
+  const have = new Set(data.value.workouts.filter((w) => !w.deleted).map((w) => w.id));
+  const fresh = res?.workouts.filter((w) => !have.has(w.id)) ?? [];
+  const oldDays = new Set(data.value.body.filter((b) => !b.deleted && b.kg).map((b) => b.id));
+  const freshBody = res?.body.filter((b) => !oldDays.has(b.id)) ?? [];
+  const n = fresh.length + freshBody.length;
+  async function go() {
+    const merged = freshBody.map((b) => ({ ...(data.value.body.find((x) => x.id === b.id && !x.deleted) ?? {}), ...b }));
+    const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
+    if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...merged.map((r) => ({ c: 'body' as const, r }))])) {
+      onClose();
+      const ids = [...fresh];
+      toast(fresh.length ? `${fresh.length} workouts imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save(ids.map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : undefined);
+    }
+  }
+  return (
+    <Sheet title="Import" onClose={onClose} foot={res ? <button type="button" class="btn" disabled={!n} onClick={go}>{n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
+      <p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here. A plain list of dates and weights works too.</p>
+      <label class="btn ghost wide file">Choose a CSV file<input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } const t = await f.text(); setText(t); run(t, unit); }} /></label>
+      {err && <p class="check stop">{err}</p>}
+      {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit} onChange={(v) => { setUnit(v); run(text, v); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
+      {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
+        {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} exercises are new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}
+        {res.skipped.length > 0 && <details><summary>{res.skipped.length} rows cannot be used</summary><ul>{res.skipped.slice(0, 30).map((s) => <li key={s.row}>Row {s.row}: {s.why}</li>)}</ul></details>}</div>}
+    </Sheet>
+  );
+}
+
+const share = async (name: string, text: string, type: string) => {
+  const f = new File([text], name, { type });
+  if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ files: [f] }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; }
+  }
+  download(name, text, type);
+  return true;
+};
+export function BackupSheet({ onClose }: { onClose: () => void }) {
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const live: Data = data.value;
+  const make = async () => { setBusy(true); try { const t = await makeBackup(live, pass, new Date().toISOString()); if (await share(`glpathlete-${day.value}.json`, t, 'application/json')) { await setSettings({ lastBackup: day.value }); toast('Backup made. Keep it somewhere other than this phone.'); onClose(); } } catch (e) { toast('The backup could not be made on this browser.', undefined, true); console.error(e); } finally { setBusy(false); } };
+  return (
+    <Sheet title="Back up" onClose={onClose} foot={<button type="button" class="btn" disabled={busy} onClick={make}>{busy ? 'Making it' : 'Make backup file'}</button>}>
+      <p>One file with everything in it. It opens on any phone or computer running glpathlete.</p>
+      <Field label="Passphrase, if you want one" hint={pass ? 'The file cannot be opened without it, and nobody can reset it for you. Write it down.' : 'Without one, anyone who has the file can read it.'}>{(id, h) => <input id={id} aria-describedby={h} type="text" autocomplete="off" autocapitalize="none" spellcheck={false} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />}</Field>
+    </Sheet>
+  );
+}
+export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
+  const [text, setText] = useState('');
+  const [pass, setPass] = useState('');
+  const [need, setNeed] = useState(false);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const run = async (t: string, pw: string) => {
+    setErr(''); setBusy(true);
+    try { const { data: d } = await readBackup(t, pw); const c = await restore(d); onClose(); toast(`Restored: ${c.added} added, ${c.updated} updated`); onDone?.(); } catch (e) {
+      if (e instanceof BackupError && e.code === 'needs-pass') setNeed(true); else setErr(e instanceof BackupError ? e.message : 'The backup could not be saved here. Your log is unchanged.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <Sheet title="Restore or merge" onClose={onClose} foot={need ? <button type="button" class="btn" disabled={!pass || busy} onClick={() => run(text, pass)}>{busy ? 'Opening' : 'Open backup'}</button> : undefined}>
+      <p>What is already here stays. Where both have the same entry, the one edited last wins.</p>
+      <label class="btn ghost wide file">Choose a backup file<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; const t = await f.text(); setText(t); setNeed(false); void run(t, ''); }} /></label>
+      {need && <Field label="Passphrase">{(id) => <input id={id} type="text" autocomplete="off" autocapitalize="none" spellcheck={false} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />}</Field>}
+      {err && <p class="check stop">{err}</p>}
+    </Sheet>
+  );
+}
+
+export function CalendarSheet({ onClose }: { onClose: () => void }) {
+  const [names, setNames] = useState(settings.value.calendarNames);
+  const [win, setWin] = useState('0');
+  const [days, setDays] = useState('90');
+  const live = data.value.protocols.filter((p) => isRunning(p, day.value));
+  const make = async () => {
+    const c = calendar(live, data.value.doses, { from: day.value, days: Number(days), names, alarmMinutes: win === '0' ? [0] : [Number(win), 0], stamp: new Date().toISOString() });
+    if (!c.events) { toast('Nothing is planned in that time.'); return; }
+    if (await share('glpathlete-reminders.ics', c.text, 'text/calendar')) { await setSettings({ calendarNames: names }); toast(`${c.events} reminders in the file`); onClose(); }
+  };
+  return (
+    <Sheet title="Reminders in your calendar" onClose={onClose} foot={<button type="button" class="btn" onClick={make}>Make calendar file</button>}>
+      <p>Open the file and your phone's own calendar does the reminding, even with this app closed. After a change to your plan, make a new file. In most calendars it updates the old entries.</p>
+      <Seg label="Cover" value={days} onChange={setDays} options={[{ v: '30', l: '30 days' }, { v: '90', l: '90 days' }, { v: '180', l: '180 days' }]} />
+      <Field label="Alert">{(id) => <select id={id} value={win} onChange={(e) => setWin(e.currentTarget.value)}><option value="0">At the time</option><option value="30">30 minutes before, and at the time</option><option value="60">An hour before, and at the time</option><option value="120">Two hours before, and at the time</option></select>}</Field>
+      <Switch label="Name the peptide" hint="Off, entries only say “Scheduled item”. Calendars often sync to work accounts and show on lock screens." on={names} onChange={setNames} />
+    </Sheet>
+  );
+}
+
+export function exportCsv(kind: 'workouts' | 'doses' | 'body') {
+  const d = data.value;
+  let rows: (string | number | undefined)[][];
+  if (kind === 'workouts') {
+    rows = [['date', 'time', 'workout', 'easy', 'exercise', 'set', 'warm_up', 'weight_kg', 'reps', 'reps_left']];
+    for (const w of d.workouts.filter((x) => !x.deleted).sort((a, b) => a.start.localeCompare(b.start))) for (const e of w.entries) e.sets.forEach((s, i) => rows.push([w.start.slice(0, 10), w.start.slice(11), w.name, w.easy ? 'yes' : '', exById(e.exerciseId).name, i + 1, s.warm ? 'yes' : '', Number(s.kg.toFixed(3)), s.reps, s.rir]));
+  } else if (kind === 'doses') {
+    rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note']];
+    for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note]);
+  } else {
+    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note']];
+    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).map(([k, v]) => `${k} ${v}`).join('; '), b.note]);
+  }
+  void share(`glpathlete-${kind}-${day.value}.csv`, toCsv(rows), 'text/csv');
+}

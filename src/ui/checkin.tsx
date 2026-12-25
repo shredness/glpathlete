@@ -1,0 +1,50 @@
+import { useState } from 'preact/hooks';
+import { EFFECTS, LEVELS } from '../core/body';
+import type { BodyDay, Day } from '../core/types';
+import { CM_PER_IN, fromKg, toKg } from '../core/units';
+import { data, day, put, settings } from '../store';
+import { Field, Num, Sheet, toast } from './bits';
+
+const FEEL = ['Drained', 'Low', 'Okay', 'Good', 'Strong'];
+export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
+  const s = settings.value;
+  const [d, setD] = useState<Day>(on ?? day.value);
+  const cur = data.value.body.find((b) => b.id === d && !b.deleted);
+  const init = (b?: BodyDay) => ({ kg: b?.kg ? fromKg(b.kg, s.weightUnit) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? (s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
+  const [f, setF] = useState(init(cur));
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const kg = f.kg ? toKg(f.kg, s.weightUnit) : null;
+  const odd = kg !== null && (kg < 30 || kg > 350);
+  const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75);
+  async function submit() {
+    if (odd || badFat) return;
+    const eff = Object.fromEntries(Object.entries(f.effects).filter(([, v]) => v > 0));
+    const answered = f.energy !== null || Object.keys(eff).length > 0 || cur?.effects;
+    const rec: BodyDay = {
+      id: d, updatedAt: 0, ...(kg ? { kg } : {}), ...(f.protein !== null ? { proteinG: f.protein } : {}), ...(f.energy !== null ? { energy: f.energy } : {}), ...(answered ? { effects: eff } : {}),
+      ...(f.waist ? { waistCm: s.lengthUnit === 'in' ? f.waist * CM_PER_IN : f.waist } : {}), ...(f.fat ? { fatPct: f.fat } : {}), ...(f.note.trim() ? { note: f.note.trim() } : {}),
+    };
+    const old = data.value.body.find((b) => b.id === d);
+    if (await put('body', rec)) { toast('Check-in saved', () => put('body', old ?? { ...rec, deleted: true })); onClose(); }
+  }
+  return (
+    <Sheet title="Check in" onClose={onClose} foot={<button type="button" class="btn" onClick={submit}>Save check-in</button>}>
+      <p class="hint">Fill in what you have. Nothing here is required.</p>
+      <div class="two">
+        <Field label="Weight" error={odd ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.kg} onChange={(v) => set({ kg: v })} unit={s.weightUnit} big />}</Field>
+        <Field label="Protein so far">{(id) => <Num id={id} value={f.protein} onChange={(v) => set({ protein: v })} unit="g" big int />}</Field>
+      </div>
+      <fieldset><legend>Energy</legend><div class="feel">{FEEL.map((n, i) => <button type="button" key={n} class={f.energy === i + 1 ? 'on' : ''} aria-pressed={f.energy === i + 1} onClick={() => set({ energy: f.energy === i + 1 ? null : i + 1 })}><i style={{ height: `${8 + i * 6}px` }} />{n}</button>)}</div></fieldset>
+      <fieldset><legend>Side effects</legend><p class="hint">Tap to step through mild, moderate and severe.</p>
+        <div class="chips">{EFFECTS.map((e) => { const v = f.effects[e.id] ?? 0; return <button type="button" key={e.id} class={`chip lv${v}`} aria-label={`${e.name}: ${LEVELS[v]}`} onClick={() => set({ effects: { ...f.effects, [e.id]: (v + 1) % 4 } })}>{e.name}{v > 0 && <b>{LEVELS[v].toLowerCase()}</b>}</button>; })}</div>
+        {(f.effects.belly ?? 0) >= 3 && <p class="check stop">Severe stomach pain that will not go away can be pancreatitis. Do not wait for the app: call your provider now, or emergency care if you cannot reach them.</p>}
+      </fieldset>
+      <details open={!!(f.waist || f.fat || f.note)}><summary>Waist, body fat, note, another day</summary>
+        <div class="two"><Field label="Waist">{(id) => <Num id={id} value={f.waist} onChange={(v) => set({ waist: v })} unit={s.lengthUnit} />}</Field>
+          <Field label="Body fat" error={badFat ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.fat} onChange={(v) => set({ fat: v })} unit="%" />}</Field></div>
+        <Field label="Note">{(id) => <textarea id={id} rows={2} value={f.note} onInput={(e) => set({ note: e.currentTarget.value })} />}</Field>
+        <Field label="Day">{(id) => <input id={id} type="date" max={day.value} value={d} onChange={(e) => { const v = e.currentTarget.value; if (!v || v > day.value) return; setD(v); setF(init(data.value.body.find((b) => b.id === v && !b.deleted))); }} />}</Field>
+      </details>
+    </Sheet>
+  );
+}

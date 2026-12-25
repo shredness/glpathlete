@@ -1,0 +1,127 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { addDays, daysBetween, fmtDay } from '../core/dates';
+import type { Day } from '../core/types';
+import { num } from '../core/units';
+
+export function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current!;
+    const o = new ResizeObserver(() => setW(el.clientWidth));
+    o.observe(el);
+    setW(el.clientWidth);
+    return () => o.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+type P = { day: Day; v: number };
+const path = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+
+/** Month names, thinned to fit. */
+export function monthTicks(from: Day, to: Day, width: number): Day[] {
+  const out: Day[] = [];
+  let [y, m] = from.split('-').map(Number);
+  for (;;) {
+    m++; if (m > 12) { m = 1; y++; }
+    const d = `${y}-${String(m).padStart(2, '0')}-01`;
+    if (d > to) break;
+    out.push(d);
+  }
+  const step = Math.ceil(out.length / Math.max(1, Math.floor(width / 52)));
+  return out.filter((_, i) => i % step === 0);
+}
+const at = (pts: P[], day: Day): number | null => {
+  let hit: number | null = null;
+  for (const p of pts) { if (p.day <= day) hit = p.v; else break; }
+  return hit;
+};
+
+/**
+ * The picture the app is built around. Both lines leave from 100% on the first day; the space that opens
+ * between them is strength for your size.
+ */
+export function GapChart({ start, end, weight, strength, dots, steps, height = 220 }: { start: Day; end: Day; weight: P[]; strength: P[]; dots: P[]; steps?: { from: Day; to: Day; label: string }[]; height?: number }) {
+  const [ref, w] = useWidth();
+  const [pick, setPick] = useState<Day | null>(null);
+  const span = Math.max(1, daysBetween(start, end));
+  const padR = 76, padL = 6, padT = 14, padB = steps?.length ? 44 : 22;
+  const vals = [1, ...weight.map((p) => p.v), ...strength.map((p) => p.v), ...dots.map((p) => p.v)];
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max(0.012, (hi - lo) * 0.1);
+  lo -= pad; hi += pad;
+  const W = Math.max(0, w - padL - padR), H = height - padT - padB;
+  const x = (d: Day) => padL + (daysBetween(start, d) / span) * W;
+  const y = (v: number) => padT + ((hi - v) / (hi - lo)) * H;
+  const S = strength.map((p) => [x(p.day), y(p.v)] as [number, number]);
+  const B = weight.map((p) => [x(p.day), y(p.v)] as [number, number]);
+  const sEnd = strength.at(-1), wEnd = weight.at(-1);
+  let ys = sEnd ? y(sEnd.v) : 0, yw = wEnd ? y(wEnd.v) : 0;
+  if (sEnd && wEnd && Math.abs(ys - yw) < 34) { const mid = (ys + yw) / 2; const up = ys <= yw ? -1 : 1; ys = mid + up * 17; yw = mid - up * 17; }
+  const gap = S.length > 1 && B.length > 1 ? path(S) + path([...B].reverse()).replace('M', 'L') + 'Z' : '';
+  const move = (e: PointerEvent) => {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    const n = Math.round(((e.clientX - r.left - padL) / W) * span);
+    setPick(addDays(start, Math.max(0, Math.min(span, n))));
+  };
+  const ps = pick ? at(strength, pick) : null, pw = pick ? at(weight, pick) : null;
+  const sum = `${sEnd ? `Strength ${num(sEnd.v * 100, 0)}% of start. ` : ''}${wEnd ? `Bodyweight ${num(wEnd.v * 100, 0)}% of start.` : ''}`;
+  return (
+    <div ref={ref} class="chart gap" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight since you started. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)}>
+          <line class="base" x1={padL} x2={padL + W} y1={y(1)} y2={y(1)} />
+          {monthTicks(start, end, W).filter((d) => x(d) < padL + W - 20).map((d) => <text key={d} class="tick" x={x(d)} y={padT + H + 15}>{fmtDay(d).split(' ')[1]}</text>)}
+          {gap && <path class="fill" d={gap} />}
+          {dots.map((p) => <circle key={p.day} class="dot" cx={x(p.day)} cy={y(p.v)} r="1.6" />)}
+          {B.length > 1 && <path class="lw" d={path(B)} />}
+          {S.length > 1 && <path class="ls" d={path(S)} />}
+          {steps?.map((s, i) => {
+            const a = x(s.from < start ? start : s.from), b = x(s.to > end ? end : s.to);
+            return <g key={i}><rect class={`step s${i % 2}`} x={a + 0.5} y={height - 19} width={Math.max(2, b - a - 1)} height="19" rx="2" />{b - a > s.label.length * 7 + 4 && <text class="steptx" x={(a + b) / 2} y={height - 5.5}>{s.label}</text>}</g>;
+          })}
+          {!pick && sEnd && <g class="end s"><circle cx={x(sEnd.day)} cy={y(sEnd.v)} r="4" /><text x={padL + W + 10} y={ys - 2}><tspan class="v">{num(sEnd.v * 100, 0)}%</tspan><tspan x={padL + W + 10} dy="14">Strength</tspan></text></g>}
+          {!pick && wEnd && <g class="end w"><circle cx={x(wEnd.day)} cy={y(wEnd.v)} r="4" /><text x={padL + W + 10} y={yw - 2}><tspan class="v">{num(wEnd.v * 100, 0)}%</tspan><tspan x={padL + W + 10} dy="14">Weight</tspan></text></g>}
+          {pick && <g class="pick"><line x1={x(pick)} x2={x(pick)} y1={padT} y2={padT + H} />{ps !== null && <circle class="s" cx={x(pick)} cy={y(ps)} r="4" />}{pw !== null && <circle class="w" cx={x(pick)} cy={y(pw)} r="4" />}
+            <text x={padL + W + 10} y={padT + 10}><tspan>{fmtDay(pick)}</tspan>{ps !== null && <tspan class="s" x={padL + W + 10} dy="20">{num(ps * 100, 0)}%</tspan>}{pw !== null && <tspan class="w" x={padL + W + 10} dy="20">{num(pw * 100, 0)}%</tspan>}</text></g>}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+/** A plain line with optional dots. Used for one lift, bodyweight and the level estimate. */
+export function LineChart({ pts, dots, height = 150, label, fmt, marks, area, from, to, zero, mark }: { pts: P[]; dots?: (P & { faint?: boolean })[]; height?: number; label: string; fmt: (v: number) => string; marks?: { day: Day; label?: string }[]; area?: boolean; from?: Day; to?: Day; zero?: boolean; mark?: { v: number; label: string } }) {
+  const [ref, w] = useWidth();
+  const all = [...pts, ...(dots ?? [])];
+  if (!all.length) return <div ref={ref} />;
+  const a = from ?? all.reduce((m, p) => (p.day < m ? p.day : m), all[0].day), b = to ?? all.reduce((m, p) => (p.day > m ? p.day : m), all[0].day);
+  // points can carry an hour as "2026-01-01T06"
+  const pos = (d: Day) => daysBetween(a, d) + (d.length > 10 ? Number(d.slice(11, 13)) / 24 : 0);
+  const span = Math.max(1, pos(b));
+  const vs = [...all.map((p) => p.v), ...(mark ? [mark.v] : [])];
+  let lo = zero ? 0 : Math.min(...vs), hi = Math.max(...vs);
+  if (hi === lo) { hi += Math.abs(hi) * 0.02 || 1; lo -= zero ? 0 : Math.abs(lo) * 0.02 || 1; }
+  const padR = 52, padT = 10, padB = 20, padL = 4;
+  if (!zero) { const p = (hi - lo) * 0.12; lo -= p; } hi += (hi - lo) * 0.08;
+  const W = Math.max(0, w - padL - padR), H = height - padT - padB;
+  const x = (d: Day) => padL + (pos(d) / span) * W, y = (v: number) => padT + ((hi - v) / (hi - lo)) * H;
+  const L = pts.map((p) => [x(p.day), y(p.v)] as [number, number]);
+  const top = Math.max(...vs), low = Math.min(...vs), end = pts.at(-1) ?? dots!.at(-1)!;
+  return (
+    <div ref={ref} class="chart line" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} role="img" aria-label={label}>
+          {[top, zero ? 0 : low].filter((v, i, s) => s.indexOf(v) === i).map((v) => <g key={v}><line class="grid" x1={padL} x2={padL + W} y1={y(v)} y2={y(v)} /><text class="axis" x={padL + W + 6} y={y(v) + 4}>{fmt(v)}</text></g>)}
+          {mark && <g><line class="mark" x1={padL} x2={padL + W} y1={y(mark.v)} y2={y(mark.v)} /></g>}
+          {(span < 45 ? [a, b.slice(0, 10)] : monthTicks(a, b.slice(0, 10), W)).map((d, i, s) => <text key={d + i} class="tick" x={x(d)} y={height - 4} text-anchor={span < 45 && i === s.length - 1 ? 'end' : 'start'}>{span < 45 ? fmtDay(d) : fmtDay(d).split(' ')[1]}</text>)}
+          {marks?.map((m, i) => <g key={i}><line class="shot" x1={x(m.day)} x2={x(m.day)} y1={padT} y2={padT + H} /></g>)}
+          {area && L.length > 1 && <path class="area" d={`${path(L)}L${L.at(-1)![0]} ${y(lo)}L${L[0][0]} ${y(lo)}Z`} />}
+          {dots?.map((p, i) => <circle key={i} class={p.faint ? 'pt faint' : 'pt'} cx={x(p.day)} cy={y(p.v)} r={dots.length > 60 ? 1.8 : 3} />)}
+          {L.length > 1 && <path class="ln" d={path(L)} />}
+          {end && Math.abs(y(end.v) - y(top)) > 13 && Math.abs(y(end.v) - y(zero ? 0 : low)) > 13 && <text class="axis now" x={padL + W + 6} y={y(end.v) + 4}>{fmt(end.v)}</text>}
+        </svg>
+      )}
+    </div>
+  );
+}

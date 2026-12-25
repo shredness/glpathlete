@@ -1,0 +1,165 @@
+/** Everything stored. Weights are kg, volumes mL, times local ("2026-12-25", "2026-12-25T08:00"). */
+export type Day = string;
+export type Stamp = string;
+
+export interface Rec {
+  id: string;
+  /** ms since epoch; the newer copy wins when two backups are merged */
+  updatedAt: number;
+  /** kept as a marker so a deletion survives a merge */
+  deleted?: boolean;
+}
+
+export type DoseUnit = 'mg' | 'mcg' | 'IU';
+export type Route = 'injection' | 'nasal' | 'oral' | 'topical';
+
+export interface Schedule {
+  every: 'days' | 'weekdays' | 'asNeeded';
+  /** every n days, counted from the step's start */
+  n: number;
+  /** 0 = Sunday */
+  days: number[];
+  times: string[];
+  /** days on, then days off, counted from the step's start */
+  cycle?: { on: number; off: number };
+}
+
+/** A dose and schedule from a date. A dose change is a new step, so the past is never rewritten. */
+export interface Step {
+  id: string;
+  from: Day;
+  amount: number;
+  schedule: Schedule;
+}
+
+export interface Protocol extends Rec {
+  name: string;
+  compoundId: string | null;
+  route: Route;
+  unit: DoseUnit;
+  steps: Step[];
+  /** last day it applies, or null while running */
+  endDate: Day | null;
+  color: number;
+  notes?: string;
+}
+
+export interface Dose extends Rec {
+  protocolId: string;
+  at: Stamp;
+  /** the planned slot this answers: "2026-12-25#0" */
+  slot?: string;
+  status: 'taken' | 'skipped';
+  amount: number;
+  unit: DoseUnit;
+  site?: string;
+  vialId?: string;
+  reason?: string;
+  note?: string;
+}
+
+export interface Vial extends Rec {
+  protocolId: string;
+  /** total in the vial, in the protocol's unit family */
+  amount: number;
+  unit: DoseUnit;
+  /** other compounds in a blend, for the record; the dose counts `amount` */
+  blend?: { name: string; amount: number; unit: DoseUnit }[];
+  waterMl: number | null;
+  mixedOn: Day | null;
+  useWithinDays: number | null;
+  expiresOn?: Day | null;
+  finishedOn?: Day | null;
+  /** correction for waste, in the vial's unit; positive means less left */
+  lost: number;
+  batch?: string;
+  cost?: number;
+  addedOn: Day;
+}
+
+export interface WorkSet {
+  kg: number;
+  reps: number;
+  /** reps left in the tank */
+  rir?: number;
+  warm?: boolean;
+  done: boolean;
+}
+export interface Entry {
+  exerciseId: string;
+  sets: WorkSet[];
+  note?: string;
+}
+export interface Workout extends Rec {
+  name: string;
+  start: Stamp;
+  end?: Stamp;
+  /** a planned light day: kept in the log, left out of strength */
+  easy?: boolean;
+  entries: Entry[];
+  note?: string;
+  source?: string;
+}
+
+export type LiftKind = 'weight' | 'bodyweight' | 'assisted';
+export interface Exercise extends Rec {
+  name: string;
+  area: string;
+  kind: LiftKind;
+  /** share of bodyweight moved, for bodyweight lifts */
+  share?: number;
+}
+export interface Routine extends Rec {
+  name: string;
+  items: { exerciseId: string; sets: number; reps: number }[];
+  order: number;
+}
+
+/** id is the day */
+export interface BodyDay extends Rec {
+  kg?: number;
+  waistCm?: number;
+  fatPct?: number;
+  proteinG?: number;
+  /** 1 to 5 */
+  energy?: number;
+  /** 0 none, 1 mild, 2 moderate, 3 severe */
+  effects?: Record<string, number>;
+  note?: string;
+}
+
+export interface Settings extends Rec {
+  weightUnit: 'lb' | 'kg';
+  lengthUnit: 'in' | 'cm';
+  /** the day "since you started" counts from */
+  startDay: Day | null;
+  proteinGoal: number | null;
+  barrel: BarrelId;
+  tested: boolean;
+  theme: 'auto' | 'light' | 'dark';
+  restSec: number;
+  lastBackup: Day | null;
+  /** first record made on this device, for the backup nudge */
+  firstUse: Day | null;
+  /** the protocol whose doses strength is compared with */
+  mainProtocolId: string | null;
+  dismissed: Record<string, Day>;
+  sample: boolean;
+  onboarded: boolean;
+  calendarNames: boolean;
+}
+
+export type BarrelId = 'u100-30' | 'u100-50' | 'u100-100' | 'u40-100';
+
+export interface Data {
+  settings: Settings;
+  protocols: Protocol[];
+  doses: Dose[];
+  vials: Vial[];
+  workouts: Workout[];
+  exercises: Exercise[];
+  routines: Routine[];
+  body: BodyDay[];
+}
+export type Collection = Exclude<keyof Data, 'settings'>;
+export const COLLECTIONS: Collection[] = ['protocols', 'doses', 'vials', 'workouts', 'exercises', 'routines', 'body'];

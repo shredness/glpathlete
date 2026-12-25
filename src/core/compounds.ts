@@ -1,0 +1,169 @@
+import type { Route } from './types';
+
+export type Approval = 'approved' | 'investigational' | 'unapproved';
+export type Sport = 'prohibited' | 'monitored' | 'unapproved' | 'unlisted';
+export interface Compound {
+  id: string;
+  name: string;
+  aka: string[];
+  what: string;
+  approval: Approval;
+  approvalNote: string;
+  /** hours; null when nobody has measured it in people */
+  halfLife: number | null;
+  tmax?: number;
+  halfLifeNote: string;
+  source?: { label: string; url: string };
+  sport: Sport;
+  sportNote: string;
+  /** what the US label says about a late dose */
+  late?: { text: string; label: string; url: string };
+  route?: Route;
+  unit?: 'mg' | 'mcg' | 'IU';
+}
+
+/** When approval and sport status were last checked. Shown in the app: both change. */
+export const CHECKED = '2026-12-25';
+export const USADA = 'https://www.usada.org/spirit-of-sport/athlete-advisory-2027-prohibited-list/';
+export const GLOBAL_DRO = 'https://www.globaldro.com';
+
+const TEICHMAN = { label: 'Teichman 2006, phase 1', url: 'https://doi.org/10.1210/jc.2005-1536' };
+const WEGOVY = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/215256s031lbl218316s003lbl.pdf';
+const ZEPBOUND = 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806Orig1s050lbl.pdf';
+const S0 = 'Not named, but the list prohibits any drug with no approval for human use anywhere (S0). Treat it as prohibited until you have checked.';
+const NONE = 'No human half-life has been published that we could find, so no curve is drawn.';
+
+export const COMPOUNDS: Compound[] = [
+  {
+    id: 'semaglutide', name: 'Semaglutide', aka: ['Wegovy', 'Ozempic', 'Rybelsus', 'sema'], what: 'GLP-1 agonist, usually weekly.',
+    approval: 'approved', approvalNote: 'FDA approved (Wegovy, Ozempic). Compounded versions are not.',
+    halfLife: 168, tmax: 48, halfLifeNote: 'About a week, from the Wegovy label. Peak one to three days after a shot.', source: { label: 'Wegovy label', url: WEGOVY },
+    sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
+    late: { text: 'If the next dose is more than 2 days away, take the missed one as soon as you can. If it is less than 2 days away, skip it. After two or more missed in a row, the label mentions restarting at a lower dose: ask your prescriber.', label: 'Wegovy label', url: WEGOVY },
+  },
+  {
+    id: 'tirzepatide', name: 'Tirzepatide', aka: ['Zepbound', 'Mounjaro', 'tirz'], what: 'GIP and GLP-1 agonist, usually weekly.',
+    approval: 'approved', approvalNote: 'FDA approved (Zepbound, Mounjaro). Compounded versions are not.',
+    halfLife: 130, tmax: 24, halfLifeNote: 'About 5 to 6 days, from the Zepbound label. Peak about a day after a shot.', source: { label: 'Zepbound label', url: ZEPBOUND },
+    sport: 'monitored', sportNote: 'On the WADA monitoring programme. Not prohibited.',
+    late: { text: 'Take a missed dose within 4 days (96 hours). After that, skip it and take the next one on its usual day. Keep at least 3 days (72 hours) between doses.', label: 'Zepbound label', url: ZEPBOUND },
+  },
+  {
+    id: 'retatrutide', name: 'Retatrutide', aka: ['reta', 'LY3437943'], what: 'GIP, GLP-1 and glucagon agonist in phase 3 trials, usually weekly.',
+    approval: 'investigational', approvalNote: 'Not approved anywhere. Outside a trial there is no approved product to compare a vial with.',
+    halfLife: 144, tmax: 30, halfLifeNote: 'About 6 days, from the phase 1b study. Peak half a day to two days after a shot.', source: { label: 'Urva 2022, phase 1b', url: 'https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(22)02033-5/abstract' },
+    sport: 'unapproved', sportNote: S0,
+  },
+  {
+    id: 'cagrilintide', name: 'Cagrilintide', aka: ['cagri', 'CagriSema'], what: 'Long-acting amylin analogue, usually weekly.',
+    approval: 'investigational', approvalNote: 'On its own, not approved. Combined with semaglutide it was approved by the FDA in December 2026.',
+    halfLife: 177, tmax: 24, halfLifeNote: 'Between 159 and 195 hours in the first human study.', source: { label: 'Enebo 2021, phase 1b', url: 'https://pubmed.ncbi.nlm.nih.gov/33894838/' },
+    sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
+  },
+  {
+    id: 'liraglutide', name: 'Liraglutide', aka: ['Saxenda', 'Victoza'], what: 'GLP-1 agonist, taken daily.',
+    approval: 'approved', approvalNote: 'FDA approved (Saxenda, Victoza).',
+    halfLife: 13, tmax: 10, halfLifeNote: 'About 13 hours, from the Victoza label.', source: { label: 'Victoza label', url: 'https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=5a9ef4ea-c76a-4d34-a604-27c5b505f5a4' },
+    sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
+  },
+  {
+    id: 'bpc-157', name: 'BPC-157', aka: ['body protection compound'], what: 'Synthetic peptide sold for tendon and gut healing. Nearly all evidence is from animals.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.',
+    halfLife: null, halfLifeNote: 'Under 30 minutes in animals. ' + NONE, source: { label: 'Vasireddi 2025, systematic review', url: 'https://doi.org/10.1177/15563316251355551' },
+    sport: 'prohibited', sportNote: 'Named under S0, prohibited at all times.', unit: 'mcg',
+  },
+  {
+    id: 'tb-500', name: 'TB-500', aka: ['thymosin beta-4', 'TB4'], what: 'Fragment of thymosin beta-4, sold for tissue repair.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.', halfLife: null, halfLifeNote: NONE,
+    sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.',
+  },
+  {
+    id: 'ghk-cu', name: 'GHK-Cu', aka: ['copper peptide'], what: 'Copper-binding tripeptide, sold for skin and wound healing.',
+    approval: 'unapproved', approvalNote: 'Used in cosmetics. Not approved for injection.', halfLife: null, halfLifeNote: NONE,
+    sport: 'unapproved', sportNote: S0,
+  },
+  {
+    id: 'kpv', name: 'KPV', aka: [], what: 'Three amino acids from alpha-MSH, sold for inflammation.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.', halfLife: null, halfLifeNote: NONE,
+    sport: 'unapproved', sportNote: S0, unit: 'mcg',
+  },
+  {
+    id: 'cjc-1295-dac', name: 'CJC-1295 with DAC', aka: ['CJC'], what: 'Long-acting GHRH analogue. Raises growth hormone and IGF-1.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.',
+    halfLife: 166, tmax: 24, halfLifeNote: 'Between 5.8 and 8.1 days in healthy adults.', source: TEICHMAN,
+    sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.',
+  },
+  {
+    id: 'cjc-1295', name: 'CJC-1295 without DAC', aka: ['mod GRF 1-29', 'CJC no DAC'], what: 'Short-acting GHRH analogue. Raises growth hormone.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.', halfLife: null, halfLifeNote: 'Often given as 30 minutes, without a human study behind it that we could find.',
+    sport: 'prohibited', sportNote: 'GHRH analogues are prohibited at all times under S2.', unit: 'mcg',
+  },
+  {
+    id: 'ipamorelin', name: 'Ipamorelin', aka: ['ipa'], what: 'Growth hormone secretagogue.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.',
+    halfLife: 2, tmax: 0.5, halfLifeNote: 'About 2 hours in healthy men.', source: { label: 'Gobburu 1999', url: 'https://doi.org/10.1023/a:1018955126402' },
+    sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.', unit: 'mcg',
+  },
+  {
+    id: 'sermorelin', name: 'Sermorelin', aka: ['GRF 1-29'], what: 'GHRH analogue. Raises growth hormone.',
+    approval: 'unapproved', approvalNote: 'The approved product was withdrawn from sale. Compounded today.', halfLife: null, halfLifeNote: 'Minutes, so a curve would say nothing.',
+    sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.', unit: 'mcg',
+  },
+  {
+    id: 'tesamorelin', name: 'Tesamorelin', aka: ['Egrifta', 'tesa'], what: 'GHRH analogue. Raises growth hormone.',
+    approval: 'approved', approvalNote: 'FDA approved for abdominal fat in people with HIV (Egrifta).',
+    halfLife: 0.19, tmax: 0.15, halfLifeNote: 'About 11 minutes, from the Egrifta WR label.', source: { label: 'Egrifta WR label', url: 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/022505s020lbl.pdf' },
+    sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.',
+  },
+  {
+    id: 'hgh', name: 'Growth hormone', aka: ['HGH', 'somatropin', '191aa', 'GH'], what: 'Human growth hormone, usually measured in IU.',
+    approval: 'approved', approvalNote: 'FDA approved for specific conditions, not for performance.', halfLife: null, halfLifeNote: 'A few hours, varying by product, so a curve would say little.',
+    sport: 'prohibited', sportNote: 'Prohibited at all times under S2.', unit: 'IU',
+  },
+  {
+    id: 'aod-9604', name: 'AOD-9604', aka: ['HGH fragment 176-191'], what: 'Fragment of growth hormone, sold for fat loss.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.', halfLife: null, halfLifeNote: NONE,
+    sport: 'prohibited', sportNote: 'Named under S2, prohibited at all times.', unit: 'mcg',
+  },
+  {
+    id: 'mots-c', name: 'MOTS-c', aka: [], what: 'Mitochondrial peptide that activates AMPK.',
+    approval: 'unapproved', approvalNote: 'Not approved for human use.', halfLife: null, halfLifeNote: NONE,
+    sport: 'prohibited', sportNote: 'Named under S4, prohibited at all times.',
+  },
+  {
+    id: 'ss-31', name: 'SS-31', aka: ['elamipretide', 'Forzinity'], what: 'Mitochondrial peptide.',
+    approval: 'approved', approvalNote: 'FDA approved for Barth syndrome (Forzinity, 2025). Research vials are not that product.', halfLife: null, halfLifeNote: 'Hours. We have not confirmed a figure against the label, so no curve is drawn.',
+    sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
+  },
+  {
+    id: 'thymosin-a1', name: 'Thymosin alpha-1', aka: ['TA1', 'Zadaxin'], what: 'Immune peptide.',
+    approval: 'unapproved', approvalNote: 'Approved in some countries, not in the US.', halfLife: null, halfLifeNote: 'Around 2 hours, so a curve would say little.',
+    sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
+  },
+  {
+    id: 'selank', name: 'Selank', aka: [], what: 'Peptide sold for anxiety, usually a nasal spray.',
+    approval: 'unapproved', approvalNote: 'Not approved in the US.', halfLife: null, halfLifeNote: NONE, sport: 'unapproved', sportNote: S0, route: 'nasal', unit: 'mcg',
+  },
+  {
+    id: 'semax', name: 'Semax', aka: [], what: 'Peptide sold for focus, usually a nasal spray.',
+    approval: 'unapproved', approvalNote: 'Not approved in the US.', halfLife: null, halfLifeNote: NONE, sport: 'unapproved', sportNote: S0, route: 'nasal', unit: 'mcg',
+  },
+  {
+    id: 'pt-141', name: 'PT-141', aka: ['bremelanotide', 'Vyleesi'], what: 'Melanocortin agonist, taken as needed.',
+    approval: 'approved', approvalNote: 'FDA approved for low desire in premenopausal women (Vyleesi).', halfLife: null, halfLifeNote: 'Under 3 hours, so a curve would say little.',
+    sport: 'unlisted', sportNote: 'Not named by the sources we checked. Ask before you compete.',
+  },
+];
+export const compound = (id: string | null): Compound | null => (id ? COMPOUNDS.find((c) => c.id === id) ?? null : null);
+export function findCompounds(q: string): Compound[] {
+  const t = q.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!t) return COMPOUNDS;
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const score = (c: Compound) => {
+    const names = [c.name, ...c.aka].map(norm);
+    return names.some((n) => n.startsWith(t)) ? 0 : names.some((n) => n.includes(t)) ? 1 : 2;
+  };
+  return COMPOUNDS.map((c) => [score(c), c] as const).filter(([s]) => s < 2).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+}
+export const SPORT_WORD: Record<Sport, string> = { prohibited: 'Prohibited in tested sport', monitored: 'Monitored, not prohibited', unapproved: 'Treat as prohibited', unlisted: 'Not named: check first' };
+export const APPROVAL_WORD: Record<Approval, string> = { approved: 'Approved medicine', investigational: 'In trials, not approved', unapproved: 'Not approved' };

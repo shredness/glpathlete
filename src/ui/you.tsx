@@ -1,0 +1,67 @@
+import { useState } from 'preact/hooks';
+import { fmtDay, relDay } from '../core/dates';
+import { startDay } from '../core/insight';
+import { BARRELS } from '../core/mix';
+import { BASE_AFTER, BASE_BEFORE, HOLD, MAX_REPS, RECENT_DAYS } from '../core/strength';
+import { CHECKED, USADA } from '../core/compounds';
+import type { BarrelId } from '../core/types';
+import { data, day, eraseAll, loadSample, setSettings, settings, storage } from '../store';
+import { ask, Field, Icon, Link, Num, Seg, Switch, toast } from './bits';
+import { BackupSheet, CalendarSheet, exportCsv, ImportSheet, RestoreSheet } from './files';
+import { go } from './route';
+import { setDraft } from './workout';
+import pkg from '../../package.json';
+
+export function You() {
+  const s = settings.value, d = data.value;
+  const [open, setOpen] = useState<'backup' | 'restore' | 'calendar' | 'import' | null>(null);
+  const start = startDay(d);
+  const close = () => setOpen(null);
+  const Row = ({ t, sub, onClick }: { t: string; sub?: string; onClick: () => void }) => <li><button type="button" class="line" onClick={onClick}><span class="grow"><b>{t}</b>{sub && <small>{sub}</small>}</span><Icon n="next" size={18} /></button></li>;
+  return (
+    <main>
+      <div class="pagetitle"><h1>You</h1></div>
+      <div class="cols">
+        <section class="block"><h2>Your data</h2><p class="hint">Everything stays on this device. There is no account, so a backup is yours to make.</p>
+          <ul class="rows">{!s.sample && <Row t="Back up" sub={s.lastBackup ? `Last one ${relDay(s.lastBackup, day.value)}` : 'No backup yet'} onClick={() => setOpen('backup')} />}<Row t="Restore or merge a backup" sub="Move to a new phone, or join two" onClick={() => setOpen('restore')} /><Row t="Import from Hevy, Strong or a spreadsheet" onClick={() => setOpen('import')} /><Row t="Reminders in your calendar" sub="They fire even with the app closed" onClick={() => setOpen('calendar')} /></ul>
+          <div class="stack row wrap"><button type="button" class="btn ghost small" onClick={() => exportCsv('workouts')}>Workouts CSV</button><button type="button" class="btn ghost small" onClick={() => exportCsv('doses')}>Doses CSV</button><button type="button" class="btn ghost small" onClick={() => exportCsv('body')}>Check-ins CSV</button></div>
+        </section>
+        <section class="block"><h2>Preferences</h2>
+          <Seg label="Weights in" value={s.weightUnit} onChange={(v) => setSettings({ weightUnit: v, lengthUnit: v === 'lb' ? 'in' : 'cm' })} options={[{ v: 'lb', l: 'Pounds' }, { v: 'kg', l: 'Kilos' }]} />
+          <Field label="Your start day" hint={s.startDay ? 'Strength and weight are measured from here.' : start ? `Using ${fmtDay(start, '1999')}, your first dose or first entry.` : 'Strength and weight are measured from here.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" max={day.value} value={s.startDay ?? start ?? ''} onChange={(e) => setSettings({ startDay: e.currentTarget.value || null })} />}</Field>
+          {s.startDay && <button type="button" class="link" onClick={() => setSettings({ startDay: null })}>Use my first dose instead</button>}
+          <Field label="Protein target" hint={<>Yours to set. A 2026 review for people on these drugs suggests 1.2 to 1.6 g per kg of bodyweight a day, unless you have kidney disease. <Link href="https://doi.org/10.1016/j.clnesp.2026.103305">Source</Link></>}>{(id, h) => <Num id={id} describedBy={h} int value={s.proteinGoal} onChange={(v) => { if (v === null || (v >= 20 && v <= 400)) void setSettings({ proteinGoal: v }); }} unit="g" />}</Field>
+          <Field label="Syringe">{(id) => <select id={id} value={s.barrel} onChange={(e) => setSettings({ barrel: e.currentTarget.value as BarrelId })}>{BARRELS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}</Field>
+          <Field label="Rest between sets">{(id) => <select id={id} value={String(s.restSec)} onChange={(e) => setSettings({ restSec: Number(e.currentTarget.value) })}>{[[0, 'No timer'], [60, '1 minute'], [90, '1:30'], [120, '2 minutes'], [150, '2:30'], [180, '3 minutes'], [240, '4 minutes'], [300, '5 minutes']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}</Field>
+          <Switch label="I compete in a drug-tested sport" hint="Shows whether each compound is prohibited when you add it." on={s.tested} onChange={(v) => setSettings({ tested: v })} />
+          <Seg label="Appearance" value={s.theme} onChange={(v) => setSettings({ theme: v })} options={[{ v: 'auto', l: 'As device' }, { v: 'light', l: 'Light' }, { v: 'dark', l: 'Dark' }]} />
+        </section>
+        <section class="block"><h2>About</h2><p>glpathlete records what you do. It does not recommend doses, and it is not medical advice.</p>
+          <ul class="rows"><Row t="How it works things out" sub="Every rule, limit and source" onClick={() => go('method')} />{!s.sample && !d.doses.length && !d.workouts.length && <Row t="Look around with sample data" onClick={() => ask({ title: 'Load sample data?', body: 'An invented lifter, 20 weeks in. You can clear it at any time.', yes: 'Load it', run: async () => { await loadSample(); go('today'); } })} />}<Row t={s.sample ? 'Clear the sample and start' : 'Erase everything'} onClick={() => ask(s.sample ? { title: 'Start your own log?', body: 'The sample data goes. Nothing of yours is in it.', yes: 'Start fresh', run: async () => { setDraft(null); await eraseAll(); go('today'); } } : { title: 'Erase everything?', body: 'Every dose, vial, workout and check-in on this device. Only a backup file could bring them back.', yes: 'Erase it all', danger: true, run: async () => { setDraft(null); await eraseAll(); toast('Everything erased'); go('today'); } })} /></ul>
+          <p class="hint">Version {pkg.version}. {storage.value === 'memory' ? 'This browser is not letting the app store anything, so entries vanish when you close it.' : ''}</p>
+        </section>
+      </div>
+      {open === 'backup' && <BackupSheet onClose={close} />}{open === 'restore' && <RestoreSheet onClose={close} />}{open === 'calendar' && <CalendarSheet onClose={close} />}{open === 'import' && <ImportSheet onClose={close} />}
+    </main>
+  );
+}
+
+export function Method() {
+  return (
+    <main class="prose">
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : go('you'))}><Icon n="back" /></button><div class="grow"><h1>How it works things out</h1></div></header>
+      <h2>Strength</h2>
+      <p>Each working set is turned into the one-rep max it points to: weight × (1 + reps ÷ 30). If you log how many reps you had left, they count as reps, so an easy set of five is not read as a weak one. Sets over {MAX_REPS} reps are left out, because the estimate falls apart there.</p>
+      <p>Your start is the best of the four weeks around your start day, from {BASE_BEFORE} days before to {BASE_AFTER} days after. A lift you pick up later starts from its own first two sessions. Now is the best of the last {RECENT_DAYS} days. If you match or beat your old best set outright, that settles it, whatever the formula says.</p>
+      <p>Within {HOLD * 100}% either way is “holding”, since strength moves about that much from day to day. The headline is the middle result of all your lifts, so one bad one cannot sink it and one great one cannot hide the rest. Sessions marked easy, warm-up sets and unticked sets never count.</p>
+      <p>For pull-ups, dips and push-ups, your bodyweight that day is part of the load. Losing weight makes them easier, and that is shown as strength for your size, not as new strength.</p>
+      <p>This is strength in the lifts you log. It is not a measurement of muscle: only a scan can estimate that.</p>
+      <h2>Bodyweight</h2><p>The line smooths your weigh-ins over about a week, so water and meals do not steer it. The weekly rate is a straight line through the last four weeks, and needs four weigh-ins across two of them.</p>
+      <h2>Days after your shot</h2><p>Each lift is compared with the same lift on other days after a shot, close in time, so getting stronger does not favour any day. It needs three sessions per day before it shows anything, and says so when your schedule makes a comparison impossible.</p>
+      <h2>Drawing a dose</h2><p>Volume is dose ÷ amount in the vial × water added. A U-100 syringe has 100 units to a millilitre, a U-40 has 40. The app stops you when a dose is more than the vial holds, does not fit the syringe, or is five times your last one or more. mg and IU are never converted into each other.</p>
+      <h2>Estimated level</h2><p>A standard one-compartment model with the half-life and peak time from a drug label or a human study. It describes an average person. Where nobody has published a human half-life, or it is only hours, no curve is drawn.</p>
+      <h2>What it will not do</h2><p>It will not suggest a dose, say a dose is safe, check compounds against each other, or say a dose caused a change. For most of these compounds the human evidence to do that does not exist.</p>
+      <h2>Sources</h2><ul><li><Link href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/217806Orig1s050lbl.pdf">Zepbound label</Link>, <Link href="https://pi.lilly.com/us/zepbound-us-mg.pdf">medication guide</Link> and <Link href="https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/215256s031lbl218316s003lbl.pdf">Wegovy label</Link></li><li><Link href="https://www.fda.gov/drugs/human-drug-compounding/fda-alerts-health-care-providers-compounders-and-patients-dosing-errors-associated-compounded">FDA on dosing errors with compounded semaglutide</Link></li><li>From PubMed: <Link href="https://doi.org/10.1111/dom.70666">lean mass across 20 trials</Link>, <Link href="https://doi.org/10.1111/eci.70155">muscle health on incretin drugs</Link>, <Link href="https://doi.org/10.1016/j.clnesp.2026.103305">protein on incretin drugs</Link></li><li><Link href={USADA}>USADA on the 2027 Prohibited List</Link>, checked {fmtDay(CHECKED, '1999')}</li></ul>
+    </main>
+  );
+}

@@ -1,0 +1,63 @@
+import { useMemo, useState } from 'preact/hooks';
+import { effectName, rate, trend, weighIns } from '../core/body';
+import { addDays, fmtDay } from '../core/dates';
+import { byDose, mainProtocol, SHOT_MIN, shotWeek } from '../core/insight';
+import { isRunning } from '../core/schedule';
+import { HOLD, RECENT_DAYS } from '../core/strength';
+import { fromKg, num, showDose, withKg } from '../core/units';
+import { data, day, setSettings, settings, view } from '../store';
+import { Icon } from './bits';
+import { LineChart } from './charts';
+import { go } from './route';
+import { explain, VERDICT } from './train';
+import { Hero } from './today';
+
+const pct = (r: number) => `${r > 1 ? '+' : r < 1 ? '−' : ''}${num(Math.abs(r - 1) * 100, 0)}%`;
+export function Progress() {
+  const d = data.value, t = day.value, o = view.value, u = settings.value.weightUnit;
+  const p = mainProtocol(d);
+  const [allLifts, setAll] = useState(false);
+  const rows = useMemo(() => (o && p ? byDose(d, p, o) : []), [d, o, p]);
+  const sw = useMemo(() => (o && p ? shotWeek(d, p, o.map, t) : null), [d, o, p, t]);
+  const pts = weighIns(d.body), r = rate(pts, t);
+  const choices = d.protocols.filter((x) => !x.deleted);
+  const lifts = o?.strength.lifts ?? [];
+  const known = lifts.filter((l) => l.verdict !== 'unclear').sort((a, b) => a.ratio! - b.ratio!), unknown = lifts.filter((l) => l.verdict === 'unclear');
+  const maxDev = Math.max(0.1, ...known.map((l) => Math.abs(l.ratio! - 1)));
+  const lastFrom = pts.length && pts[0].day < addDays(t, -400) ? addDays(t, -400) : undefined;
+  const recentPts = lastFrom ? pts.filter((x) => x.day >= lastFrom) : pts;
+  return (
+    <main>
+      <div class="pagetitle"><h1>Progress</h1><button type="button" class="link" onClick={() => go('report')}>Report for your clinician</button></div>
+      <Hero tall />
+      <section class="block"><div class="bh"><h2>What each dose did</h2>{choices.length > 1 && <select aria-label="Compare by" class="small" value={p?.id} onChange={(e) => setSettings({ mainProtocolId: e.currentTarget.value })}>{choices.map((c) => <option key={c.id} value={c.id}>{c.name}{isRunning(c, t) ? '' : ' (stopped)'}</option>)}</select>}</div>
+        {!rows.length ? <p class="empty">Add a peptide with its doses, and each one gets a row: what your weight, your lifts and your side effects did while you were on it.</p> : (<>
+          <div class="scroll"><table class="dosetable"><thead><tr><th scope="col">Dose</th><th scope="col">Weeks</th><th scope="col">Weight</th><th scope="col">Strength</th><th scope="col">Protein</th><th scope="col">Felt</th></tr></thead>
+            <tbody>{rows.map((x) => <tr key={x.step.id} class={x.current ? 'now' : ''}><th scope="row">{showDose(x.step.amount, p!.unit)}<small>{x.current ? 'now' : fmtDay(x.from, t)}</small></th><td>{num(x.days / 7, 0)}</td>
+              <td>{x.kg === null ? '–' : `${x.kg > 0 ? '+' : '−'}${withKg(Math.abs(x.kg), u)}`}{x.pctPerWeek !== null && <small>{num(Math.abs(x.pctPerWeek), 1)}% a week</small>}</td>
+              <td class={x.strength === null ? '' : x.strength < 1 - HOLD ? 'below' : 'held'}>{x.strength === null ? '–' : Math.abs(x.strength - 1) <= HOLD ? 'Held' : pct(x.strength)}<small>{x.sessions} sessions</small></td>
+              <td>{x.protein === null ? '–' : `${num(x.protein, 0)} g`}</td><td class="felt">{x.effects.length ? x.effects.map((e) => `${effectName(e.id)}, ${e.days} ${e.days === 1 ? 'day' : 'days'}`).join('. ') : '–'}</td></tr>)}</tbody></table></div>
+          <p class="hint">What happened while you were on each dose. That is not the same as the dose causing it: training, food and time changed too. Side effects count days logged as moderate or severe.</p></>)}
+      </section>
+      <div class="cols">
+        <section class="block"><div class="bh"><h2>Your lifts</h2></div>
+          {!lifts.length && <p class="empty">Lifts show up here after two sessions each.</p>}
+          <ul class="lifts">{known.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><span class="lname"><b>{l.exercise.name}</b><small>{explain(l)}</small></span>
+            <span class={`dev ${l.verdict}`} aria-hidden="true"><i style={l.ratio! >= 1 ? { left: '50%', width: `${((l.ratio! - 1) / maxDev) * 50}%` } : { right: '50%', width: `${((1 - l.ratio!) / maxDev) * 50}%` }} /></span>
+            <span class={`lv ${l.verdict}`}><b>{Math.round((l.ratio! - 1) * 100) === 0 ? '0%' : pct(l.ratio!)}</b><small>{VERDICT[l.verdict]}</small></span></button></li>)}</ul>
+          {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}
+          {known.length > 0 && <p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Lowest first, because that is where to look.</p>}
+        </section>
+        {p && sw && <section class="block"><div class="bh"><h2>Days after your shot</h2></div>
+          <div class="shotweek">{sw.days.map((x) => { const top = Math.max(0.03, ...sw.days.map((y) => Math.abs((y.score ?? 1) - 1))); const v = (x.score ?? 1) - 1; return <div key={x.day} class={x.score === null ? 'none' : ''}><span class="up">{x.score !== null && v >= 0 && <i style={{ height: `${(v / top) * 100}%` }} />}</span><span class="down">{x.score !== null && v < 0 && <i style={{ height: `${(-v / top) * 100}%` }} />}</span><b>{x.day === 0 ? 'Shot' : `+${x.day}`}</b><small>{x.score !== null ? pct(x.score) : `${x.sessions} of ${SHOT_MIN}`}</small><em class={x.felt === null ? '' : x.felt >= 1.5 ? 'f3' : x.felt >= 0.7 ? 'f2' : x.felt > 0.15 ? 'f1' : 'f0'} title="Side effects" /></div>; })}</div>
+          <p>{sw.ready ? (sw.spread >= 0.02 ? `Your sessions run flattest ${sw.worst!.day === 0 ? 'on shot day' : sw.worst!.day === 1 ? 'the day after your shot' : `${sw.worst!.day} days after your shot`}, ${num(sw.spread * 100, 0)}% under your best day${sw.best!.day === 0 ? ', which is shot day itself' : `, which is ${sw.best!.day === 1 ? 'the day after' : `${sw.best!.day} days after`}`}.` : 'No day stands out. Your sessions hold up all week.')
+            : sw.fixed ? 'Each of your lifts always falls on the same day after a shot, so there is nothing to compare it with. Swap two training days for a few weeks and this can tell you.' : `This needs ${SHOT_MIN} sessions on at least two different days after a shot.`}</p>
+          <p class="hint">Bars compare each lift with the same lift on other days of the week, within two and a half weeks. Dots get darker with stronger side effects.</p></section>}
+        <section class="block"><div class="bh"><h2>Bodyweight</h2>{r && <span class="tag">{r.kgPerWeek < 0 ? '−' : '+'}{withKg(Math.abs(r.kgPerWeek), u)} a week</span>}</div>
+          {recentPts.length < 2 ? <p class="empty">Two weigh-ins draw the first line.</p> : <><LineChart label="Bodyweight" height={170} pts={trend(recentPts).map((x) => ({ day: x.day, v: fromKg(x.kg, u) }))} dots={recentPts.map((x) => ({ day: x.day, v: fromKg(x.kg, u) }))} fmt={(v) => num(v, 0)} /><p class="hint">Dots are weigh-ins, the line smooths them.{r ? ` The rate is ${num(Math.abs(r.pctPerWeek), 1)}% of your bodyweight a week, over four weeks.` : ' A weekly rate shows after four weigh-ins across two weeks.'}</p></>}
+        </section>
+      </div>
+      <p><button type="button" class="link" onClick={() => go('method')}>How all of this is worked out</button></p>
+    </main>
+  );
+}

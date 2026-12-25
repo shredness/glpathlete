@@ -1,0 +1,122 @@
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { parseNum } from '../core/units';
+
+const PATHS: Record<string, string> = {
+  today: 'M4 6.5h16M4 12h10M4 17.5h7M16 16.5l2 2 3.5-4',
+  train: 'M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12',
+  vial: 'M8 3h8M9 3v4.5L7.5 10v9A2 2 0 0 0 9.5 21h5a2 2 0 0 0 2-2v-9L15 7.500V3M7.5 14h9',
+  progress: 'M4 5c5 0 7 1 16 0M4 5c5 3 8 8 16 13M20 5v13',
+  you: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.500c.8-4 3.8-6 7.5-6s6.7 2 7.5 6',
+  plus: 'M12 5v14M5 12h14', check: 'M5 12.500l4.5 4.500L19 7.5', x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
+  more: 'M5 12h.01M12 12h.01M19 12h.01', alert: 'M12 8v5M12 16.500v.01M12 3l9.5 17h-19Z', star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.500L4 9.700l5.6-.700Z',
+  clock: 'M12 7v5l3.5 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13', up: 'M12 19V5M6 11l6-6 6 6', edit: 'M4 20l1-4L16.5 4.500l3 3L8 19Z',
+};
+export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
+  <svg class="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'more' ? 3 : 1.9} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
+);
+
+export function Sheet({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const el = ref.current!;
+    const back = document.activeElement as HTMLElement | null;
+    if (!el.open) el.showModal();
+    return () => { if (el.open) el.close(); back?.focus?.(); };
+  }, []);
+  return (
+    <dialog ref={ref} class={`sheet${wide ? ' wide' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
+      <div class="sheet-in">
+        <header class="sheet-head"><h2 id={id} tabIndex={-1} autofocus>{title}</h2><button class="icon" type="button" aria-label="Close" onClick={onClose}><Icon n="x" /></button></header>
+        <div class="sheet-body">{children}</div>
+        {foot && <footer class="sheet-foot">{foot}</footer>}
+      </div>
+    </dialog>
+  );
+}
+
+export function Field({ label, hint, error, children }: { label: string; hint?: ComponentChildren; error?: string | null; children: (id: string, describedBy?: string) => JSX.Element }) {
+  const id = useId();
+  const h = `${id}-h`;
+  return (
+    <div class="field">
+      <label for={id}>{label}</label>
+      {children(id, hint || error ? h : undefined)}
+      {(error || hint) && <p id={h} class={error ? 'err' : 'hint'} role={error ? 'alert' : undefined}>{error || hint}</p>}
+    </div>
+  );
+}
+
+/** Keeps what was typed as text, so "7." and "7,5" survive, and reports a number or null. */
+export function Num({ value, onChange, id, label, unit, placeholder, describedBy, big, int, onBlur }: { value: number | null | undefined; onChange: (n: number | null) => void; id?: string; label?: string; unit?: string; placeholder?: string; describedBy?: string; big?: boolean; int?: boolean; onBlur?: () => void }) {
+  const show = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v.toFixed(4))));
+  const [text, setText] = useState(show(value));
+  const own = useRef<number | null | undefined>(value);
+  useEffect(() => { if (value !== own.current) { own.current = value; setText(show(value)); } }, [value]);
+  const bad = text.trim() !== '' && parseNum(text) === null;
+  return (
+    <span class={`num${big ? ' big' : ''}${bad ? ' bad' : ''}`}>
+      <input id={id} aria-label={label} aria-invalid={bad || undefined} aria-describedby={describedBy} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
+        onFocus={(e) => e.currentTarget.select()} onBlur={onBlur}
+        onInput={(e) => { const t = e.currentTarget.value; setText(t); let n = parseNum(t); if (n !== null && int) n = Math.round(n); own.current = n; onChange(n); }} />
+      {unit && <span class="unit">{unit}</span>}
+    </span>
+  );
+}
+
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void; label: string }) {
+  const name = useId();
+  return (
+    <div class="seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <label key={o.v} class={o.v === value ? 'on' : ''}><input type="radio" name={name} checked={o.v === value} onChange={() => onChange(o.v)} /><span>{o.l}</span></label>
+      ))}
+    </div>
+  );
+}
+export const Switch = ({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) => (
+  <label class="switch"><span><b>{label}</b>{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.currentTarget.checked)} /></label>
+);
+
+interface ToastMsg { id: number; text: string; undo?: () => unknown; bad?: boolean }
+export const toasts = signal<ToastMsg[]>([]);
+let tid = 0;
+export function toast(text: string, undo?: () => unknown, bad = false) {
+  const id = ++tid;
+  toasts.value = [{ id, text, undo, bad }];
+  setTimeout(() => { toasts.value = toasts.value.filter((t) => t.id !== id); }, undo ? 8000 : bad ? 9000 : 3500);
+}
+export const Toasts = () => (
+  <div class="toasts" role="status" aria-live="polite">
+    {toasts.value.map((t) => (
+      <div key={t.id} class={`toast${t.bad ? ' bad' : ''}`}><span>{t.text}</span>{t.undo && <button type="button" onClick={() => { t.undo!(); toasts.value = []; }}>Undo</button>}</div>
+    ))}
+  </div>
+);
+
+export interface Ask { title: string; body: string; yes: string; danger?: boolean; run: () => unknown }
+export const asking = signal<Ask | null>(null);
+export const ask = (a: Ask) => { asking.value = a; };
+export const AskSheet = () => {
+  const a = asking.value;
+  if (!a) return null;
+  const close = () => { asking.value = null; };
+  return (
+    <Sheet title={a.title} onClose={close} foot={<><button class="btn ghost" type="button" onClick={close}>Keep it</button><button class={`btn ${a.danger ? 'danger' : ''}`} type="button" onClick={() => { close(); a.run(); }}>{a.yes}</button></>}>
+      <p>{a.body}</p>
+    </Sheet>
+  );
+};
+export const Link = ({ href, children }: { href: string; children: ComponentChildren }) => <a class="ext" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+export const Cap = ({ c, size = 14 }: { c: number; size?: number }) => <i class="cap" style={{ background: `var(--cap${c % 7})`, width: size, height: size }} aria-hidden="true" />;
+export function download(name: string, text: string, type: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+}
