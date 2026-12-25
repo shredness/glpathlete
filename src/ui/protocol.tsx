@@ -3,7 +3,7 @@ import { addDays, dayNum, daysBetween, fmtDay, fmtTime, fromNum, relDay } from '
 import { APPROVAL_WORD, CHECKED, compound, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, BARRELS, checkDraw, checkJump, draw, sayDose, waterFor } from '../core/mix';
-import { adherence, answered, isRunning, lastTaken, nextSlot, saySchedule, sayTimes, slots, sortedSteps, stepOn } from '../core/schedule';
+import { adherence, answered, isRunning, lastTaken, midSchedule, nextSlot, saySchedule, sayTimes, slots, sortedSteps, stepOn } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
@@ -84,8 +84,9 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
       <Field label="Name" error={tried && !name.trim() ? 'Give it a name.' : null}>{(id, h) => <input id={id} aria-describedby={h} value={name} onInput={(e) => setName(e.currentTarget.value)} />}</Field>
       <Seg label="How you take it" value={route} onChange={setRoute} options={ROUTES} />
       {!edit && <>
-        <div class="two"><Field label="Dose each time" error={tried && badAmt ? 'Enter the dose.' : null} hint="The dose you and your prescriber settled on. glpathlete does not suggest one.">{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={setAmount} big />}</Field>
+        <div class="two"><Field label="Dose each time" error={tried && badAmt ? 'Enter the dose.' : null}>{(id, h) => <Num id={id} describedBy={h} value={amount} onChange={setAmount} big />}</Field>
           <Seg label="Unit" value={unit} onChange={setUnit} options={UNITS} /></div>
+        <p class="hint">The dose you and your prescriber settled on. glpathlete does not suggest one.</p>
         {!picked.c && <p class="hint">For a blend, use the amount of the compound you dose by. You can list the rest on the vial.</p>}
         <ScheduleFields s={sch} set={setSch} />
         {tried && schErr && <p class="check stop">{schErr}</p>}
@@ -268,7 +269,7 @@ export function ProtocolPage() {
   const vials = vialsFor(p, d.vials), sup = supply(p, d.vials, d.doses, t), a = adherence(p, d.doses, addDays(t, -90), t), lt = lastTaken(p, d.doses);
   return (
     <main>
-      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => go('peptides')}><Icon n="back" /></button><div class="grow"><h1><Cap c={p.color} />{p.name}</h1><p>{cur ? `${showDose(cur.amount, p.unit)}, ${saySchedule(cur.schedule).toLowerCase()}` : live ? `Starts ${fmtDay(steps[0].from, t)}` : `Ended ${fmtDay(p.endDate!, t)}`}</p></div><button type="button" class="link" onClick={() => setEdit(true)}>Edit</button></header>
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => go('peptides')}><Icon n="back" /></button><div class="grow"><h1><Cap c={p.color} />{p.name}</h1><p>{cur ? `${showDose(cur.amount, p.unit)}, ${midSchedule(cur.schedule)}` : live ? `Starts ${fmtDay(steps[0].from, t)}` : `Ended ${fmtDay(p.endDate!, t)}`}</p></div><button type="button" class="link" onClick={() => setEdit(true)}>Edit</button></header>
       <div class="stack row"><button type="button" class="btn" onClick={() => setDose({ protocol: p, slot: nx && nx.day === t ? nx : undefined })}>Log a dose</button>{live && <button type="button" class="btn ghost" onClick={() => setStep('new')}>Change dose</button>}</div>
       {nx && <p class="hint">Next dose {relDay(nx.day, t)}, {fmtTime(nx.time)}.{lt ? ` Last taken ${relDay(lt.at.slice(0, 10), t)}.` : ''}</p>}
       <div class="cols">
@@ -317,7 +318,7 @@ export function Peptides() {
         const n = nextSlot(p, t, new Set(answered(p, d.doses, t, addDays(t, 60)).keys()));
         return <li key={p.id}><button type="button" onClick={() => go(`protocol/${p.id}`)}>
           <svg viewBox="0 0 28 44" width="42" height="66" aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={`var(--cap${p.color % 7})`} /><path class="glass" d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{v && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}</svg>
-          <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {saySchedule(s.schedule).toLowerCase()}</span><small>{[n ? `Next ${relDay(n.day, t)}` : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : `stock to ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
+          <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{[n ? `Next ${relDay(n.day, t)}` : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : `stock to ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
       })}</ul>
       <button type="button" class="line boxed" onClick={() => setMix(true)}><Icon n="vial" /><span class="grow"><b>Mix and draw</b><small>Work out units for any vial, without saving anything</small></span><Icon n="next" size={18} /></button>
       {ended.length > 0 && <section class="block"><h2>Stopped</h2><ul class="rows">{ended.map((p) => <li key={p.id}><button type="button" class="line" onClick={() => go(`protocol/${p.id}`)}><Cap c={p.color} /><span class="grow"><b>{p.name}</b><small>Ended {fmtDay(p.endDate!, t)}</small></span><Icon n="next" size={18} /></button></li>)}</ul></section>}

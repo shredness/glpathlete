@@ -48,7 +48,7 @@ export function loadOf(set: WorkSet, ex: Exercise, bw: number | null): number | 
 }
 
 export interface Best { day: Day; kg: number; reps: number; rir?: number; load: number; est: number; bw: number | null }
-export interface Session { day: Day; workoutId: string; easy: boolean; best: Best; volume: number }
+export interface Session { day: Day; workoutId: string; easy: boolean; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number }
 
 export const isWork = (s: WorkSet) => s.done && !s.warm && s.reps > 0;
 
@@ -58,7 +58,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[]): 
   for (const w of workouts) {
     if (w.deleted) continue;
     const day = w.start.slice(0, 10);
-    let best: Best | null = null;
+    let best: Best | null = null, plain: Best | null = null;
     let volume = 0;
     let bw: number | null | undefined;
     for (const e of w.entries) {
@@ -71,11 +71,29 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[]): 
         volume += load * s.reps;
         const est = e1rm(load, s.reps, s.rir);
         if (est !== null && (!best || est > best.est)) best = { day, kg: s.kg, reps: s.reps, rir: s.rir, load, est, bw };
+        const flat = e1rm(load, s.reps);
+        if (flat !== null && (!plain || flat > plain.est)) plain = { day, kg: s.kg, reps: s.reps, load, est: flat, bw };
       }
     }
-    if (best) out.push({ day, workoutId: w.id, easy: !!w.easy, best, volume });
+    if (best) out.push({ day, workoutId: w.id, easy: !!w.easy, best, plain: plain!, volume });
   }
   return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/**
+ * When some sessions logged reps left in the tank and others left the box blank, a set that says "2 left"
+ * beats the very same set with nothing filled in. So the comparison is made both ways, with and without
+ * them, and the smaller claim is the one shown.
+ */
+const mixed = (ss: Session[]) => { const n = ss.filter((s) => s.best.rir !== undefined).length; return n > 0 && n < ss.length; };
+const plainly = (ss: Session[]) => ss.map((s) => ({ ...s, best: s.plain }));
+/** For drawing one lift over time: all sessions on the same footing. */
+export const evenly = (ss: Session[]) => (mixed(ss) ? plainly(ss) : ss);
+export const smaller = (a: number, b: number) => (Math.abs(Math.log(a)) <= Math.abs(Math.log(b)) ? a : b);
+/** One session against others, by the same rule. */
+export function against(me: Session, others: Session[], pick: (xs: number[]) => number): number {
+  const r = (m: Session, o: Session[]) => m.best.est / pick(o.map((s) => s.best.est));
+  return mixed([me, ...others]) ? smaller(r(me, others), r(plainly([me])[0], plainly(others))) : r(me, others);
 }
 
 const top = (ss: Session[]): Best | null => ss.reduce<Best | null>((m, s) => (!m || s.best.est > m.est ? s.best : m), null);
@@ -131,7 +149,11 @@ export function reportLift(ex: Exercise, all: Session[], start: Day, asOf: Day):
     r.why = recentAll.length ? `Only easy sessions in the last ${RECENT_DAYS} days.` : seen.length > base.length ? `Not trained in the last ${RECENT_DAYS} days.` : 'Nothing to compare with your start yet.';
     return r;
   }
-  const c = compare(r.base, recent)!;
+  let c = compare(r.base, recent)!;
+  if (mixed([...base, ...recent])) {
+    const flat = top(plainly(base))!, p = compare(flat, plainly(recent))!;
+    if (smaller(c.ratio, p.ratio) === p.ratio) { c = p; r.base = flat; }
+  }
   r.ratio = c.ratio;
   r.now = c.now;
   if (r.base.bw && c.now.bw) r.perKg = c.ratio / (c.now.bw / r.base.bw);
@@ -151,9 +173,8 @@ export function slipping(all: Session[], asOf: Day): { sessions: number; drop: n
   if (last.length < 2 || last[0].day < addDays(asOf, -21)) return null;
   const prior = hard.slice(0, -2).filter((s) => s.day >= addDays(last[0].day, -28));
   if (prior.length < 2) return null;
-  const ref = median(prior.map((s) => s.best.est))!;
-  const best = Math.max(...last.map((s) => s.best.est));
-  return best < ref * 0.95 ? { sessions: 2, drop: 1 - best / ref } : null;
+  const left = Math.max(...last.map((s) => against(s, prior, (xs) => median(xs)!)));
+  return left < 0.95 ? { sessions: 2, drop: 1 - left } : null;
 }
 
 export const median = (xs: number[]): number | null => {
@@ -210,12 +231,13 @@ export function records(w: Workout, exercises: Exercise[], map: SessionMap): Rec
     const prev = all.filter((s) => s.workoutId !== w.id && s.day <= me.day);
     if (prev.length < 3) continue;
     const was = Math.max(...prev.map((s) => s.best.est));
-    if (me.best.est > was * 1.001) { out.push({ exercise: ex, kind: 'strongest', best: me.best, before: was }); continue; }
+    if (against(me, prev, (xs) => Math.max(...xs)) > 1.001) { out.push({ exercise: ex, kind: 'strongest', best: me.best, before: was }); continue; }
     if (me.best.bw) {
-      const rel = prev.filter((s) => s.best.bw).map((s) => s.best.est / s.best.bw!);
+      const uneven = mixed([me, ...prev]), at = (x: Session) => (uneven ? x.plain : x.best).est / x.best.bw!;
+      const rel = prev.filter((s) => s.best.bw).map(at);
       if (rel.length >= 3) {
         const wasRel = Math.max(...rel);
-        if (me.best.est / me.best.bw > wasRel * 1.005) out.push({ exercise: ex, kind: 'pound for pound', best: me.best, before: wasRel });
+        if (at(me) > wasRel * 1.005) out.push({ exercise: ex, kind: 'pound for pound', best: me.best, before: wasRel });
       }
     }
   }

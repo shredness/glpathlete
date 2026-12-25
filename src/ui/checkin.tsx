@@ -10,7 +10,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const s = settings.value;
   const [d, setD] = useState<Day>(on ?? day.value);
   const cur = data.value.body.find((b) => b.id === d && !b.deleted);
-  const init = (b?: BodyDay) => ({ kg: b?.kg ? fromKg(b.kg, s.weightUnit) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? (s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
+  const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? (s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm) : null, fat: b?.fatPct ?? null, note: b?.note ?? '' });
   const [f, setF] = useState(init(cur));
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const kg = f.kg ? toKg(f.kg, s.weightUnit) : null;

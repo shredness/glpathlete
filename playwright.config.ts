@@ -1,0 +1,15 @@
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: 'tests/e2e',
+  fullyParallel: true,
+  reporter: [['list']],
+  use: { baseURL: 'http://localhost:4173', timezoneId: 'America/New_York', locale: 'en-US' },
+  webServer: { command: 'npx vite preview --port 4173 --strictPort', url: 'http://localhost:4173', reuseExistingServer: !process.env.CI },
+  projects: [
+    { name: 'phone', use: { viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true } },
+    { name: 'phone sideways', testMatch: 'screens.spec.ts', use: { viewport: { width: 812, height: 375 }, isMobile: true, hasTouch: true } },
+    { name: 'small phone', testMatch: 'screens.spec.ts', use: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true } },
+    { name: 'desktop', testMatch: 'screens.spec.ts', use: { viewport: { width: 1360, height: 860 } } },
+  ],
+});

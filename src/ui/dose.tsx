@@ -8,7 +8,7 @@ import type { Dose, DoseUnit, Protocol, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
 import { currentVial, goodUntil, left, vialsFor, vialState } from '../core/vials';
 import { data, day, put, remove, settings, uid } from '../store';
-import { ask, Field, Link, Num, Seg, Sheet, toast } from './bits';
+import { Field, Link, Num, Seg, Sheet, toast } from './bits';
 
 /** Front view with the usual sites. Colour runs from just used to rested. */
 export function SiteMap({ value, onPick, doses }: { value?: string; onPick?: (id: string) => void; doses: Dose[] }) {
@@ -124,4 +124,3 @@ export function DoseSheet({ protocol: p, slot, dose, onClose }: DoseTarget & { o
   );
 }
 export const vialLabel = (v: Vial) => `${showDose(v.amount, v.unit)} vial, ${v.mixedOn ? `mixed ${fmtDay(v.mixedOn, day.value)}` : 'sealed'}, ${num(left(v, data.value.doses), 2)} ${v.unit} left`;
-export const confirmDelete = (title: string, body: string, run: () => unknown) => ask({ title, body, yes: 'Delete', danger: true, run });

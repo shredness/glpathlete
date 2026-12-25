@@ -30,7 +30,7 @@ export function Progress() {
     <main>
       <div class="pagetitle"><h1>Progress</h1><button type="button" class="link" onClick={() => go('report')}>Report for your clinician</button></div>
       <Hero tall />
-      <section class="block"><div class="bh"><h2>What each dose did</h2>{choices.length > 1 && <select aria-label="Compare by" class="small" value={p?.id} onChange={(e) => setSettings({ mainProtocolId: e.currentTarget.value })}>{choices.map((c) => <option key={c.id} value={c.id}>{c.name}{isRunning(c, t) ? '' : ' (stopped)'}</option>)}</select>}</div>
+      <section class="block"><div class="bh"><h2>While on each dose</h2>{choices.length > 1 && <select aria-label="Compare by" class="small" value={p?.id} onChange={(e) => setSettings({ mainProtocolId: e.currentTarget.value })}>{choices.map((c) => <option key={c.id} value={c.id}>{c.name}{isRunning(c, t) ? '' : ' (stopped)'}</option>)}</select>}</div>
         {!rows.length ? <p class="empty">Add a peptide with its doses, and each one gets a row: what your weight, your lifts and your side effects did while you were on it.</p> : (<>
           <div class="scroll"><table class="dosetable"><thead><tr><th scope="col">Dose</th><th scope="col">Weeks</th><th scope="col">Weight</th><th scope="col">Strength</th><th scope="col">Protein</th><th scope="col">Felt</th></tr></thead>
             <tbody>{rows.map((x) => <tr key={x.step.id} class={x.current ? 'now' : ''}><th scope="row">{showDose(x.step.amount, p!.unit)}<small>{x.current ? 'now' : fmtDay(x.from, t)}</small></th><td>{num(x.days / 7, 0)}</td>

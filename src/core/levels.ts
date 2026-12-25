@@ -1,4 +1,4 @@
-import { dayNum, hoursBetween } from './dates';
+import { hoursBetween } from './dates';
 import type { Dose, Stamp } from './types';
 import { toMg } from './units';
 
@@ -36,8 +36,3 @@ export function levelAt(at: Stamp, doses: Dose[], halfLifeH: number, tmaxH: numb
 }
 /** Below this a curve is a row of spikes and says nothing. */
 export const CURVE_MIN_HALF_LIFE = 12;
-export const stampAt = (dayN: number, hour: number): Stamp => {
-  const d = new Date(dayN * 86400000);
-  return `${d.toISOString().slice(0, 10)}T${String(hour).padStart(2, '0')}:00`;
-};
-export { dayNum };

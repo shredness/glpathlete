@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { addDays, daysBetween, fmtTime, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
+import { addDays, fmtTime, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
 import { effectName } from '../core/body';
 import { gapSeries, mainProtocol } from '../core/insight';
 import { barrel, draw } from '../core/mix';
@@ -106,7 +106,7 @@ export function Today() {
         <section class="block"><div class="bh"><h2>Doses</h2>{running.length > 0 && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
           {due.length > 0 && <ul class="rows">{due.map((x) => <DueRow key={x.protocol.id + x.slot.key} x={x} onOpen={setDose} />)}</ul>}
           {!due.length && running.length > 0 && <p class="empty">Nothing due today.</p>}
-          {upcoming?.n && <p class="hint">Next: {upcoming.p.name}, {showDose(upcoming.n.step.amount, upcoming.p.unit)}, {relDay(upcoming.n.day, t)}{daysBetween(t, upcoming.n.day) > 1 && daysBetween(t, upcoming.n.day) < 7 ? '' : ''}.</p>}
+          {upcoming?.n && <p class="hint">Next: {upcoming.p.name}, {showDose(upcoming.n.step.amount, upcoming.p.unit)}, {relDay(upcoming.n.day, t)}.</p>}
           {!running.length && <div class="empty"><p>Add what you take and when. Doses then show up here on their day, with how much to draw.</p><button type="button" class="btn" onClick={() => setAdding(true)}>Add a peptide</button></div>}
         </section>
         <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>

@@ -66,15 +66,16 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   );
 }
 
-export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void; label: string }) {
+export function Seg<T extends string>({ value, options, onChange, label, show }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void; label: string; /** print the label above, where the options alone do not explain themselves */ show?: boolean }) {
   const name = useId();
-  return (
+  return (<>
+    {show && <p class="seglabel" aria-hidden="true">{label}</p>}
     <div class="seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <label key={o.v} class={o.v === value ? 'on' : ''}><input type="radio" name={name} checked={o.v === value} onChange={() => onChange(o.v)} /><span>{o.l}</span></label>
       ))}
     </div>
-  );
+  </>);
 }
 export const Switch = ({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) => (
   <label class="switch"><span><b>{label}</b>{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.currentTarget.checked)} /></label>
@@ -110,7 +111,7 @@ export const AskSheet = () => {
   );
 };
 export const Link = ({ href, children }: { href: string; children: ComponentChildren }) => <a class="ext" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
-export const Cap = ({ c, size = 14 }: { c: number; size?: number }) => <i class="cap" style={{ background: `var(--cap${c % 7})`, width: size, height: size }} aria-hidden="true" />;
+export const Cap = ({ c, size = 14 }: { c: number; size?: number }) => <i class="cap" style={{ background: `var(--cap${c % 7})`, width: `${size}px`, height: `${size}px` }} aria-hidden="true" />;
 export function download(name: string, text: string, type: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));

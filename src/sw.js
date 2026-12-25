@@ -11,5 +11,5 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('message', (e) => { if (e.data === 'update') self.skipWaiting(); });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.open(CACHE).then(async (c) => (e.request.mode === 'navigate' ? await c.match('./') : await c.match(e.request, { ignoreSearch: true })) ?? fetch(e.request)));
+  e.respondWith(caches.open(CACHE).then(async (c) => (e.request.mode === 'navigate' ? await c.match('./', { ignoreVary: true }) : await c.match(e.request, { ignoreSearch: true, ignoreVary: true })) ?? fetch(e.request)));
 });

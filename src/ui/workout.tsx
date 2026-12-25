@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fmtDay, fmtTime, now, relDay } from '../core/dates';
 import { AREAS } from '../core/exercises';
-import { isWork, records, sessionMap } from '../core/strength';
+import { against, isWork, records, sessionMap } from '../core/strength';
 import type { Entry, Exercise, LiftKind, Routine, Workout, WorkSet } from '../core/types';
 import { fromKg, showKg, toKg } from '../core/units';
 import { data, day, loadDraft, put, remove, saveDraft, settings, uid } from '../store';
@@ -107,6 +107,7 @@ export function WorkoutPage() {
     if (!s.done && !s.warm && !saved && settings.value.restSec > 0) rest.value = { until: Date.now() + settings.value.restSec * 1000, total: settings.value.restSec };
   };
   const lastKg = (i: number, j: number) => { const l = lastSets(w.entries[i].exerciseId)?.sets; return l?.length ? l[Math.min(j + 1, l.length - 1)].kg : undefined; };
+  const usesRir = data.value.workouts.some((x) => !x.deleted && x.entries.some((e) => e.sets.some((s) => s.rir !== undefined)));
   const doneN = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0), all = w.entries.reduce((n, e) => n + e.sets.length, 0);
   return (
     <main class="lifting">
@@ -118,7 +119,7 @@ export function WorkoutPage() {
         return (
           <section class="lift" key={`${e.exerciseId}-${i}`}>
             <div class="bh"><h2>{ex.name}</h2><button type="button" class="icon" aria-label={`${ex.name} options`} onClick={() => setMenu(i)}><Icon n="more" /></button></div>
-            {last && <p class="lasttime">{relDay(last.day, day.value).replace(/^./, (c) => c.toUpperCase())}{last.easy ? ' (easy)' : ''}: {last.sets.slice(0, 6).map((s) => setText(s, ex)).join(', ')}{ex.kind === 'weight' ? ` ${u}` : ''}</p>}
+            {last && <p class="lasttime">{relDay(last.day, day.value).replace(/^./, (c) => c.toUpperCase())}{last.easy ? ' (easy)' : ''}: {last.sets.slice(0, 6).map((s) => setText(s, ex)).join(', ')}{ex.kind === 'weight' ? ` ${u}` : ''}{last.sets.at(-1)?.rir !== undefined ? `, ${last.sets.at(-1)!.rir} left in the last one` : ''}</p>}
             <div class="sets" role="group" aria-label={`${ex.name} sets`}>
               <div class="sethead" aria-hidden="true"><span>Set</span><span>{ex.kind === 'bodyweight' ? `Added ${u}` : ex.kind === 'assisted' ? `Help ${u}` : u}</span><span>Reps</span><span title="Reps left in the tank">Left</span><span /></div>
               {e.sets.map((s, j) => { const n = s.warm ? 'W' : String(++k); const nm = `${ex.name} set ${n}`; return (
@@ -130,6 +131,7 @@ export function WorkoutPage() {
                   <button type="button" class="tickbox" aria-pressed={s.done} aria-label={`${nm} done`} onClick={() => tickSet(i, j)}><Icon n="check" size={20} /></button>
                 </div>); })}
             </div>
+            {i === 0 && !usesRir && <p class="hint">Left: how many more reps you had in you. Optional. With it, an easy set is not mistaken for a weak one.</p>}
             <button type="button" class="link" onClick={() => { const p = e.sets.at(-1); updEntry(i, { ...e, sets: [...e.sets, { kg: p?.kg ?? 0, reps: p?.reps ?? 5, done: false }] }); }}>Add set</button>
           </section>
         );
@@ -170,7 +172,7 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   const recs = easy ? [] : records(clean, d.exercises, map);
   const lines = clean.entries.map((e) => {
     const ex = exById(e.exerciseId), all = map.get(ex.id) ?? [], me = all.find((s) => s.workoutId === w.id), prev = all.filter((s) => s.workoutId !== w.id && !s.easy && s.day <= (me?.day ?? '')).at(-1);
-    const r = me && prev ? me.best.est / prev.best.est : null;
+    const r = me && prev ? against(me, [prev], (xs) => xs[0]) : null;
     return { ex, me, prev, r, rec: recs.find((x) => x.exercise.id === ex.id) };
   });
   const undone = w.entries.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0);
@@ -181,7 +183,7 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
       <ul class="rows">{lines.map(({ ex, me, prev, r, rec }) => (
         <li key={ex.id} class="line"><span class="grow"><b>{ex.name}</b><small>{me ? `Best set ${setText({ kg: me.best.kg, reps: me.best.reps, done: true }, ex)}${ex.kind === 'weight' ? ` ${u}` : ''}` : 'Logged'}{prev ? `. Last time ${setText({ kg: prev.best.kg, reps: prev.best.reps, done: true }, ex)}` : ''}</small></span>
           {rec ? <span class="tag good"><Icon n="star" size={14} />{rec.kind === 'strongest' ? 'Best ever' : 'Best for your size'}</span> : r === null ? <span class="tag">First one</span> : easy ? null : <span class={`tag ${r > 1.01 ? 'good' : ''}`}>{r > 1.01 ? 'Up' : r >= 0.97 ? 'Matched' : 'Lighter day'}</span>}</li>))}</ul>
-      <p class="hint">Best sets are compared by the one-rep max they point to, counting reps left in the tank if you logged them.</p>
+      <p class="hint">Best sets are compared by the one-rep max they point to. Reps left in the tank count when both sessions logged them, and otherwise the smaller difference is shown.</p>
       <Switch label="Easy session" hint="Left out of your strength line." on={easy} onChange={setEasy} />
       {undone > 0 && <p class="hint">{undone} {undone === 1 ? 'set was' : 'sets were'} not ticked and will not be saved.</p>}
     </Sheet>

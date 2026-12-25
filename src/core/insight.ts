@@ -1,7 +1,7 @@
 import { addDays, dayNum, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { sortedSteps } from './schedule';
-import { indexSeries, median, sessionMap, strengthIndex, type SessionMap } from './strength';
+import { against, indexSeries, median, sessionMap, strengthIndex, type SessionMap } from './strength';
 import type { Data, Day, Protocol, Step } from './types';
 
 export interface Overview {
@@ -162,7 +162,7 @@ export function shotWeek(d: Data, p: Protocol, map: SessionMap, asOf: Day): Shot
       const near = all.filter((s) => s.workoutId !== w.id && !s.easy && Math.abs(dayNum(s.day) - dayNum(day)) <= 17);
       const other = near.filter((s) => { const x = since(s.day); return x !== null && x !== n; });
       if (near.length >= 2 && !other.length) blocked++;
-      if (other.length >= 2) rel.push(me.best.est / median(other.map((s) => s.best.est))!);
+      if (other.length >= 2) rel.push(against(me, other, (xs) => median(xs)!));
     }
     const m = median(rel);
     if (m !== null) scores[n].push(m);

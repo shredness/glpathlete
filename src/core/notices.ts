@@ -68,7 +68,15 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
           ' Two sessions can be sleep, food or a hard week. If it carries on, it is worth raising with your coach or whoever prescribes for you.',
         because: 'Your best sets in the last two hard sessions of each lift, against the four weeks before.', source: LEAN, go: { label: 'See your lifts', to: 'progress' },
       });
-    } else if (fast && o.weeks >= 6) {
+    } else if (o.weeks >= 6) {
+      const low = o.strength.lifts.filter((l) => l.verdict === 'below' && l.ratio! < 0.95 && l.recentSessions >= 2).sort((a, b) => a.ratio! - b.ratio!)[0];
+      if (low) out.push({
+        id: `under-${low.exercise.id}-${today.slice(0, 7)}`, tone: 'look', title: `${low.exercise.name} is ${num((1 - low.ratio!) * 100, 0)}% under where you started`,
+        body: `${o.strength.ratio && o.strength.ratio >= 0.97 ? 'Your other lifts make up for it in the headline, so it is easy to miss. ' : ''}None of your ${low.recentSessions} hard sessions in the last four weeks got back there. If it matters to you, look at how often and how heavy you still train it.`,
+        because: 'Your best set of the last 28 days, against your first weeks.', go: { label: `Open ${low.exercise.name.toLowerCase()}`, to: `lift/${low.exercise.id}` },
+      });
+    }
+    if (!(slip.length >= 2 && slip.length >= hard.length / 3) && fast && o.weeks >= 6) {
       const s = o.strength.ratio;
       out.push({
         id: `fast-${today.slice(0, 7)}`, tone: 'look', title: `You are losing ${num(-r!.pctPerWeek, 1)}% of your bodyweight a week`,
@@ -99,7 +107,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       const c = compound(p.compoundId);
       out.push({
         id: `missed-${p.id}-${a.missedRun}`, tone: 'look', title: `${a.missedRun} ${p.name} doses in a row were not logged`,
-        body: 'If you took them, add them to the log. If you did not, ask your prescriber before going back to the same dose: some labels restart lower after a gap.' + (c?.late ? '' : ''),
+        body: 'If you took them, add them to the log. If you did not, ask your prescriber before going back to the same dose: some labels restart lower after a gap.',
         because: 'Planned doses with nothing logged against them.', source: c?.late ? { label: c.late.label, url: c.late.url } : undefined, go: { label: `Open ${p.name}`, to: `protocol/${p.id}` },
       });
     }
@@ -144,7 +152,7 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
     const five = Math.floor((lost * 100) / 5) * 5;
     if (five >= 5 && o.strength.ratio >= 0.97) {
       out.push({
-        id: `kept-${five}`, tone: 'good', title: `${five}% lighter, with your strength intact`,
+        id: `kept-${five}`, tone: 'good', title: `${Math.round(lost * 100)}% lighter, with your strength intact`,
         body: `Across ${o.strength.counted} lifts you are at ${num(o.strength.ratio * 100, 0)}% of where you started. Per kilo of bodyweight, that is ${num((o.perKg! - 1) * 100, 0)}% stronger.`,
         because: 'The middle result of all your lifts, against your first weeks.', go: { label: 'See progress', to: 'progress' },
       });

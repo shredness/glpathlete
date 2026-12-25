@@ -139,12 +139,14 @@ export function saySchedule(s: Schedule): string {
   if (s.every === 'days') base = s.n === 1 ? 'Every day' : s.n === 2 ? 'Every other day' : s.n === 7 ? 'Once a week' : `Every ${s.n} days`;
   else {
     const d = [...s.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-    base = d.length === 7 ? 'Every day' : d.length === 1 ? `Every ${WEEKDAYS[d[0]]}` : list(d.map((x) => WEEKDAYS[x].slice(0, 3)));
+    base = d.length === 7 ? 'Every day' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.length === 1 ? `Every ${WEEKDAYS[d[0]]}` : list(d.map((x) => WEEKDAYS[x].slice(0, 3)));
   }
   if (s.times.length > 1) base += `, ${s.times.length} times a day`;
   if (s.cycle) base += `, ${s.cycle.on} days on and ${s.cycle.off} off`;
   return base;
 }
+/** The same words inside a sentence: day names keep their capital. */
+export const midSchedule = (s: Schedule) => saySchedule(s).replace(/^(Every|Once|As|Weekdays)/, (x) => x.toLowerCase());
 export const sayTimes = (s: Schedule) => list(s.times.map(fmtTime));
 
 /** Hours since the last dose taken, or null. */

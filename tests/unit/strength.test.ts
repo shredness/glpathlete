@@ -5,7 +5,7 @@ import { byDose, gapSeries, mainProtocol, overview, shotWeek } from '../../src/c
 import { notices } from '../../src/core/notices';
 import { rate, trend, trendOn } from '../../src/core/body';
 import { sampleData } from '../../src/core/sample';
-import { e1rm, records, sessionMap, strengthIndex, verdictOf } from '../../src/core/strength';
+import { e1rm, records, reportLift, sessionMap, sessionsOf, strengthIndex, verdictOf } from '../../src/core/strength';
 import type { BodyDay, Data, Exercise, Workout, WorkSet } from '../../src/core/types';
 
 const ex = (id: string) => empty().exercises.find((e) => e.id === id) as Exercise;
@@ -122,4 +122,19 @@ it('will not compare days when each lift always falls on the same day after a sh
   for (let n = 0; n < 140; n += 7) { d.workouts.push(W(addDays(start, n + 2), 'squat', [[90, 5]]), W(addDays(start, n + 4), 'bench', [[60, 5]])); }
   const s = shotWeek(d, p, overview(d, T)!.map, T)!;
   expect(s).toMatchObject({ ready: false, fixed: true });
+});
+
+describe('reps left in the tank that were only sometimes logged', () => {
+  const lift: Exercise = { id: 'x', name: 'X', area: 'Chest', kind: 'weight', updatedAt: 0 };
+  const wk = (day: string, rir?: number): Workout => ({ id: day, updatedAt: 0, name: 'w', start: `${day}T10:00`, entries: [{ exerciseId: 'x', sets: [{ kg: 100, reps: 5, done: true, rir }] }] });
+  it('never reads a blank box as a loss', () => {
+    const ws = [wk('2026-01-01', 3), wk('2026-01-04', 3), wk('2026-03-01'), wk('2026-03-05')];
+    const r = reportLift(lift, sessionsOf(lift, ws, []), '2026-01-01', '2026-03-06');
+    expect(r.ratio).toBeCloseTo(1, 5);
+    expect(r.verdict).toBe('holding');
+  });
+  it('still counts them when they are always there', () => {
+    const ws = [wk('2026-01-01', 0), wk('2026-01-04', 0), wk('2026-03-01', 3), wk('2026-03-05', 3)];
+    expect(reportLift(lift, sessionsOf(lift, ws, []), '2026-01-01', '2026-03-06').verdict).toBe('up');
+  });
 });
