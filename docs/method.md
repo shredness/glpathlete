@@ -27,6 +27,8 @@ The app shows the same rules under You, How it works things out. The code is the
 | Lifts down | Named in the headline when at least two are under their start and they are a quarter of the lifts, or three, or when one main lift is 8% down | A middle result can hide a bench that fell 15% |
 | Then and now | The best set of your start weeks beside a later set of at least the same weight and reps, at 2% less bodyweight or lower. Each needs a weigh-in within a week of it | Both sets happened. Nothing is estimated |
 | Best ever | Beats every earlier session after at least three, or is heavier than any set before it | |
+| Swings and lifts against the clock | Scored by total reps, never in the strength line. See "Total reps" below | A swing has no one-rep max |
+| Long blocks of any lift | A set of more than 15 reps in a session of it that says it took over 3 minutes is left out of strength | 80 reps in ten minutes is work, not a one-rep max |
 | Holds | Seconds only, never in the strength line | There is no one-rep max to a plank |
 | Early warning | Last two hard sessions 5% under the median of the four weeks before, on at least two lifts and a third of those trained. One notch lighter for the same reps (2.5 kg) does not count | The best of 28 days hides a slide for weeks, and the smallest step on a stack or dumbbell rack is over 5% on small lifts |
 | Coming down | One main lift lower three hard sessions running, 5% or more in all, is said on Today. The same lift going up and down is not. Where one workout is heavy and another light, each is also followed on its own | The other rules wait for two lifts or four weeks, and people want to know about a squat before that |
@@ -107,6 +109,18 @@ reached the top reps, the next session offers that weight plus the step at the b
 many sets got there. A missed set counts as one that did not. Lighter back-off sets stay as they are, and a day done wholly under the bottom
 reps is not judged. It says nothing after an easy session, more than 21 days later, in time off or in the two weeks after it, and
 it never offers less weight. The app suggests no numbers of its own.
+
+
+## Total reps
+For kettlebell swings, and any lift the person switches to it. Code: `src/core/totals.ts`. The weight often cannot go up, so progress is more reps in the same time.
+
+| Rule | Value | Why |
+|---|---|---|
+| Score | Every working rep of the session at one weight, added up. With several weights, the one most reps were done at | People try to beat last week's total, not one set |
+| Compared with | Sessions at the same weight, in about the same time (within 15%) where both say how long, and never one long set against several | 200 in 20 minutes and 200 in 13 are different work |
+| Time | What the workout says for all its sets, or the usual time set on the lift. Otherwise unknown, and shown as nothing | A guessed time would make a guessed result |
+| Start and now | The start window, the four weeks and the even counting used for strength. If the way it is done changed since, it is measured from its first two sessions done this way, with the date | |
+| Agon | Only blocks over 3 minutes bring their time. Shorter ones do not | Agon fills in a length when none is typed |
 
 ## Days after the shot
 Each lift is compared with the same lift on **other** days after a shot, within 17 days either way. A fixed split

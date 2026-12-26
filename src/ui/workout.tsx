@@ -5,11 +5,12 @@ import { addDays, addHours, fmtDay, hoursBetween, fmtTime, now, relDay } from '.
 import { backFrom, days, offOn, sayWhy, SETTLE } from '../core/breaks';
 import { endBreak } from './away';
 import { nextAim } from '../core/aim';
-import { AREAS, otherNames } from '../core/exercises';
+import { AREAS, byTotal, otherNames } from '../core/exercises';
 import { partFromName, partOf } from '../core/parts';
 import { barKg, barOf, BARS, loadBar } from '../core/plates';
 import { effectName, trend, weighIns } from '../core/body';
 import { e1rm, isWork, lastLike, reading, records, sessionMap, weightOn } from '../core/strength';
+import { before, totalsOf, type Total } from '../core/totals';
 import type { Entry, Exercise, LiftKind, Routine, Workout, WorkSet } from '../core/types';
 import { fromKg, num, showKg, toKg, withKg } from '../core/units';
 import { data, day, loadDraft, put, remove, saveDraft, setSettings, settings, uid, view, whenDraftChanges } from '../store';
@@ -54,12 +55,13 @@ export function lastTime(id: string, before?: string, plan?: string): { day: str
   const w = lastLike([...hard].reverse(), plan, before?.slice(0, 10) ?? day.value)?.w ?? latest;
   if (!w) return null;
   const es = w.entries.filter((e) => e.exerciseId === id);
-  return { day: w.start.slice(0, 10), wid: w.id, easy: w.easy, ...(w !== latest ? { other: true } : {}), tried: es.flatMap((e) => e.sets.filter((s) => s.done && !s.warm && !s.drop)), entry: { exerciseId: id, sets: es.flatMap((e) => e.sets.filter((s) => s.done && s.reps > 0)), note: es.map((e) => e.note).filter(Boolean).join('\n') || undefined } };
+  return { day: w.start.slice(0, 10), wid: w.id, easy: w.easy, ...(w !== latest ? { other: true } : {}), tried: es.flatMap((e) => e.sets.filter((s) => s.done && !s.warm && !s.drop)), entry: { exerciseId: id, ...((m) => (m ? { mins: m } : {}))(es.reduce((n, e) => n + (e.mins ?? 0), 0)), sets: es.flatMap((e) => e.sets.filter((s) => s.done && s.reps > 0)), note: es.map((e) => e.note).filter(Boolean).join('\n') || undefined } };
 }
 /** The same, kept apart, for a lift that comes twice in one workout. */
 const lastEntries = (id: string, plan?: string): Entry[] => { const l = lastTime(id, undefined, plan), w = l && data.value.workouts.find((x) => x.id === l.wid); return w?.entries.filter((e) => e.exerciseId === id) ?? []; };
 /** A lift ready to do: last time's warm-ups, weights and reps, set by set, with as many working sets as asked for. */
-function entryFor(id: string, plan: string, sets?: number, reps = 0, nth?: number): Entry {
+const entryFor = (...a: Parameters<typeof setsFor>): Entry => { const ex = exById(a[0]), m = byTotal(ex) ? lastTime(a[0], undefined, a[1])?.entry.mins ?? ex.mins : undefined, e = setsFor(...a); return m ? { ...e, mins: m } : e; };
+function setsFor(id: string, plan: string, sets?: number, reps = 0, nth?: number): Entry {
   const was = lastTime(id, undefined, plan)?.entry.sets ?? [], own = nth === undefined ? undefined : lastEntries(id, plan)[nth]?.sets.filter((s) => s.done && s.reps > 0), last = own?.length ? own : was, fresh = (s: WorkSet): WorkSet => ({ kg: s.kg, reps: s.reps, done: false, ...(s.drop ? { drop: true } : {}), ...(s.warm ? { warm: true } : {}) });
   const warm = last.filter((s) => s.warm).map(fresh);
   // a set and the drops taken straight after it go together, and only the set counts toward how many were asked for
@@ -95,6 +97,10 @@ export const setText = (s: Pick<WorkSet, 'kg' | 'reps' | 'missed'>, ex: Exercise
   if (ex.kind === 'assisted') return `−${w} × ${s.reps}`;
   return `${w} × ${s.reps}`;
 };
+
+/** "168 reps at 90 lb, in 20 min" */
+export const sayTotal = (t: Total, ex: Exercise) => { const u = settings.value.weightUnit; return `${num(t.reps, 0)} reps${t.kg ? ` ${ex.kind === 'weight' ? 'at' : ex.kind === 'assisted' ? 'with help of' : 'with'} ${withKg(t.kg, u)}` : ''}${t.mins ? ` in ${num(t.mins, 1)} min` : ''}`; };
+export const moreText = (a: Total, b: Total) => (a.reps === b.reps ? 'Same total' : `${num(Math.abs(a.reps - b.reps), 0)} ${a.reps > b.reps ? 'more' : 'fewer'}`);
 
 let ac: AudioContext | null = null;
 /** Phones only allow sound after a tap, so the tap that starts the rest opens the way for it. */
@@ -231,6 +237,22 @@ function AimLine({ e, ex, last, onUse }: { e: Entry; ex: Exercise; last: ReturnT
   const set = open.length > 0 && open.every((s) => Math.abs(s.kg - a.kg) < 0.01);
   return <p class="aim"><span>Your rule: every set reached {ex.rule.hi} reps, so {w} now.</span>{open.length > 0 && !set && <button type="button" class="link" onClick={() => onUse(a.was, a.kg, a.reps)}>Use {w}<span class="sr"> for {ex.name}</span></button>}</p>;
 }
+/** The reps so far against the whole of last time, for a lift scored by its session. */
+function Tally({ es, e, ex, w, first, onMins }: { es: Entry[]; e: Entry; ex: Exercise; w: Workout; first: boolean; onMins: (v: number | null) => void }) {
+  const d = data.value, all = useMemo(() => totalsOf(ex, d.workouts.filter((x) => x.id !== w.id), d.breaks), [d, ex, w.id]);
+  const me = totalsOf(ex, [{ ...w, deleted: false, entries: es }], d.breaks)[0], next = e.sets.find((s) => !s.done && !s.warm);
+  // before the first set is ticked, the weight waiting in it says what to compare with
+  const like = me ?? (next ? { day: '', at: w.start, workoutId: w.id, easy: false, kg: next.kg, reps: 0, sets: e.sets.map((s) => s.reps), mins: e.mins ?? null } : null), was = like && before({ ...like, sets: e.sets.length > 1 ? [1, 1] : like.sets }, all);
+  const gap = me && was ? me.reps - was.reps : 0;
+  return <div class="tally">{first && <p role="status"><b>{me?.reps ?? 0}</b> {me?.reps === 1 ? 'rep' : 'reps'} so far{was ? gap > 0 ? <>, <b>{gap} more</b> than on {fmtDay(was.day, day.value)}</> : me && !gap ? `, level with ${fmtDay(was.day, day.value)}` : `. ${was.reps} on ${fmtDay(was.day, day.value)}` : ''}</p>}
+    <label><span>All sets within</span><Num label={`Minutes for all sets of ${ex.name}`} value={e.mins ?? null} onChange={onMins} unit="min" /></label></div>;
+}
+/** How a lift is scored. A choice for any lift, and already made for swings. */
+export function TotalField({ ex }: { ex: Exercise }) {
+  const on = byTotal(ex);
+  return <div class="bytotal"><Switch label="Score by total reps" hint="Every working rep of a session added up, against sessions at the same weight. For swings and sets against the clock. It stays out of your strength line." on={on} onChange={(v) => void put('exercises', { ...ex, total: v })} />
+    {on && <Field label="Usual time for all its sets" hint="Used for sessions that do not say. Two totals are only compared when their times are about the same.">{(id) => <Num id={id} value={ex.mins ?? null} unit="min" onChange={(v) => { const x = { ...ex }; if (v && v > 0 && v <= 1440) x.mins = v; else delete x.mins; void put('exercises', x); }} />}</Field>}</div>;
+}
 /** Off until someone writes one. The app has no opinion on the numbers. */
 export function RuleField({ ex }: { ex: Exercise }) {
   const u = settings.value.weightUnit, r = ex.rule, [f, setF] = useState<{ lo: number | null; hi: number | null; step: number | null } | null>(r ? { lo: r.lo, hi: r.hi, step: Number(fromKg(r.stepKg, u).toFixed(2)) } : null);
@@ -360,11 +382,12 @@ export function WorkoutPage() {
                   <button type="button" class="tickbox" aria-pressed={s.done} aria-label={`${nm} done`} onClick={() => tickSet(i, j)}><Icon n="check" size={20} /></button>
                 </div>); })}
             </div>
-            {(() => { const x = done(e, ex, last); return <p class="matched" role="status">{x && <><Icon n="check" size={16} />{x}</>}</p>; })()}
+            {byTotal(ex) && <Tally es={w.entries} e={e} ex={ex} w={w} first={w.entries.findIndex((x) => x.exerciseId === e.exerciseId) === i} onMins={(v) => updEntry(i, { ...e, mins: v && v > 0 ? Math.min(v, 1440) : undefined })} />}
+            {(() => { const x = byTotal(ex) ? '' : done(e, ex, last); return <p class="matched" role="status">{x && <><Icon n="check" size={16} />{x}</>}</p>; })()}
             {load && <p class="hint plates">{num(load.total, 2)} {u}: {load.side.length ? `${load.side.map((p) => num(p, 2)).join(' + ')} each side` : 'the empty bar'}{load.exact ? '' : `, the closest under ${num(fromKg(nextSet!.kg, u), 2)}`}</p>}
             {!saved && <AimLine e={e} ex={ex} last={last} onUse={(was, kg, reps) => updEntry(i, { ...e, sets: e.sets.map((s) => (s.done || s.warm || s.drop || (s.kg && Math.abs(s.kg - was) > 0.01) ? s : { ...s, kg, reps })) })} />}
             {!last && PAIRS.has(ex.id) && <p class="hint">With two dumbbells, write what one of them weighs, the same way every time.</p>}
-            {i === 0 && !usesRir && !timed && <p class="hint">Spare: how many more reps you had in you, also called RIR. Optional. With it, an easy set is not mistaken for a weak one.</p>}
+            {i === 0 && !usesRir && !timed && !byTotal(ex) && <p class="hint">Spare: how many more reps you had in you, also called RIR. Optional. With it, an easy set is not mistaken for a weak one.</p>}
             {(() => { const had = last?.entry.sets.filter((s) => isWork(s) && !s.drop) ?? [], now2 = e.sets.filter((s) => !s.warm && !s.drop).length, more = had.length - now2; return !saved && more > 0 && w.entries.filter((x) => x.exerciseId === e.exerciseId).length === 1 && <button type="button" class="link" onClick={() => updEntry(i, { ...e, sets: [...e.sets, ...had.slice(now2).map((s) => ({ kg: s.kg, reps: s.reps, done: false }))] })}>Add the {more === 1 ? 'other set' : `${more} other sets`} from last time<span class="sr">, {ex.name}</span></button>; })()}
             <button type="button" class="link" onClick={() => { const p = e.sets.at(-1); updEntry(i, { ...e, sets: [...e.sets, { kg: p?.kg ?? 0, reps: p?.reps ?? 5, done: false }] }); }}>Add set<span class="sr"> to {ex.name}</span></button>
           </section>
@@ -385,7 +408,7 @@ export function WorkoutPage() {
       {ss && setAt && (
         <Sheet title={ss.kg || ss.reps ? `${exById(w.entries[setAt[0]].exerciseId).name}, ${ss.kg || exById(w.entries[setAt[0]].exerciseId).kind !== 'weight' ? setText(ss, exById(w.entries[setAt[0]].exerciseId), true) : `${ss.reps} reps`}` : exById(w.entries[setAt[0]].exerciseId).name} onClose={() => setSetAt(null)} foot={<><button type="button" class="btn ghost" onClick={() => { const [i, j] = setAt, en = w.entries[i], gone = en.sets[j]; updEntry(i, { ...en, sets: en.sets.filter((_, k) => k !== j) }); setSetAt(null); toast('Set removed', undoing((es) => { const k = es[i]?.exerciseId === en.exerciseId ? i : es.findIndex((x) => x.exerciseId === en.exerciseId); return es.map((x, n) => (n === k ? { ...x, sets: [...x.sets.slice(0, j), gone, ...x.sets.slice(j)] } : x)); })); }}>Remove set</button><button type="button" class="btn" onClick={() => setSetAt(null)}>Done</button></>}>
           <Seg label="Kind of set" value={ss.missed ? 'miss' : ss.warm ? 'warm' : ss.drop ? 'drop' : 'work'} onChange={(v) => updSet(setAt[0], setAt[1], { warm: v === 'warm' || undefined, drop: v === 'drop' || undefined, missed: v === 'miss' || undefined, ...(v === 'miss' ? { reps: 0, rir: undefined, done: true } : ss.missed ? { done: false } : {}) })} options={[{ v: 'warm', l: 'Warm-up' }, { v: 'work', l: 'Working' }, { v: 'drop', l: 'Drop set' }, { v: 'miss', l: 'Missed' }]} />
-          <p class="hint">{ss.missed ? 'Tried and not made. Kept in your log, never counted.' : ss.warm ? 'Kept in your log, never counted.' : ss.drop ? 'Straight after the set above it, no rest between.' : 'Counts toward your strength line.'}</p>
+          <p class="hint">{ss.missed ? 'Tried and not made. Kept in your log, never counted.' : ss.warm ? 'Kept in your log, never counted.' : ss.drop ? 'Straight after the set above it, no rest between.' : byTotal(exById(w.entries[setAt[0]].exerciseId)) ? 'Its reps count toward the total of the session.' : 'Counts toward your strength line.'}</p>
           {!ss.warm && <button type="button" class="btn ghost wide" onClick={() => { const old = w.entries, [i, j] = setAt; updEntry(i, { ...old[i], sets: [...old[i].sets.slice(0, j + 1), { kg: toKg(Math.round((fromKg(ss.kg, u) * 0.8) / 5) * 5, u), reps: ss.reps || 8, drop: true, done: false }, ...old[i].sets.slice(j + 1)] }); setSetAt(null); }}>Add a drop set after it</button>}
         </Sheet>)}
       {m && mx && menu !== null && (
@@ -400,7 +423,8 @@ export function WorkoutPage() {
           </div>
           <div class="two"><Field label="Rest after a set">{(id) => <select id={id} value={mx.restSec === undefined ? '' : String(mx.restSec)} onChange={(ev) => { const v = ev.currentTarget.value; const x = { ...mx }; if (v === '') delete x.restSec; else x.restSec = Number(v); void put('exercises', x); }}><option value="">As usual</option>{RESTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}</Field>
             {mx.kind === 'weight' && <Field label="Bar">{(id) => { const b = barOf(mx, u); return <select id={id} value={b === null ? '0' : String(b)} onChange={(ev) => void put('exercises', { ...mx, barKg: barKg(Number(ev.currentTarget.value), u) })}><option value="0">No bar</option>{[...new Set([...BARS[u], ...(b === null ? [] : [b])])].sort((x, y) => x - y).map((v) => <option key={v} value={v}>{v} {u}</option>)}</select>; }}</Field>}</div>
-          {mx.kind !== 'time' && <RuleField ex={mx} />}
+          {mx.kind !== 'time' && !byTotal(mx) && <RuleField ex={mx} />}
+          {mx.kind !== 'time' && <TotalField ex={mx} />}
           <button type="button" class="link bad" onClick={() => { const old = w.entries, was = old[menu - 1]?.link, es = old.filter((_, k) => k !== menu).map((e) => ({ ...e })); if (menu > 0 && !m.link) delete es[menu - 1]?.link; upd({ entries: es }); setMenu(null); toast('Exercise removed', undoing((now2) => { const at = Math.min(menu, now2.length), back = [...now2.slice(0, at), m, ...now2.slice(at)]; return was && back[at - 1]?.exerciseId === old[menu - 1].exerciseId ? back.map((x, k) => (k === at - 1 ? { ...x, link: true } : x)) : back; })); }}>Remove exercise</button>
         </Sheet>)}
       {details && (
@@ -456,7 +480,8 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   const lines = ids.map((id) => {
     const ex = exById(id), all = map.get(ex.id) ?? [], me = all.find((s) => s.workoutId === w.id), aside = !off && !!offOn(d.breaks, clean.start.slice(0, 10), id), rd = me && !aside ? reading(me, all, o?.start ?? null) : null;
     const sets = clean.entries.filter((e) => e.exerciseId === id).flatMap((e) => e.sets.filter(isWork));
-    return { ex, me, rd, aside, rec: recs.find((x) => x.exercise.id === ex.id), hold: ex.kind === 'time' && sets.length ? sets.reduce((a, b) => (b.reps > a.reps ? b : a)) : null };
+    const tot = byTotal(ex) ? totalsOf(ex, [...d.workouts.filter((x) => x.id !== w.id), clean], d.breaks) : [], mine = tot.find((t) => t.workoutId === w.id), was = mine && before(mine, tot);
+    return { ex, me, mine, was, rd, aside, rec: recs.find((x) => x.exercise.id === ex.id), hold: ex.kind === 'time' && sets.length ? sets.reduce((a, b) => (b.reps > a.reps ? b : a)) : null };
   });
   const ready = unticked(w);
   const first = !old && !d.workouts.some((x) => !x.deleted);
@@ -473,9 +498,9 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
   return (
     <Sheet title={!lines.length ? 'Nothing ticked yet' : !clean.entries.some((e) => e.sets.some(isWork)) ? (clean.entries.some((e) => e.sets.some((s) => s.missed)) ? 'Tried, and in your log' : 'Only warm-ups ticked') : beat} onClose={onClose} foot={<button type="button" class="btn" disabled={!lines.length} onClick={() => keep(clean, w, old, onClose)}>Save workout</button>}>
       {kept.length > 0 && <p class="win"><Icon n="star" size={18} /><span>{kept.map((x) => `${x.name}: ${x.more > 0.4 ? `${withKg(x.more, u)} over your start` : x.reps > 0 ? `${x.reps} more ${x.reps === 1 ? 'rep' : 'reps'} than at your start` : 'level with your start'}`).join(', ')}, with {withKg(lighter!, u, 0)} less of you.</span></p>}
-      <ul class="rows">{lines.map(({ ex, me, rd, rec, hold, aside }) => (
-        <li key={ex.id} class="line"><span class="grow"><b>{ex.name}</b><small>{me ? `${old ? 'Best set' : clean.start.slice(0, 10) === day.value ? 'Today' : fmtDay(clean.start, day.value)} ${setText(me.best, ex, true)}` : hold ? `Longest ${setText(hold, ex, true)}` : ex.kind === 'weight' ? 'Warm-ups only' : 'Logged. A weigh-in lets it count'}{rd?.prev ? `. Last time ${setText(rd.prev.best, ex, true)}` : ''}{rd?.under && !easy ? `. That set was ${num(rd.under * 100, 0)}% under your start` : rec?.kind === 'pound for pound' && rd?.word !== 'under' ? '. Your best yet for your size' : ''}</small></span>
-          {aside ? <span class="tag">Set aside</span> : rd?.word === 'apart' && !easy && rd.prev && me!.plain.load > rd.prev.plain.load * 1.001 && !rec ? <span class="tag">More weight</span> : rd?.heaviest && rec?.kind !== 'strongest' && !easy ? <span class="tag good"><Icon n="star" size={14} />Heaviest yet</span> : rec && rec.kind !== 'pound for pound' ? <span class="tag good"><Icon n="star" size={14} />{rec.kind === 'strongest' ? 'Best ever' : 'Most for those reps'}</span> : !me ? null : !rd?.word ? <span class="tag">{(map.get(ex.id)?.length ?? 0) > 1 ? 'First in a while' : 'First one'}</span> : easy || rd.word === 'apart' ? null : <span class={`tag ${rd.word === 'under' || rd.under ? '' : 'held'}`}>{rd.word === 'up' ? 'Up' : rd.word === 'held' ? 'About the same' : 'Under last time'}</span>}</li>))}</ul>
+      <ul class="rows">{lines.map(({ ex, me, mine, was, rd, rec, hold, aside }) => (
+        <li key={ex.id} class="line"><span class="grow"><b>{ex.name}</b><small>{me ? `${old ? 'Best set' : clean.start.slice(0, 10) === day.value ? 'Today' : fmtDay(clean.start, day.value)} ${setText(me.best, ex, true)}` : hold ? `Longest ${setText(hold, ex, true)}` : mine ? `${sayTotal(mine, ex)}${was ? `. Last time ${was.reps}` : ''}` : ex.kind === 'weight' ? 'Warm-ups only' : 'Logged. A weigh-in lets it count'}{rd?.prev ? `. Last time ${setText(rd.prev.best, ex, true)}` : ''}{rd?.under && !easy ? `. That set was ${num(rd.under * 100, 0)}% under your start` : rec?.kind === 'pound for pound' && rd?.word !== 'under' ? '. Your best yet for your size' : ''}</small></span>
+          {aside ? <span class="tag">Set aside</span> : mine ? (was && !easy ? <span class={`tag ${mine.reps > was.reps ? 'good' : mine.reps === was.reps ? 'held' : ''}`}>{moreText(mine, was)}</span> : null) : rd?.word === 'apart' && !easy && rd.prev && me!.plain.load > rd.prev.plain.load * 1.001 && !rec ? <span class="tag">More weight</span> : rd?.heaviest && rec?.kind !== 'strongest' && !easy ? <span class="tag good"><Icon n="star" size={14} />Heaviest yet</span> : rec && rec.kind !== 'pound for pound' ? <span class="tag good"><Icon n="star" size={14} />{rec.kind === 'strongest' ? 'Best ever' : 'Most for those reps'}</span> : !me ? null : !rd?.word ? <span class="tag">{(map.get(ex.id)?.length ?? 0) > 1 ? 'First in a while' : 'First one'}</span> : easy || rd.word === 'apart' ? null : <span class={`tag ${rd.word === 'under' || rd.under ? '' : 'held'}`}>{rd.word === 'up' ? 'Up' : rd.word === 'held' ? 'About the same' : 'Under last time'}</span>}</li>))}</ul>
       {!old && <details><summary>Did this at another time?</summary><Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) setDraft({ ...w, ...moveStart(w, v, false) }); }} />}</Field></details>}
       {light && <div class="note"><p>Much lighter than last time. If that was the plan, mark it easy and it stays out of your strength line.</p><button type="button" class="link" onClick={() => setEasy(true)}>It was planned, mark it easy</button></div>}
       {!light && !easy && !old && rough && !home && many('under') > many('up') && <div class="note"><p>You logged {rough}. A session after that says little about your strength. Mark it easy and it stays out of your line.</p><button type="button" class="link" onClick={() => setEasy(true)}>Mark it easy</button></div>}

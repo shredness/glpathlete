@@ -76,6 +76,17 @@ export const hash = (s: string) => {
 };
 const slug = (s: string) => 'x-' + (s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'lift') + '-' + hash(s.toLowerCase()).slice(0, 4);
 
+/** Workouts already in the log that the file knows a length for: only that is added, and only where the sets are still the same. */
+export function withMins(have: Workout[], file: Workout[]): Workout[] {
+  const by = new Map(file.map((w) => [w.id, w]));
+  return have.flatMap((w) => {
+    const f = w.deleted ? undefined : by.get(w.id);
+    if (!f) return [];
+    const same = (a: Entry, b: Entry) => a.exerciseId === b.exerciseId && a.sets.length === b.sets.length && a.sets.every((s, i) => s.reps === b.sets[i].reps);
+    const entries = w.entries.map((e) => { const m = e.mins === undefined ? f.entries.find((x) => x.mins && same(x, e))?.mins : undefined; return m ? { ...e, mins: m } : e; });
+    return entries.some((e, i) => e !== w.entries[i]) ? [{ ...w, entries }] : [];
+  });
+}
 export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], stampMs: number): ImportResult {
   const res: ImportResult = { kind: 'unknown', workouts: [], newExercises: [], filed: [], body: [], sets: 0, skipped: [], lost: [], far: 0, needsUnit: false };
   const rows = parseCsv(text);
@@ -135,7 +146,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
   const wuCol = col('weight_unit');
   const typeCol = col('set_type', 'set_order');
   const rpeCol = col('rpe');
-  const secCol = col('duration_seconds', 'seconds'), superCol = hevy ? col('superset_id') : -1, exNoteCol = col('exercise_notes', 'notes', 'exercise_note'), dropCol = ours ? col('drop') : -1;
+  const secCol = col('duration_seconds', 'seconds'), superCol = hevy ? col('superset_id') : -1, exNoteCol = col('exercise_notes', 'notes', 'exercise_note'), dropCol = ours ? col('drop') : -1, minsCol = ours ? col('minutes_in_all') : -1;
   const farCol = head.findIndex((h) => /^distance/.test(h));
   const read = new Set<string>();
   const supers = new Map<Entry, string>(), notes = new Map<Entry, Set<string>>();
@@ -193,6 +204,8 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     if (said && !(notes.get(en)?.has(said))) { notes.set(en, (notes.get(en) ?? new Set()).add(said)); en.note = en.note ? `${en.note}\n${said}` : said; }
     const sup = superCol >= 0 ? (r[superCol] ?? '').trim() : '';
     if (sup) supers.set(en, sup);
+    const took = minsCol >= 0 ? parseNum(r[minsCol] ?? '') : null;
+    if (took && took > 0 && took <= 1440) en.mins = Number(((en.mins ?? 0) + took).toFixed(2));
     if (linkCol >= 0 && r[linkCol] === 'yes') en.link = true;
     const rpe = rpeCol >= 0 ? parseNum(r[rpeCol] ?? '') : null;
     const rir = leftCol >= 0 ? parseNum(r[leftCol] ?? '') : null;
