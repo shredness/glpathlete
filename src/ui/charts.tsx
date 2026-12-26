@@ -44,7 +44,7 @@ const at = (pts: P[], day: Day): number | null => {
  * The picture the app is built around. Both lines leave from 100% on the first day; the space that opens
  * between them is strength for your size.
  */
-export function GapChart({ start: origin, end, weight: weightNow, strength: strengthNow, dots, steps, height = 220, before }: { /** the weeks before the first day, on the same scale */ before?: { from: Day; strength: P[]; weight: P[] } | null; start: Day; end: Day; weight: P[]; strength: P[]; dots: P[]; steps?: { from: Day; to: Day; label: string }[]; height?: number }) {
+export function GapChart({ start: origin, end, weight: weightNow, strength: strengthNow, dots, steps, height = 220, before, from }: { /** a stretch of the log, when it does not run from the start */ from?: Day;  /** the weeks before the first day, on the same scale */ before?: { from: Day; strength: P[]; weight: P[] } | null; start: Day; end: Day; weight: P[]; strength: P[]; dots: P[]; steps?: { from: Day; to: Day; label: string }[]; height?: number }) {
   const [ref, w] = useWidth();
   const [pick, setPick] = useState<Day | null>(null);
   const [keys, setKeys] = useState(false);
@@ -72,13 +72,13 @@ export function GapChart({ start: origin, end, weight: weightNow, strength: stre
     setPick(addDays(start, Math.max(0, Math.min(span, n))));
   };
   const ps = pick ? at(strength, pick) : null, pw = pick ? at(weight, pick) : null;
-  const sum = `${sEnd ? `Strength ${num(sEnd.v * 100, 0)}% of start. ` : ''}${wEnd ? `Bodyweight ${num(wEnd.v * 100, 0)}% of start.` : ''}`;
+  const sum = `${sEnd ? `Strength ${num(sEnd.v * 100, 0)}% of where it began. ` : ''}${wEnd ? `Bodyweight ${num(wEnd.v * 100, 0)}% of where it began.` : ''}`;
   return (
     <div ref={ref} class="chart gap" style={{ height }}>
       <p class="sr">{monthTicks(start, end, 9999).map((m) => { const a = at(strength, m), b = at(weight, m); return `${fmtDay(m)}: ${[a && `strength ${num(a * 100, 0)}%`, b && `bodyweight ${num(b * 100, 0)}%`].filter(Boolean).join(', ')}.`; }).join(' ')}</p>
       <p class="sr" role="status">{keys && pick ? `${fmtDay(pick)}: ${[ps !== null && `strength ${num(ps * 100, 0)}%`, pw !== null && `bodyweight ${num(pw * 100, 0)}%`].filter(Boolean).join(', ')}` : ''}</p>
       {w > 0 && (
-        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight ${before ? `from ${fmtDay(start)}, and since you started on ${fmtDay(origin)}` : 'since you started'}. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)} tabIndex={0} onBlur={() => { setPick(null); setKeys(false); }} onKeyDown={(e) => { const by = { ArrowLeft: -7, ArrowRight: 7 }[e.key]; if (by) { e.preventDefault(); setKeys(true); setPick(addDays(start, Math.max(0, Math.min(span, daysBetween(start, pick ?? end) + by)))); } }}>
+        <svg width={w} height={height} role="img" aria-label={`Strength and bodyweight ${from ? `since ${fmtDay(from)}` : before ? `from ${fmtDay(start)}, and since you started on ${fmtDay(origin)}` : 'since you started'}. ${sum}`} onPointerDown={move} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons) && move(e)} onPointerLeave={() => setPick(null)} tabIndex={0} onBlur={() => { setPick(null); setKeys(false); }} onKeyDown={(e) => { const by = { ArrowLeft: -7, ArrowRight: 7 }[e.key]; if (by) { e.preventDefault(); setKeys(true); setPick(addDays(start, Math.max(0, Math.min(span, daysBetween(start, pick ?? end) + by)))); } }}>
           <line class="base" x1={padL} x2={padL + W} y1={y(1)} y2={y(1)} />
           {monthTicks(start, end, W).filter((d) => x(d) < padL + W - 20).map((d) => <text key={d} class="tick" x={x(d)} y={padT + H + 15}>{tickText(d, false)}</text>)}
           {before && <g class="origin"><line x1={x(origin)} x2={x(origin)} y1={padT - 6} y2={padT + H} /><text class="tick" x={x(origin) + (x(origin) > padL + W - 40 ? -5 : 5)} y={padT} text-anchor={x(origin) > padL + W - 40 ? 'end' : 'start'}>Start</text></g>}

@@ -55,6 +55,12 @@ export function pickVial(p: Protocol, vials: Vial[], doses: Dose[], amount: numb
 /** The vial to show: the one the current dose would come from. */
 export const currentVial = (p: Protocol, vials: Vial[], doses: Dose[], day: Day = now()): Vial | null => pickVial(p, vials, doses, p.steps.length ? stepNear(p, day).amount : null, day).vial;
 
+/** The one to draw on the shelf: what the next dose comes from, else one that is waiting unopened, else the empty one. */
+export const shownVial = (p: Protocol, vials: Vial[], doses: Dose[], day: Day = now()): Vial | null => {
+  const mine = vialsFor(p, vials);
+  return currentVial(p, vials, doses, day) ?? mine.find((v) => vialState(v) === 'sealed') ?? mine.find((v) => vialState(v) === 'open') ?? null;
+};
+
 export interface Supply { doses: number; lastCovered: Day | null; runsOut: Day | null; daysLeft: number | null; /** some of what is on the shelf passes its date before it can be used */ wasted: boolean }
 
 /** Walk the plan forward, dose changes included, until what is on the shelf cannot cover the next dose. */

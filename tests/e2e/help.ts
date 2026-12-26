@@ -52,3 +52,5 @@ export const dose = (at: string, amount: number, x: Record<string, unknown> = {}
 export const daily = every;
 /** a day this long ago, as the page counts days */
 export const back = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('sv'); };
+/** On a phone the cards under "Worth knowing" wait behind one line. */
+export const openCards = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Worth knowing' }) }).getByRole('button').first().click();

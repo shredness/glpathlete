@@ -174,3 +174,9 @@ My inference, from how many reviews are about lost history: the largest shot tra
 - **A tracker before a workout app** (first user, 26 December 2026): someone who already logs in a lifting app, or at a desk afterwards, has no use for a timer. No source was found that asks lifters this directly, so this is one person's need and a judgment, not a consensus.
 
 **Built as:** one question before the log begins, on where workouts are written down. It puts importing, live logging or a quick entry first, and takes nothing away.
+- **Progress in slices of time** (first user, 26 December 2026): a page that only speaks of the time since the start cannot say how the last month went.
+
+**Built as:** four weeks, three months, the dose you are on, or all of it, with the comparison spelled out under the choice.
+- **Less at once on a phone** (first user, 26 December 2026): the desktop page is liked as it is, the phone page is "a bit too much".
+
+**Built as:** on a phone, ticked doses, the longer reading of the chart and the cards under "Worth knowing" fold to one line each. Warnings stay open.

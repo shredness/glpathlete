@@ -8,7 +8,7 @@ import { holder, holders, needsMix, plan, portion, vialName } from '../core/port
 import { reactions, siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
-import { costPerDose, currentVial, goodUntil, left, supply, used, vialsFor, vialState } from '../core/vials';
+import { costPerDose, goodUntil, left, shownVial, supply, used, vialsFor, vialState } from '../core/vials';
 import { data, day, edit as editRec, put, remove, save, settings, uid, type Write } from '../store';
 import { ask, Cap, Field, Icon, Link, Num, Seg, Sheet, Switch, toast } from './bits';
 import { LineChart } from './charts';
@@ -477,7 +477,7 @@ function Art({ v, p, l, w }: { v: Vial | null; p: Protocol; l: number; w: number
     const n = v.each ? Math.min(8, Math.round(v.amount / v.each)) : 1, on = v.each ? Math.ceil(l / v.each - 1e-6) : l / v.amount;
     return <svg viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true"><rect x="9" y="1" width="10" height="12" rx="3" fill={cap} /><path class="glass" d="M9 13h10v25l-3 2v3h-4v-3l-3-2Z" />{v.each ? Array.from({ length: n }, (_, i) => <rect key={i} class={i < on ? 'liq' : 'powder'} x="11.5" y={35 - i * (20 / n)} width="5" height={20 / n - 1} rx=".8" />) : st === 'finished' ? null : <rect class="liq" x="11.5" y={16 + 20 * (1 - on)} width="5" height={20 * on} rx="1" />}</svg>;
   }
-  return <svg viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={cap} /><path class="glass" d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{v && st === 'open' && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}{st === 'sealed' && <rect class="powder" x="6" y="37" width="16" height="5" rx="1.5" />}</svg>;
+  return <svg viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={cap} /><path class={`glass${v ? '' : ' none'}`} d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{v && st === 'open' && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}{v && st === 'sealed' && <path class={needsMix(p.route, v) ? 'powder' : 'liq'} d="M10 9h8v3.5l4 4V40a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V16.5l4-4Z" />}</svg>;
 }
 
 export function VialRow({ v, p, onEdit, onMix }: { v: Vial; p: Protocol; onEdit: () => void; onMix: () => void }) {
@@ -580,11 +580,11 @@ export function Peptides() {
       <div class="pagetitle"><h1>Peptides</h1><button type="button" class="btn small" onClick={() => setAdd(true)}><Icon n="plus" size={18} />Add</button></div>
       {!live.length && <div class="empty"><p>Nothing in your plan yet. Add what you take, how much and how often.</p><p class="hint">Pick from {COMPOUNDS.length}, or type any name.</p></div>}
       <ul class="shelf">{live.map((p) => {
-        const s = stepNear(p, t), v = currentVial(p, d.vials, d.doses), l = v ? left(v, d.doses) : 0, sup = supply(p, d.vials, d.doses, t);
+        const s = stepNear(p, t), v = shownVial(p, d.vials, d.doses), l = v ? left(v, d.doses) : 0, sup = supply(p, d.vials, d.doses, t);
         const n = nextSlot(p, t, new Set(answered(p, d.doses, t, addDays(t, 60)).keys()));
         return <li key={p.id}><button type="button" onClick={() => go(`protocol/${p.id}`)}>
           <Art v={v} p={p} l={l} w={42} />
-          <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{[n ? (relDay(n.day, t) === 'today' ? 'Due today' : `Next ${relDay(n.day, t)}`) : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : !sup.doses ? 'not enough for it' : `lasts until ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
+          <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{[n ? (relDay(n.day, t) === 'today' ? 'Due today' : `Next ${relDay(n.day, t)}`) : null, v && vialState(v) === 'sealed' ? 'not opened yet' : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : !sup.doses ? 'not enough for it' : `lasts until ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
       })}</ul>
       <button type="button" class="line boxed" onClick={() => setMix(true)}><Icon n="vial" /><span class="grow"><b>Mix and draw</b><small>Work out units for any vial, without saving anything</small></span><Icon n="next" size={18} /></button>
       {ended.length > 0 && <section class="block"><h2>Stopped</h2><ul class="rows">{ended.map((p) => <li key={p.id}><button type="button" class="line" onClick={() => go(`protocol/${p.id}`)}><Cap c={p.color} /><span class="grow"><b>{p.name}</b><small>Ended {fmtDay(p.endDate!, t)}</small></span><Icon n="next" size={18} /></button></li>)}</ul></section>}

@@ -14,6 +14,7 @@ glpathlete records what you do. It does not recommend doses, and it is not medic
 ## What it does
 - **The gap.** Strength and bodyweight on one chart, both as a share of where you started, with your doses underneath.
 - **Dose by dose.** What every lift, your weight, protein and side effects did on each dose, and a check two weeks after a change.
+- **Slices of time.** Four weeks, three months, this dose or all of it, and what each is compared with.
 - **Then and now.** Sets you matched or beat with less of you to do it.
 - **Training.** Last time's numbers filled in, supersets, drop sets, holds, plates for each side, notes, rest timer with a sound, reps left in the tank, easy sessions. Imports Hevy, Strong and Project Phoenix.
 - **Doses.** Dated dose changes, late and skipped doses, cycles, site rotation, estimated level for compounds with a published human half-life.
