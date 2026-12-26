@@ -1,0 +1,23 @@
+# glpathlete: a static, installable web app. No database, no volume, no secrets:
+# every log stays on the device it was typed into.
+services:
+  glpathlete:
+    image: ghcr.io/shredness/glpathlete:latest
+    container_name: glpathlete.savo.us
+    restart: ${RESTART:-unless-stopped}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - ${SECURITYOPT:-no-new-privileges:true}
+    tmpfs:
+      - /tmp:size=16m
+    mem_limit: 128m
+    environment:
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${GLPATHLETE_PORT:-3802}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

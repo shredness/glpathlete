@@ -34,3 +34,13 @@ npm run e2e        # browser tests against dist/
 ```
 `dist/` is plain static files with relative paths, so any static host over HTTPS will do. The browser needs
 HTTPS (or localhost) for the offline copy and for locked backups.
+
+## Host it
+`Dockerfile` builds the app and serves it with nginx on port 8080. `docker-compose.yml` runs that image on
+port 3802, and `deploy/swag.subdomain.conf` is the SWAG proxy conf. Each push to `main` that passes the checks
+publishes `ghcr.io/shredness/glpathlete:latest`. To build it on the server instead:
+```
+docker build -t ghcr.io/shredness/glpathlete:latest .
+docker compose up -d
+```
+There is nothing to back up on the server, because nobody's log is on it.
