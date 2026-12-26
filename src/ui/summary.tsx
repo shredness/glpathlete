@@ -3,7 +3,7 @@ import { effectName, rate, trend, trendOn, weighIns } from '../core/body';
 import { compound } from '../core/compounds';
 import { addDays, daysBetween } from '../core/dates';
 import { byDose, mainProtocol, turned, type Overview } from '../core/insight';
-import { adherence, isRunning, saySchedule, sortedSteps } from '../core/schedule';
+import { adherence, inOrder, isRunning, saySchedule, sortedSteps } from '../core/schedule';
 import { HOLD, lighterBody, verdictOf } from '../core/strength';
 import type { Data, Day } from '../core/types';
 import { num, showDose, withKg } from '../core/units';
@@ -19,7 +19,7 @@ const signed = (v: number, d = 1) => `${v < 0 ? '−' : '+'}${num(Math.abs(v), d
  */
 export function summaryText(d: Data, o: Overview | null, t: Day, x: { days: number; names: boolean; ask: string }): string {
   const u = d.settings.weightUnit, from = x.days ? addDays(t, -x.days) : o?.start ?? t, out: string[] = [], add = (h: string, xs: (string | false | null | undefined)[]) => { const ys = xs.filter(Boolean); if (ys.length) out.push(`${h}\n${ys.map((y) => `- ${y}`).join('\n')}`); };
-  const live = d.protocols.filter((p) => !p.deleted && p.steps.length && p.steps.some((s) => s.from <= t) && (!p.endDate || p.endDate >= from));
+  const live = inOrder(d.protocols, d.doses, t).map((x) => x.p).filter((p) => p.steps.length && p.steps.some((s) => s.from <= t) && (!p.endDate || p.endDate >= from));
   const called = (p: (typeof live)[number]) => (x.names ? p.name : `Item ${live.indexOf(p) + 1}${compound(p.compoundId)?.incretin ? ' (a weight-loss drug)' : ''}`);
   out.push(`My training log, ${from} to ${t}, from the app glpathlete.\nEvery result below was worked out by the app's fixed rules. Take them as given and do not work them out again.`);
   add('How to answer', ['Use only what is here. If it cannot answer my question, say what is missing.', 'Things that happened at the same time did not necessarily cause each other. Say so when it applies.', 'Do not suggest a dose, a change of dose or a time to take it. That is for my prescriber.', 'Do not flatter me.']);

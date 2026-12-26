@@ -7,7 +7,7 @@ import { sayBreak } from './away';
 import { byDose, fell, gapSeries, lastTrained, mainProtocol, SHOT_MIN, shotWeek, thenAndNow, type Overview } from '../core/insight';
 import { partOf } from '../core/parts';
 import { against, bodyWithin, ranged, ranges, stretchLine, within, type Range, type Span } from '../core/range';
-import { isRunning } from '../core/schedule';
+import { inOrder, isRunning } from '../core/schedule';
 import { dropped, lighterBody, reading, RECENT_DAYS, verdictOf, type LiftReport } from '../core/strength';
 import { CM_PER_IN, fromKg, num, showDose, withKg } from '../core/units';
 import type { Day } from '../core/types';
@@ -67,7 +67,7 @@ export function Progress() {
   useEffect(() => { if (arg.value) picked.value = 'all'; }, [arg.value]);
   useEffect(() => { if (arg.value) document.getElementById(arg.value)?.scrollIntoView(); }, [arg.value]);
   const begun = drawable(full, full && gapSeries(d, full));
-  const choices = d.protocols.filter((x) => !x.deleted);
+  const choices = inOrder(d.protocols, d.doses, t).map((x) => x.p);
   const lifts = lo?.strength.lifts ?? [];
   const known = lifts.filter((l) => l.verdict !== 'unclear').sort((a, b) => a.ratio! - b.ratio!), unknown = lifts.filter((l) => l.verdict === 'unclear');
   /** the best of 28 days can hide the last one: say so when that was a long way under */
