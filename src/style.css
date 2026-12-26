@@ -481,3 +481,5 @@ nav .brand img { display: block; margin-bottom: 8px; }
 /* pairing another device */
 .qr { display: block; width: min(100%, 260px); margin: 12px auto; border-radius: 10px; }
 .paircode { text-align: center; font-weight: 650; overflow-wrap: anywhere; user-select: all; margin-bottom: 12px; }
+.cancel { display: block; margin: 14px auto 0; min-height: 44px; } .pagehead > .link { flex: none; min-height: 44px; }
+@media (min-width: 1180px) { .many .stack > .btn.wide.wide { margin-top: 0; } }

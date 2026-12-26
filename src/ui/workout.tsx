@@ -319,11 +319,22 @@ export function WorkoutPage() {
   const some = w.entries.some((e) => e.sets.some((s) => s.reps > 0 || s.missed));
   const m = menu !== null ? w.entries[menu] : undefined, mx = m && exById(m.exerciseId);
   const ss = setAt && w.entries[setAt[0]]?.sets[setAt[1]];
+  /** Nothing of it was in the log yet, so letting go of the draft is all it takes. Ticked sets ask first, and Undo brings back the lot. */
+  const cancel = () => {
+    const run = () => {
+      const x = draft.value ?? w, r = rest.value;
+      setDraft(null); rest.value = null; go('train');
+      toast(saved ? 'Changes dropped' : 'Workout cancelled', () => { if (draft.value) { setTimeout(() => toast('You have another workout open. Finish or cancel it first')); return; } setDraft(x); rest.value = r; go('workout'); });
+    };
+    if (saved) ask({ title: 'Cancel these changes?', body: 'The workout stays in your log as it was before.', yes: 'Drop changes', no: 'Keep editing', danger: true, run });
+    else if (doneN) ask({ title: 'Cancel this workout?', body: `${doneN === 1 ? 'The set you ticked goes' : `The ${doneN} sets you ticked go`} with it. Nothing is added to your log.`, yes: 'Cancel workout', no: 'Keep going', danger: true, run });
+    else run();
+  };
   /** a workout from the past has had its summary: a corrected number goes straight in, unless some sets were left unticked */
   const finish = () => { if (saved && doneN && !unticked(w)) void keep(tidy(w, saved, !!w.easy), w, saved); else setWrap(true); };
   return (
     <main class={`lifting${w.entries.length > 1 ? ' many' : ''}`} onKeyDown={arrows}>
-      <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved || w.past ? fmtDay(w.start, day.value) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved || w.past ? fmtDay(w.start, day.value) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="link" onClick={cancel}>Cancel<span class="sr"> {saved ? 'these changes' : 'this workout'}</span></button><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
       {w.easy && <p class="note">Easy session. It stays in your log and is left out of your strength line.</p>}
       <div class="wgrid">{inGroups(w.entries, (e, i) => {
         const ex = exById(e.exerciseId), last = lastTime(e.exerciseId, w.start, w.name), timed = ex.kind === 'time';
@@ -360,6 +371,7 @@ export function WorkoutPage() {
       {w.entries.length > 0 && <p class="hint keys">By keyboard: Enter goes from weight to reps, ticks the set and moves to the next one. Up and down move between sets.</p>}
       {!w.entries.length && <div class="empty"><p>Add your first exercise. Next time, this workout remembers your numbers.</p></div>}
       <div class="stack"><button type="button" class="btn ghost wide" onClick={() => setAdding(true)}><Icon n="plus" size={18} />Add exercise</button><button type="button" class="btn wide finish" disabled={!some} onClick={finish}>{saved ? 'Save changes' : 'Finish workout'}</button></div>
+      <button type="button" class="link bad cancel" onClick={cancel}>{saved ? 'Cancel these changes' : 'Cancel workout'}</button>
       <RestBar w={w} onFinish={finish} />
       {!rest.value && !saved && doneN > 0 && !upNext(w.entries, lastOn.value) && <div ref={barHeight} class="restbar up"><span>All sets done</span><button type="button" onClick={finish}>Finish up</button></div>}
       {adding && <ExercisePicker onClose={() => setAdding(false)} onPick={(id) => { upd({ entries: [...w.entries, entryFor(id, w.name)] }); setAdding(false); }} />}
@@ -395,7 +407,7 @@ export function WorkoutPage() {
           <Field label="Started">{(id) => <input id={id} type="datetime-local" max={now()} value={w.start} onChange={(e) => { const v = e.currentTarget.value.slice(0, 16); if (v && v <= now()) upd(moveStart(w, v, !!saved)); }} />}</Field>
           <Switch label="Easy session" hint="A planned light day, or one after a rough shot. Left out of your strength line." on={!!w.easy} onChange={(v) => upd({ easy: v || undefined })} />
           <Field label="Note">{(id) => <textarea id={id} rows={3} value={w.note ?? ''} onInput={(e) => upd({ note: e.currentTarget.value || undefined })} />}</Field>
-          <button type="button" class="btn danger wide" onClick={() => { setDetails(false); ask({ title: saved ? 'Drop these changes?' : 'Throw this workout away?', body: saved ? 'The workout goes back to how it was saved.' : 'The sets you ticked will be gone.', yes: saved ? 'Drop changes' : 'Throw away', danger: true, run: () => { setDraft(null); rest.value = null; go('train'); } }); }}>{saved ? 'Drop changes' : 'Discard workout'}</button>
+          <button type="button" class="btn danger wide" onClick={() => { setDetails(false); cancel(); }}>{saved ? 'Cancel these changes' : 'Cancel workout'}</button>
         </Sheet>)}
       {wrap && <WrapUp w={w} onClose={() => setWrap(false)} />}
     </main>
