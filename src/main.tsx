@@ -16,6 +16,8 @@ import { wantCheck } from './ui/checkin';
 import { ImportSheet } from './ui/files';
 import { readWanted, shared, wanted } from './ui/install';
 import { catchUp } from './garmin';
+import { linked, news, syncNow, watchSync, WHY } from './sync';
+import { asked, readJoin, SyncSheet } from './ui/sync';
 import { applyUpdate, waiting, watchForUpdates } from './update';
 
 const TABS = [['today', 'Today', 'today'], ['train', 'Train', 'train'], ['peptides', 'Peptides', 'vial'], ['progress', 'Progress', 'progress'], ['you', 'You', 'you']] as const;
@@ -43,10 +45,12 @@ function App() {
     if (!document.querySelector('dialog[open]')) focusHead();
   }, [at, ready.value, s.onboarded]);
   useEffect(() => { if (!s.onboarded || !wanted.value) return; if (wanted.value === 'dose') return go('today'); if (wanted.value === 'check') wantCheck.value = true; go(wanted.value === 'train' ? 'train' : 'today'); wanted.value = null; }, [wanted.value, ready.value, s.onboarded]);
+  useEffect(() => { if (news.value) { toast(news.value); news.value = null; } }, [news.value]);
   if (!ready.value) return <div class="loading" />;
   if (storage.value === 'unread') return <main><div class="pagetitle"><h1>Your log did not open</h1></div><p>It is still on this device, and nothing has been changed. Close any other tab of this app, then try again. If that does not help, restart the browser.</p><button type="button" class="btn" onClick={() => location.reload()}>Try again</button></main>;
   const incoming = shared.value && <ImportSheet file={shared.value} onClose={() => { shared.value = null; }} onDone={s.onboarded ? undefined : () => void setSettings({ onboarded: true })} />;
-  if (!s.onboarded) return <>{storage.value === 'memory' && <div class="strip bad" role="alert"><span>{NOSTORE}</span></div>}<Welcome />{incoming}<Toasts /></>;
+  const joining = asked.value && <SyncSheet code={asked.value} onClose={() => { asked.value = null; }} />;
+  if (!s.onboarded) return <>{storage.value === 'memory' && <div class="strip bad" role="alert"><span>{NOSTORE}</span></div>}<Welcome />{incoming}{joining}<Toasts /></>;
   const tab = HOME[pg] ?? pg;
   const view = pg === 'train' ? <Train /> : pg === 'workout' ? <WorkoutPage /> : pg === 'log' ? <LogPage key={arg.value} /> : pg === 'lift' ? <LiftPage key={arg.value} /> : pg === 'peptides' ? <Peptides /> : pg === 'protocol' ? <ProtocolPage key={arg.value} /> : pg === 'progress' ? <Progress /> : pg === 'report' ? <Report /> : pg === 'you' ? <You /> : pg === 'method' ? <Method /> : <Today />;
   return (
@@ -55,15 +59,18 @@ function App() {
       <div class="page">
         {s.sample && <div class="strip" role="region" aria-label="Sample data"><span>Sample data for an invented lifter.</span><button type="button" onClick={() => ask({ title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { const { weightUnit, lengthUnit, tested, theme } = settings.value; if (await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true })) go('today'); else toast(KEPT); } })}>Start my own</button></div>}
         {storage.value !== 'ok' && <div class="strip bad" role="alert"><span>{storage.value === 'full' ? 'The last change was not saved. This device may be out of space. Free some, then try again.' : storage.value === 'lost' ? `The last change was not saved. ${LOST}` : NOSTORE}</span>{(storage.value === 'full' || storage.value === 'lost') && <button type="button" onClick={() => void retrySave()}>Try again</button>}{storage.value === 'lost' && <button type="button" onClick={() => location.reload()}>Reload</button>}</div>}
+        {linked.value?.err && !['offline', 'busy'].includes(linked.value.err) && <div class="strip" role="status"><span>{WHY[linked.value.err]}</span><button type="button" onClick={() => go('you')}>Look</button></div>}
         {waiting.value && !draft.value && <div class="strip"><span>A new version is ready.</span><button type="button" onClick={applyUpdate}>Update</button></div>}
         <Guard key={pg}>{view}</Guard>
       </div>
       {draft.value && pg !== 'workout' && <div ref={barHeight} class="restbar openbar"><button type="button" onClick={() => go('workout')}><span>{draft.value.name}<small>{(() => { const x = draft.value!.entries.flatMap((e) => e.sets); return `${x.filter((s) => s.done).length} of ${x.length} sets done`; })()}</small></span><b>Continue</b></button></div>}
-      {incoming}<AskSheet /><Toasts />
+      {incoming}{joining}<AskSheet /><Toasts />
     </div>
   );
 }
-void boot().then(bootDraft).then(readWanted).then(() => catchUp());
+readJoin();
+addEventListener('hashchange', readJoin);
+void boot().then(bootDraft).then(readWanted).then(() => { watchSync(); void syncNow(); return catchUp(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ready.value) void catchUp(); });
 const root = document.getElementById('app')!;
 root.replaceChildren();

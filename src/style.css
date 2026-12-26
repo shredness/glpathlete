@@ -430,6 +430,9 @@ main h1:focus { outline: none; }
 .moment { display: flex; gap: 14px; background: var(--petrol); color: #fff; border-radius: var(--r); padding: 18px 16px; margin-bottom: 18px; } .moment .ic { color: var(--plate); flex: none; margin-top: 3px; } .moment h2 { font-size: 1.75rem; line-height: 1.1; font-stretch: 112%; font-weight: 800; color: #fff; margin: 0; } .moment p { margin-top: 6px; }
 .todo button > .ic { margin-left: auto; align-self: center; flex: none; }
 @media (min-width: 640px) { .lifting { max-width: 652px; margin-inline: auto; } }
+/* at a desk the lifts sit two across, and the keys are said once */
+.keys { display: none; margin-top: 14px; } @media (hover: hover) and (pointer: fine) and (min-width: 640px) { .keys { display: block; } }
+@media (min-width: 1180px) { .lifting.many { max-width: 1120px; } .many .wgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; align-items: start; } .many .lift, .many .stack { max-width: none; } .many .stack { grid-template-columns: 1fr 1fr; } }
 /* a tape or a scan is not scored */
 .tn.plain .is b { color: inherit; }
 @media (min-width: 900px) { .tn.plain { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
@@ -474,3 +477,7 @@ details + .btn.file { margin-top: 14px; }
 @media (max-height: 700px) { .wbrand img { width: 74px; height: auto; } }
 nav .brand img { display: block; margin-bottom: 8px; }
 .copytext{font-size:.85rem;line-height:1.45}
+
+/* pairing another device */
+.qr { display: block; width: min(100%, 260px); margin: 12px auto; border-radius: 10px; }
+.paircode { text-align: center; font-weight: 650; overflow-wrap: anywhere; user-select: all; margin-bottom: 12px; }

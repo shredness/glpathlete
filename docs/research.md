@@ -165,4 +165,9 @@ My inference, from how many reviews are about lost history: the largest shot tra
 - **Interaction checking** (Dose, Apr 2026). Most of these compounds have no human interaction data. A clean result would be false comfort.
 - **Dose suggestions and AI coaching.** The app records what you and your prescriber decided.
 - **Buying, sourcing and vendor ratings.**
-- **Automatic sync between devices.** It needs a server that holds people's drug history. Merging a backup file covers a new phone. This is the first thing to revisit if people ask.
+- **A sync service for everyone.** It would mean one server holding many people's drug history. Merging a backup file covers a new phone.
+
+## Asked for once people used it
+- **One log on the phone and the computer** (first user, 26 December 2026): doses are ticked on the phone, workouts are typed at a computer, so a log that lives on one of them is always missing half.
+
+**Built as:** sync for people who host their own copy, off until they turn it on, with the log locked before it leaves the device. Everyone else stays on the device alone. The workout screen takes a whole session from the keyboard.

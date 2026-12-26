@@ -4,6 +4,7 @@ import { now, today } from './core/dates';
 import { empty, settings0 } from './core/defaults';
 import { overview } from './core/insight';
 import { sampleData } from './core/sample';
+import { meet, shared, type Met } from './core/sync';
 import { COLLECTIONS, type Collection, type Data, type Rec, type Settings } from './core/types';
 
 /**
@@ -140,7 +141,9 @@ export async function save(writes: Write[], patch?: Partial<Settings>): Promise<
   for (const c of new Set(writes.map((x) => x.c))) ids.set(c, new Map((before[c] as Rec[]).map((r) => [r.id, r.updatedAt ?? 0])));
   const w = writes.map(({ c, r }) => ({ c, r: { ...r, updatedAt: Math.max(stamp, (ids.get(c)!.get(r.id) ?? 0) + 1) } }) as Write).map((x) => (x.c === 'body' ? { ...x, r: stampDay(before.body.find((b) => b.id === x.r.id), x.r) } : x));
   const first = before.settings.firstUse ?? (writes.length ? today() : null);
-  const settings = patch || first !== before.settings.firstUse ? { ...before.settings, firstUse: first, ...patch, updatedAt: stamp } : undefined;
+  let settings: Settings | undefined = patch || first !== before.settings.firstUse ? { ...before.settings, firstUse: first, ...patch } : undefined;
+  // a change of what only concerns this device does not make its other settings the newest
+  if (settings && shared(settings) !== shared(before.settings)) settings = { ...settings, updatedAt: Math.max(stamp, before.settings.updatedAt + 1) };
   data.value = { ...lay(before, w), settings: settings ?? before.settings };
   saves++;
   try {
@@ -154,6 +157,18 @@ export async function save(writes: Write[], patch?: Partial<Settings>): Promise<
     if (storage.value === 'ok') storage.value = failed(e);
     console.error('Could not save', e);
     return false;
+  }
+}
+/** Brings in what another device holds, with the times it was changed there. Returns what came of it, or null when it could not be stored. */
+export async function absorb(theirs: Data, takeSettings = false): Promise<Met | null> {
+  const before = data.value, m = meet(before, theirs, takeSettings);
+  if (!m.writes.length && !m.settings) return m;
+  data.value = m.data;
+  saves++;
+  try { await commit(m.writes as Write[], m.settings ?? undefined); saves++; return m; } catch (e) {
+    data.value = db ? await readAll().catch(() => before) : before;
+    console.error('Could not save what the other device holds', e);
+    return null;
   }
 }
 export const put = <C extends Collection>(c: C, r: Data[C][number]) => save([{ c, r } as Write]);

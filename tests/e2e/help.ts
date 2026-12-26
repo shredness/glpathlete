@@ -5,9 +5,9 @@ export const test = base.extend<{ page: Page }>({
   page: async ({ page }, use) => {
     const bad: string[] = [];
     page.on('pageerror', (e) => bad.push(`page error: ${e.message}`));
-    // the browser notes every refusal, and the Garmin link refuses on purpose
-    page.on('console', (m) => { if (m.type() === 'error' && !/\/garmin\//.test(m.location().url)) bad.push(`console: ${m.text()}`); });
-    page.on('request', (r) => { if (!/^(http:\/\/localhost:4173|blob:|data:)/.test(r.url())) bad.push(`outside request: ${r.url()}`); });
+    // the browser notes every refusal, and the Garmin link and sync refuse on purpose
+    page.on('console', (m) => { if (m.type() === 'error' && !/\/(garmin|sync)\//.test(m.location().url)) bad.push(`console: ${m.text()}`); });
+    page.on('request', (r) => { if (!/^(http:\/\/localhost:\d+|blob:|data:)/.test(r.url())) bad.push(`outside request: ${r.url()}`); });
     // A sheet stays up until its save has landed. Moving on before that is a test's hurry, not a person's: they cannot reach past it.
     const settled = () => page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 2000 }).catch(() => undefined);
     const goto = page.goto.bind(page), reload = page.reload.bind(page);
@@ -48,3 +48,5 @@ export const protocol = (steps: [string, number][], x: Record<string, unknown> =
 export const vial = (id: string, x: Record<string, unknown> = {}) => ({ id, updatedAt: 1, protocolId: 'p', amount: 10, unit: 'mg', waterMl: 2, mixedOn: '2026-12-14', useWithinDays: 28, lost: 0, addedOn: '2026-12-14', ...x });
 export const dose = (at: string, amount: number, x: Record<string, unknown> = {}) => ({ id: at, updatedAt: 1, protocolId: 'p', at, slot: at.replace('T', '#'), amount, unit: 'mg', status: 'taken', ...x });
 export const daily = every;
+/** a day this long ago, as the page counts days */
+export const back = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('sv'); };
