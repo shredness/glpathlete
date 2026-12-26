@@ -9,7 +9,7 @@ import type { Entry, Routine, Workout, WorkSet } from '../core/types';
 import { num, showDose, showKg, withKg } from '../core/units';
 import { mainProtocol, turned, type Stretch, type Turn } from '../core/insight';
 import { data, day, put, remove, save, settings, uid, view } from '../store';
-import { Field, Icon, Num, Seg, Sheet, toast } from './bits';
+import { Field, Body, Icon, Num, Seg, Sheet, toast } from './bits';
 import { LineChart } from './charts';
 import { ImportSheet } from './files';
 import { doseBands } from './today';
@@ -52,7 +52,7 @@ export function Train() {
         </section><Week /><Away /></div>
         <section class="block"><div class="bh"><h2>Log</h2>{log.length > 0 && <button type="button" class="link" onClick={() => setImp(true)}>Import</button>}</div>
           <button type="button" class="link" onClick={() => setPast(true)}>Add a past workout</button>
-          {!log.length && <div class="empty"><p>Bring your history from Hevy or Strong and your strength line starts with it already drawn.</p><button type="button" class="btn ghost" onClick={() => setImp(true)}>Import from Hevy or Strong</button></div>}
+          {!log.length && <div class="empty"><p>Bring your history from Hevy, Strong, Phoenix or Agon and your strength line starts with it already drawn.</p><button type="button" class="btn ghost" onClick={() => setImp(true)}>Import from another app</button></div>}
           {log.length > 0 && <Seg label="Show the log as" value={how} onChange={setHow} options={[{ v: 'list', l: 'List' }, { v: 'month', l: 'Month' }]} />}
           {how === 'month' && log.length > 0 ? <Month /> : <>{weeks.map(([k, ws]) => <div key={k} class="week"><h3>{k} <small>{ws.length} {ws.length === 1 ? 'workout' : 'workouts'}</small></h3><ul class="rows">{ws.map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, t)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.slice(0, 2).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId)).replace(/ /g, '\u00a0')}` : ''}`; }).join(', ')}{w.entries.length > 2 ? `, and ${w.entries.length - 2} more` : ''}</small></span>{w.easy ? <span class="tag">Easy</span> : stars.get(w.id)?.length ? <span class="tag good"><Icon n="star" size={14} />{stars.get(w.id)!.length}<span class="sr"> {stars.get(w.id)!.length === 1 ? 'personal best' : 'personal bests'}</span></span> : null}<Icon n="next" size={18} /></button></li>)}</ul></div>)}
           {log.length > shown && <button type="button" class="btn ghost wide" onClick={() => setShown(shown + 40)}>Show older</button>}</>}
@@ -178,7 +178,7 @@ export function LiftPage() {
   const base = o ? new Set(baseline(all, o.start).map((s) => s.workoutId)) : new Set();
   return (
     <main>
-      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><Body area={ex.area} size={44} /><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
       {ex.kind === 'time' ? <Holds id={ex.id} /> : !all.length ? <p class="empty">{ex.kind !== 'weight' && d.workouts.some((w) => !w.deleted && w.entries.some((e) => e.exerciseId === ex.id)) ? 'This lift moves your bodyweight, so it needs a weigh-in within three weeks of the workout.' : 'No working sets yet.'}</p> : (<>
         <section class="block"><LineChart label={`Estimated one-rep max for ${ex.name}`} height={190} fmt={(v) => `${num(v, 0)} ${u}`} pts={drawn.filter((s) => !s.easy).map((s) => ({ day: s.day, v: val(s.best.est) }))} dots={drawn.map((s) => ({ day: s.day, v: val(s.best.est), faint: s.easy }))} mark={r?.base ? { v: val(r.base.est), label: 'Start' } : undefined} hold={HOLD} bands={doseBands(d, day.value)} />
           {long && <Seg label="Period" value={span} onChange={setSpan} options={[{ v: '90', l: '3 months' }, { v: '365', l: '1 year' }, { v: 'all', l: 'All' }]} />}

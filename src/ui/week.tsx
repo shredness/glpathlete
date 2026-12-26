@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { sayBreak } from './away';
-import { Icon } from './bits';
+import { Body, Icon } from './bits';
 import { addDays, fmtDay } from '../core/dates';
 import { arg } from './route';
 import { headline, recap, weeksOf } from '../core/recap';
@@ -15,7 +15,7 @@ export function Week() {
   const top = Math.max(1, ...w.rows.map((r) => Math.max(r.now, r.usual ?? 0))), known = w.rows.some((r) => r.usual !== null);
   return (
     <section class="block" id="sets"><div class="bh"><h2>Sets this week</h2></div>
-      <ul class="wk">{w.rows.map((r) => <li key={r.area}><span>{r.area}</span><i class="track" aria-hidden="true"><i style={{ width: `${(r.now / top) * 100}%` }} />{r.usual ? <b style={{ left: `calc(${(r.usual / top) * 100}% - 2px)` }} /> : null}</i><span class="n"><b>{r.now}</b>{r.usual !== null && <small><span class="sr">, </span>usual {r.usual}</small>}</span></li>)}</ul>
+      <ul class="wk">{w.rows.map((r) => <li key={r.area}><span class="warea"><Body area={r.area} size={28} />{r.area}</span><i class="track" aria-hidden="true"><i style={{ width: `${(r.now / top) * 100}%` }} />{r.usual ? <b style={{ left: `calc(${(r.usual / top) * 100}% - 2px)` }} /> : null}</i><span class="n"><b>{r.now}</b>{r.usual !== null && <small><span class="sr">, </span>usual {r.usual}</small>}</span></li>)}</ul>
       <details><summary>What counts</summary><p class="hint">Working sets since Monday. Warm-ups, drop sets and misses are left out, and each lift counts once, for the part of the body it is filed under.{known ? ` The mark is your own average over the last ${w.of} full weeks${w.of < USUAL_WEEKS ? ' that count' : ''}, without time off. It is what you do, not a target.` : ' Your usual week shows up after two full ones without time off.'}</p></details>
     </section>
   );

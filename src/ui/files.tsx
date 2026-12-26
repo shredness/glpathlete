@@ -1,19 +1,22 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { csvRows, type CsvKind } from '../core/tables';
 import { BackupError, makeBackup, readBackup } from '../core/backup';
 import { parseCsv, toCsv } from '../core/csv';
 import { empty } from '../core/defaults';
 import { fmtDay } from '../core/dates';
-import { importDoses, isDoseLog, spanOf, type DoseImport } from '../core/doselog';
+import { spanOf } from '../core/doselog';
 import { calendar, stockDays } from '../core/ics';
 import { readHealth, type HealthImport, type HealthKind } from '../core/applehealth';
-import { importCsv, type ImportResult } from '../core/importers';
+import { type ImportResult } from '../core/importers';
+import { guessColumns, openPack, readSheets, readText, withColumns, type Columns, type Pack, type Shots } from '../core/otherapps';
+import { readXlsx } from '../core/xlsx';
+import { zipList, zipOpen } from '../core/zip';
 import { isRunning, midSchedule, sortedSteps } from '../core/schedule';
 
 import type { Data, Workout } from '../core/types';
 import { num, showDose } from '../core/units';
-import { data, day, eraseAll, restore, save, setSettings, settings } from '../store';
-import { download, KEPT, Field, Seg, Sheet, Switch, toast } from './bits';
+import { data, day, eraseAll, restore, save, setSettings, settings, type Write } from '../store';
+import { download, KEPT, Field, Icon, Seg, Sheet, Switch, toast } from './bits';
 import { go as show } from './route';
 import { addTo, trend, weighIns } from '../core/body';
 import { draft } from './workout';
@@ -21,16 +24,45 @@ import { weightOn } from '../core/strength';
 
 /** Lets the screen say what is happening before a long piece of work holds it still. */
 const painted = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
-export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
-  const [text, setText] = useState('');
+const BIG = 200e6;
+/** Android goes by the type a file was saved with, and the app that saved it often got that wrong, so a CSV can be greyed out unless all of these are let through. */
+const ANY_FILE = '.csv,.tsv,.txt,.json,.zip,.xml,.xlsx,text/*,application/csv,application/json,application/zip,application/x-zip-compressed,application/xml,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream';
+/** Where each app keeps its export. */
+const Froms = () => (
+  <ul class="froms">
+    <li><details><summary><Icon n="train" /><span><b>Hevy or Strong</b><small>Workouts</small></span></summary><p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here.</p></details></li>
+    <li><details><summary><Icon n="cable" /><span><b>Project Phoenix</b><small>Workouts from the trainer</small></span></summary><p>In Phoenix: Settings, Data Management, Backup All Data. Choose that JSON file here. It says how many cables each set used, so the weights come out right. The workout CSVs are read too.</p></details></li>
+    <li><details><summary><Icon n="scale" /><span><b>Agon</b><small>Workouts, weigh-ins, doses, plans and vials</small></span></summary><p>In Agon: Data, Full backup, Download backup. Choose that JSON file here. The Excel export works as well, without the vials and the days on and off.</p></details></li>
+    <li><details><summary><Icon n="vial" /><span><b>PepPedia or another dose tracker</b><small>Doses</small></span></summary><p>In PepPedia, exporting to CSV is part of Pro. Other apps have it under Settings or History. Any CSV or Excel file with a date and an amount will do. If the columns have names this app does not know, it asks you which is which.</p></details></li>
+    <li><details><summary><Icon n="heart" /><span><b>Apple Health</b><small>Weight, pulse, protein and waist</small></span></summary><p>In the Health app tap your picture, then Export all health data. Save it to Files and choose the zip here. The rest of what is in it is passed over.</p></details></li>
+    <li><details><summary><Icon n="table" /><span><b>Your own spreadsheet</b><small>Doses, weights or workouts</small></span></summary><p>Save it as CSV or .xlsx. Doses need a date, a name and an amount in mg, mcg or IU. Weights need a date and a weight. Workouts need a date, an exercise, a weight and reps.</p></details></li>
+  </ul>
+);
+function ColumnPicker({ rows, c, set }: { rows: string[][]; c: Columns; set: (c: Columns) => void }) {
+  const eg = (i: number) => rows.slice(1).map((r) => (r[i] ?? '').trim()).find(Boolean) ?? 'empty';
+  const one = ({ k, l, none }: { k: 'date' | 'time' | 'name' | 'amount' | 'unit'; l: string; none?: string }) => <Field label={l} key={k}>{(id) => <select id={id} value={String(c[k])} onChange={(e) => set({ ...c, [k]: Number(e.currentTarget.value) })}><option value="-1">{none ?? 'Choose a column'}</option>{rows[0].map((h, i) => <option key={i} value={String(i)}>{`${h || `Column ${i + 1}`} (${eg(i).slice(0, 24)})`}</option>)}</select>}</Field>;
+  return <>
+    <p class="note">This list has column names the app does not know. If it is a list of doses, say which column is which.</p>
+    {one({ k: 'date', l: 'Date' })}{one({ k: 'time', l: 'Time', none: 'There is none' })}{one({ k: 'name', l: 'Peptide', none: 'There is none' })}{one({ k: 'amount', l: 'Amount' })}{one({ k: 'unit', l: 'Unit', none: 'It is not in a column of its own' })}
+    {c.unit < 0 && <Seg show label="If the amount has no unit, it is in" value={c.all as 'mg'} onChange={(v) => set({ ...c, all: v })} options={[{ v: 'mg', l: 'mg' }, { v: 'mcg', l: 'mcg' }, { v: 'IU', l: 'IU' }]} />}
+  </>;
+}
+export function ImportSheet({ onClose, onDone, file }: { onClose: () => void; onDone?: () => void; /** one that another app shared with this one */ file?: File }) {
+  const [pack, setPack] = useState<Pack | null>(null), [cols, setCols] = useState<Columns | null>(null);
   const [unit, setUnit] = useState<'lb' | 'kg' | ''>('');
   const [res, setRes] = useState<ImportResult | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(0);
   const [reading, setReading] = useState(false);
-  const [shots, setShots] = useState<DoseImport | null>(null);
+  const [shots, setShots] = useState<Shots | null>(null);
   const [order, setOrder] = useState<'dmy' | 'mdy' | ''>('');
-  const readShots = (t: string, o?: 'dmy' | 'mdy') => { const own = !settings.value.sample; setErr(''); setRes(null); setShots(importDoses(t, own ? data.value.protocols : [], own ? data.value.doses : [], day.value, Date.now(), o)); };
+  /** works a file out again, once the person has said what it leaves open */
+  const run = (p: Pack, u: 'lb' | 'kg' | '' = unit, o: 'dmy' | 'mdy' | '' = order) => {
+    const own = !settings.value.sample, d = own ? data.value : empty();
+    const x = openPack(p, { exercises: d.exercises, protocols: d.protocols, doses: d.doses, vials: d.vials, today: day.value, stampMs: Date.now() }, u || settings.value.weightUnit, o || undefined);
+    setErr(''); setPack(p); setRes(x.res); setShots(x.shots);
+    if (!x.res && !x.shots) { if (p.loose) setCols(guessColumns(p.loose)); else setErr(p.mine ? 'This is a glpathlete backup. Open it with Restore or merge a backup, under You.' : p.file ? `This ${p.file.app} file has no workouts, weights or doses in it.` : 'This file has nothing in it that this app knows. It reads lists and backups with workouts, weights or doses.'); }
+  };
   const [often, setOften] = useState('');
   const [health, setHealth] = useState<HealthImport | null>(null), [skip, setSkip] = useState<HealthKind[]>([]);
   /** the parts of the export that are wanted, as days to add */
@@ -47,12 +79,26 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   // asked, and never guessed: the one still running whose doses follow no pattern
   const loose = shots?.protocols.find((p) => !p.endDate && sortedSteps(p).at(-1)!.schedule.every === 'asNeeded');
   const which = !!shots?.skipped.some((x) => x.why.startsWith('The date could be')) || !!order;
-  const run = (t: string, u: 'lb' | 'kg') => {
-    setShots(null);
-    if (isDoseLog(parseCsv(t.slice(0, 4000)))) return readShots(t);
-    const r = importCsv(t, u, settings.value.sample ? empty().exercises : data.value.exercises, Date.now());
-    if (r.kind === 'unknown') { setErr('This file has no columns this app knows. It reads Hevy and Strong exports, a list of doses with a date, a name and an amount, and any list with a date and a weight column.'); setRes(null); } else { setErr(''); setRes(r); }
-  };
+  /** a workbook, a zip of lists, an Apple Health export, a backup of another app or a plain list: the file itself says which */
+  async function open(f: File) {
+    setHealth(null); setErr(''); setRes(null); setShots(null); setPack(null); setCols(null); setOrder(''); setUnit(''); setOften(''); setSeen(0); setReading(true);
+    await painted();
+    try {
+      const zip = await zipList(f).catch((e) => { if ((e as Error).message === 'big') return null; throw e; });
+      if (zip?.some((e) => e.name === 'xl/workbook.xml')) run(readSheets((await readXlsx(f))!));
+      else if (zip) {
+        const lists = zip.filter((e) => /\.(csv|tsv|json)$/i.test(e.name) && !/__MACOSX/.test(e.name) && e.full < BIG), texts = lists.length ? await Promise.all(lists.map(async (e) => ({ name: e.name, text: await new Response(await zipOpen(f, e)).text() }))) : [];
+        const other = texts.filter((x) => /json$/i.test(x.name)).map((x) => readText(x.text)).find((x) => x.file);
+        const csvs = texts.filter((x) => !/json$/i.test(x.name));
+        if (other) run(other); else if (csvs.length === 1) run(readText(csvs[0].text)); else if (csvs.length) run(readSheets(csvs.map((x) => ({ name: x.name, rows: parseCsv(x.text) })))); else await openHealth(f);
+      } else if (/^\uFEFF?\s*</.test(await f.slice(0, 400).text())) await openHealth(f);
+      else if (/^\xD0\xCF|^%PDF/.test(await new Response(f.slice(0, 4)).text()) || /\.(xls|pdf|numbers)$/i.test(f.name)) setErr('This app cannot open that kind of file. Save it as CSV or as .xlsx, then choose that.');
+      else if (f.size > BIG) setErr('That file is over 200 MB. If it is a Phoenix backup, make one without raw telemetry.');
+      else run(readText(await f.text()));
+    } catch (e) { console.warn(e); setErr('This file could not be read. It may have been cut off on its way here, so try exporting it again.'); }
+    setReading(false);
+  }
+  useEffect(() => { if (file) void open(file); }, []);
   // the same workout can come back from another file, or from this app's own CSV
   const sameAs = (w: Workout) => `${w.start}|${w.name}`;
   const have = new Set(data.value.workouts.filter((w) => !w.deleted).flatMap((w) => [w.id, sameAs(w)]));
@@ -67,53 +113,59 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone?:
   }, [res]);
   // the sample makes way first, or a real history would be thrown out with it later
   const clear = async (): Promise<boolean> => { if (!settings.value.sample) return true; { const { weightUnit, lengthUnit, tested, theme } = settings.value; if (await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true })) return true; toast(KEPT); setBusy(0); return false; } };
-  async function goShots() {
-    const x = shots!;
+  /** what the doses add, and how to take it out again */
+  function dosePart(x: Shots): { add: Write[]; undo: Write[]; first: string | null } {
+    let ps = x.protocols;
     if (loose && Number(often)) {
       const mine = x.doses.filter((y) => y.protocolId === loose.id), last = mine.reduce((a, y) => (y.at > a ? y.at : a), '').slice(0, 10), end = sortedSteps(loose).at(-1)!, from = last > end.from ? last : end.from;
       const step = { ...end, id: from === end.from ? end.id : `${end.id}n`, from, schedule: { ...end.schedule, every: 'days' as const, n: Number(often) } };
-      x.protocols = x.protocols.map((p) => (p.id === loose.id ? { ...p, steps: [...p.steps.filter((s) => s.from < from), step] } : p));
+      ps = ps.map((p) => (p.id === loose.id ? { ...p, steps: [...p.steps.filter((s) => s.from < from), step] } : p));
     }
-    const was = data.value.protocols.filter((p) => x.protocols.some((q) => q.id === p.id));
-    setBusy(x.doses.length);
-    if (!(await clear())) return;
-    if (await save([...x.protocols.map((r) => ({ c: 'protocols' as const, r })), ...x.doses.map((r) => ({ c: 'doses' as const, r }))])) {
-      onClose(); if (onDone) onDone(); else show(new Set(x.doses.map((y) => y.protocolId)).size === 1 ? `protocol/${x.doses[0].protocolId}` : 'peptides');
-      toast(`${x.doses.length} ${x.doses.length === 1 ? 'dose' : 'doses'} imported`, () => save([...x.doses.map((r) => ({ c: 'doses' as const, r: { ...r, deleted: true, ...(was.some((p) => p.id === r.protocolId) || !x.protocols.some((p) => p.id === r.protocolId) ? {} : { goneWith: r.protocolId }) } })), ...x.protocols.map((r) => ({ c: 'protocols' as const, r: was.find((p) => p.id === r.id) ?? { ...r, deleted: true } }))]));
-    } else setBusy(0);
+    const was = data.value.protocols.filter((p) => ps.some((q) => q.id === p.id)), ids = new Set([...ps.map((p) => p.id), ...x.doses.map((y) => y.protocolId)]);
+    return {
+      add: [...ps.map((r) => ({ c: 'protocols' as const, r })), ...x.doses.map((r) => ({ c: 'doses' as const, r })), ...x.vials.map((r) => ({ c: 'vials' as const, r }))],
+      undo: [...x.vials.map((r) => ({ c: 'vials' as const, r: { ...r, deleted: true } })), ...x.doses.map((r) => ({ c: 'doses' as const, r: { ...r, deleted: true, ...(was.some((p) => p.id === r.protocolId) || !ps.some((p) => p.id === r.protocolId) ? {} : { goneWith: r.protocolId }) } })), ...ps.map((r) => ({ c: 'protocols' as const, r: was.find((p) => p.id === r.id) ?? { ...r, deleted: true } }))],
+      first: ids.size === 1 ? `protocol/${[...ids][0]}` : ids.size ? 'peptides' : null,
+    };
   }
+  const nDoses = shots?.doses.length ?? 0, nPlans = shots?.protocols.filter((p) => !shots.doses.some((x) => x.protocolId === p.id)).length ?? 0, nVials = shots?.vials.length ?? 0, count = (k: number, one: string) => `${num(k, 0)} ${one}${k === 1 ? '' : 's'}`;
+  /** everything new in the file, in words */
+  const parts = [fresh.length && count(fresh.length, 'workout'), freshBody.length && count(freshBody.length, health ? 'day' : 'weigh-in'), nDoses && count(nDoses, 'dose'), nPlans && count(nPlans, 'plan'), nVials && count(nVials, 'vial')].filter(Boolean) as string[];
+  const total = n + nDoses + nPlans + nVials, said = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
   async function go() {
-    setBusy(n);
-    const old = new Map((settings.value.sample ? [] : data.value.body).filter((x) => !x.deleted).map((x) => [x.id, x]));
+    setBusy(total);
+    const old = new Map((settings.value.sample ? [] : data.value.body).filter((x) => !x.deleted).map((x) => [x.id, x])), d = shots && nDoses + nPlans + nVials ? dosePart(shots) : null;
     if (!(await clear())) return;
-    const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId)));
-    if (await save([...res!.newExercises.filter((e) => usedEx.has(e.id)).map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r }))])) {
-      onClose(); onDone?.();
-      toast(fresh.length ? `${fresh.length} workouts imported` : health ? `${freshBody.length} ${freshBody.length === 1 ? 'day' : 'days'} imported` : `${freshBody.length} weigh-ins imported`, fresh.length ? () => save([...fresh].map((r) => ({ c: 'workouts', r: { ...r, deleted: true } as Workout }))) : () => save(freshBody.map((r) => ({ c: 'body' as const, r: old.get(r.id) ?? { ...r, deleted: true } }))));
+    const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId))), exs = res?.newExercises.filter((e) => usedEx.has(e.id)) ?? [];
+    if (await save([...exs.map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r })), ...(d?.add ?? [])])) {
+      onClose(); if (onDone) onDone(); else if (d?.first && !n) show(d.first);
+      toast(`${said(parts)} imported`, () => save([...fresh.map((r) => ({ c: 'workouts' as const, r: { ...r, deleted: true } })), ...freshBody.map((r) => ({ c: 'body' as const, r: old.get(r.id) ?? { ...r, deleted: true } })), ...(d?.undo ?? [])]));
     } else setBusy(0);
   }
+  const columns = pack?.loose && cols ? pack.loose : null, pick = (c: Columns) => { setCols(c); };
   return (
-    <Sheet title="Import" onClose={onClose} foot={shots ? <button type="button" class="btn" disabled={!shots.doses.length || !!busy || (!!loose && !often)} onClick={goShots}>{busy ? `Importing ${busy}` : shots.doses.length ? `Import ${shots.doses.length} ${shots.doses.length === 1 ? 'dose' : 'doses'}` : 'Nothing new to import'}</button> : res ? <button type="button" class="btn" disabled={!n || !!busy || (res.needsUnit && !unit)} onClick={go}>{busy ? `Importing ${busy}` : n ? `Import ${n} ${fresh.length ? (n === 1 ? 'workout' : 'workouts') : health ? (n === 1 ? 'day' : 'days') : n === 1 ? 'weigh-in' : 'weigh-ins'}` : 'Nothing new to import'}</button> : undefined}>
+    <Sheet title="Import" onClose={onClose} foot={columns ? <button type="button" class="btn" disabled={cols!.date < 0 || cols!.amount < 0} onClick={() => { const c = cols!; setCols(null); run({ file: null, doses: withColumns(columns, c) }); }}>Read the list</button> : res || shots ? <button type="button" class="btn" disabled={!total || !!busy || (!!res?.needsUnit && !unit) || (!!loose && !often)} onClick={go}>{busy ? `Importing ${num(busy, 0)}` : !total ? 'Nothing new to import' : parts.length > 2 ? 'Import all of it' : `Import ${said(parts)}`}</button> : undefined}>
       <p>Choose a file and the app works out what it is. Nothing is saved until you have seen what is in it.</p>
-      <details><summary>Workouts from Hevy or Strong</summary><p>In Hevy: Settings, Export and import data, Export workouts. In Strong: Settings, Export Strong data. Then choose the CSV file here.</p></details>
-      <details><summary>Weight from Apple Health</summary><p>In the Health app tap your picture, then Export all health data. Save it to Files and choose the zip here. Weight, resting pulse, protein and waist are read, on this device. The rest of what is in it is passed over.</p></details>
-      <details><summary>Doses or weights from a list</summary><p>Any app’s CSV or your own sheet will do. Doses need a date, a name and an amount in mg, mcg or IU. Weights need a date and a weight.</p></details>
-      <label class="btn ghost wide file">Choose a file<input type="file" accept=".csv,.tsv,.txt,.zip,.xml,text/csv,application/zip,text/xml" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; setHealth(null); if (/\.(zip|xml)$/i.test(f.name)) { setErr(''); setRes(null); setShots(null); setSeen(0); setReading(true); await openHealth(f); setReading(false); return; } if (f.size > 30e6) { setErr('That file is over 30 MB, which is not a workout export.'); return; } setErr(''); setRes(null); setShots(null); setOrder(''); setOften(''); setReading(true); const t = await f.text(); setText(t); await painted(); run(t, unit || settings.value.weightUnit); setReading(false); }} /></label>
+      {!pack && <Froms />}
+      <label class={`btn wide file${pack ? ' ghost' : ''}`}><Icon n="file" />{pack ? 'Choose another file' : 'Choose a file'}<input type="file" accept={ANY_FILE} onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void open(f); }} /></label>
       <p role="status" class="hint">{reading ? `Reading the file${seen > 5e6 ? `, ${num(seen / 1e6, 0)} MB so far` : ''}` : ''}</p>
       {err && <p class="check stop" role="alert">{err}</p>}
-      {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(text, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
-      {which && <><p>Some dates could be read two ways, like 03/04.</p><Seg label="Dates in the file" value={order as 'dmy'} onChange={(v) => { setOrder(v); readShots(text, v as 'dmy' | 'mdy'); }} options={[{ v: 'mdy', l: 'Month first' }, { v: 'dmy', l: 'Day first' }]} /></>}
+      {columns && <ColumnPicker rows={columns} c={cols!} set={pick} />}
+      {pack?.file && (res || shots) && <p class="note"><b>From {pack.file.app}.</b> {pack.file.notes.join(' ')}</p>}
+      {res?.needsUnit && <><p>The file does not say which unit its weights are in.</p><Seg label="Unit in the file" value={unit as 'lb'} onChange={(v) => { setUnit(v); run(pack!, v as 'lb' | 'kg'); }} options={[{ v: 'lb', l: 'lb' }, { v: 'kg', l: 'kg' }]} /></>}
+      {which && <><p>Some dates could be read two ways, like 03/04.</p><Seg label="Dates in the file" value={order as 'dmy'} onChange={(v) => { setOrder(v); run(pack!, unit, v as 'dmy' | 'mdy'); }} options={[{ v: 'mdy', l: 'Month first' }, { v: 'dmy', l: 'Day first' }]} /></>}
       {shots && shots.doses.length > 0 && <div class="note"><p>{shots.doses.length} doses, {spanOf(shots.doses).map((x) => fmtDay(x, '1999')).join(' to ')}.</p>
-        {shots.protocols.map((p) => { const last = sortedSteps(p).at(-1)!, had = data.value.protocols.some((q) => q.id === p.id && !q.deleted) && !settings.value.sample; return <p key={p.id}><b>{p.name}</b>{had ? ': its plan now covers the doses in the file.' : `: ${sortedSteps(p).map((s) => showDose(s.amount, p.unit)).filter((s, i, all) => s !== all[i - 1]).join(', then ')}, ${last.schedule.every === 'asNeeded' ? 'with no steady rhythm, so nothing is planned' : midSchedule(last.schedule)}${p.endDate ? `. Marked as stopped on ${fmtDay(p.endDate, '1999')}` : ''}.`}</p>; })}
+        {shots.protocols.filter((p) => shots.doses.some((x) => x.protocolId === p.id)).map((p) => { const last = sortedSteps(p).at(-1)!, had = data.value.protocols.some((q) => q.id === p.id && !q.deleted) && !settings.value.sample; return <p key={p.id}><b>{p.name}</b>{had ? ': its plan now covers the doses in the file.' : `: ${sortedSteps(p).map((s) => showDose(s.amount, p.unit)).filter((s, i, all) => s !== all[i - 1]).join(', then ')}, ${last.schedule.every === 'asNeeded' ? 'with no steady rhythm, so nothing is planned' : midSchedule(last.schedule)}${p.endDate ? `. Marked as stopped on ${fmtDay(p.endDate, '1999')}` : ''}.`}</p>; })}
         {shots.joined.length > 0 && <p>Added to what is already here: {shots.joined.join(', ')}.</p>}
         {shots.odd.map((x) => <p key={x.name}>The last {x.name} dose is {showDose(x.last, x.unit)}, and the plan stays at {showDose(x.plan, x.unit)}. If you have moved to the new dose, change it on its page.</p>)}
-        <p>{shots.protocols.length ? 'The plan is read from what you took. Look it over on the peptide’s page after this. ' : ''}No vial is charged for old doses.</p></div>}
+        <p>{shots.protocols.length > shots.planned.length + nPlans ? 'The plan is read from what you took. Look it over on the peptide’s page after this. ' : ''}No vial is charged for old doses.</p></div>}
+      {shots && nPlans + nVials > 0 && <div class="note">{shots.protocols.filter((p) => !shots.doses.some((x) => x.protocolId === p.id)).map((p) => <p key={p.id}><b>{p.name}</b>: {showDose(p.steps[0].amount, p.unit)}, {midSchedule(p.steps[0].schedule)}. No doses in the file, so it counts from today.</p>)}{nVials > 0 && <p>{count(nVials, 'vial')} with what is left in {nVials === 1 ? 'it' : 'them'}. Add the use-within days on the peptide’s page.</p>}</div>}
       {shots && shots.skipped.length > 0 && <details open={!shots.doses.length}><summary>{shots.skipped.length} {shots.skipped.length === 1 ? 'row' : 'rows'} left out</summary><ul>{shots.skipped.slice(0, 30).map((x) => <li key={x.row}>Row {x.row}: {x.why}</li>)}</ul></details>}
       {shots && loose && <><p><b>{loose.name}</b> has no steady rhythm in the file. How often is it now?</p><Seg label={`How often ${loose.name} is taken now`} value={often as '7'} onChange={setOften} options={[{ v: '1', l: 'Daily' }, { v: '7', l: 'Weekly' }, { v: '0', l: 'As needed' }]} /></>}
       {(res || shots) && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
       {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop" role="alert">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
       {health && res && <fieldset class="ticks"><legend>Found in your export</legend>{([['kg', 'Weight'], ['pulse', 'Resting pulse'], ['proteinG', 'Protein'], ['waistCm', 'Waist']] as const).filter(([k]) => health.count[k]).map(([k, l]) => <label class="tick" key={k}><input type="checkbox" checked={!skip.includes(k)} onChange={(e) => pickHealth(health, e.currentTarget.checked ? skip.filter((x) => x !== k) : [...skip, k])} /><span>{l}, {num(health.count[k], 0)} {health.count[k] === 1 ? 'day' : 'days'}</span></label>)}</fieldset>}
-      {res && <div class="note"><p>{res.workouts.length ? `${res.workouts.length} workouts, ${num(res.sets, 0)} sets, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : health ? (res.body.length ? `${num(res.body.length, 0)} ${res.body.length === 1 ? 'day' : 'days'}, ${[...new Set([res.body[0].id, res.body.at(-1)!.id])].map((x) => fmtDay(x, '1999')).join(' to ')}. What you typed yourself is kept.` : 'Nothing is ticked.') : `${res.body.length} weigh-ins.`}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
+      {res && <div class="note"><p>{res.workouts.length ? `${count(res.workouts.length, 'workout')}, ${count(res.sets, 'set')}, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : health ? (res.body.length ? `${num(res.body.length, 0)} ${res.body.length === 1 ? 'day' : 'days'}, ${[...new Set([res.body[0].id, res.body.at(-1)!.id])].map((x) => fmtDay(x, '1999')).join(' to ')}. What you typed yourself is kept.` : 'Nothing is ticked.') : `${count(res.body.length, 'weigh-in')}.`}{res.workouts.length && res.body.length ? ` ${count(res.body.length, 'weigh-in')}.` : ''}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
         {unweighed.length > 0 && <p><b>{unweighed.slice(0, 5).join(', ')}{unweighed.length > 5 ? ` and ${unweighed.length - 5} more` : ''}</b> {unweighed.length === 1 ? 'moves' : 'move'} your bodyweight, so {unweighed.length === 1 ? 'it counts' : 'they count'} toward strength only near a weigh-in, and most of these workouts have none within three weeks. Import a list of dates and weights as well, and they join in.</p>}
         {res.far > 0 && <p>{num(res.far, 0)} {res.far === 1 ? 'set has' : 'sets have'} a distance. The time is kept and the distance is not.</p>}
         {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} {res.newExercises.length === 1 ? 'exercise is' : 'exercises are'} new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}
@@ -155,6 +207,7 @@ export function MoveSheet({ onClose, onBackup }: { onClose: () => void; onBackup
     </Sheet>
   );
 }
+const BACKUP_FILE = '.json,application/json,text/*,application/octet-stream';
 export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
   const [text, setText] = useState('');
   const [pass, setPass] = useState('');
@@ -170,7 +223,7 @@ export function RestoreSheet({ onClose, onDone }: { onClose: () => void; onDone?
   return (
     <Sheet title="Restore or merge" onClose={onClose} foot={need ? <button type="button" class="btn" disabled={!pass || busy} onClick={() => run(text, pass)}>{busy ? 'Opening' : 'Open backup'}</button> : undefined}>
       <p>{settings.value.sample ? 'The sample data makes way for your backup.' : 'What is already here stays. Where both have the same entry, the one edited last wins.'}</p>
-      <label class="btn ghost wide file">Choose a backup file<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 100e6) { setErr('That file is over 100 MB, which is not a glpathlete backup.'); return; } const t = await f.text(); setText(t); setNeed(false); void run(t, ''); }} /></label>
+      <label class="btn ghost wide file">Choose a backup file<input type="file" accept={BACKUP_FILE} onChange={async (e) => { const f = e.currentTarget.files?.[0]; if (!f) return; if (f.size > 100e6) { setErr('That file is over 100 MB, which is not a glpathlete backup.'); return; } const t = await f.text(); setText(t); setNeed(false); void run(t, ''); }} /></label>
       {need && <Field label="Passphrase">{(id) => <input id={id} type="text" autocomplete="off" autocapitalize="none" spellcheck={false} value={pass} onInput={(e) => setPass(e.currentTarget.value)} />}</Field>}
       {err && <p class="check stop" role="alert">{err}</p>}
     </Sheet>

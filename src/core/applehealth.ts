@@ -1,36 +1,19 @@
 import type { BodyDay } from './types';
 import { CM_PER_IN, toKg } from './units';
+import { zipList, zipOpen } from './zip';
 
 /** What this app has a place for. Everything else in the export is passed over and never kept. */
 export type HealthKind = 'kg' | 'pulse' | 'proteinG' | 'waistCm';
 const KINDS: Record<string, HealthKind> = { BodyMass: 'kg', RestingHeartRate: 'pulse', DietaryProtein: 'proteinG', WaistCircumference: 'waistCm' };
 export interface HealthImport { days: BodyDay[]; count: Record<HealthKind, number> }
 
-const u16 = (v: DataView, at: number) => v.getUint16(at, true), u32 = (v: DataView, at: number) => v.getUint32(at, true);
-const view = async (b: Blob) => new DataView(await b.arrayBuffer());
 /** The main XML in Apple's zip, as a stream, so a file of a gigabyte never has to fit in memory. Its name changes with the language, so it is found by size. */
 async function openXml(file: Blob): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
-  const head = await view(file.slice(0, 4));
-  if (head.byteLength < 4 || u32(head, 0) !== 0x04034b50) return file.stream();
-  const from = Math.max(0, file.size - 65_557), tail = await view(file.slice(from));
-  let end = tail.byteLength - 22;
-  while (end >= 0 && u32(tail, end) !== 0x06054b50) end--;
-  if (end < 0) throw new Error('zip');
-  const size = u32(tail, end + 12), at = u32(tail, end + 16);
-  if (at === 0xffffffff) throw new Error('big');
-  const dir = await view(file.slice(at, at + size)), text = new TextDecoder();
-  let best: { off: number; packed: number; full: number; how: number } | null = null;
-  for (let p = 0; p + 46 <= dir.byteLength && u32(dir, p) === 0x02014b50;) {
-    const n = u16(dir, p + 28), name = text.decode(new Uint8Array(dir.buffer, p + 46, n)), e = { how: u16(dir, p + 10), packed: u32(dir, p + 20), full: u32(dir, p + 24), off: u32(dir, p + 42) };
-    if (/\.xml$/i.test(name) && !/cda/i.test(name) && (!best || e.full > best.full)) best = e;
-    p += 46 + n + u16(dir, p + 30) + u16(dir, p + 32);
-  }
+  const all = await zipList(file);
+  if (!all) return file.stream();
+  const best = all.filter((e) => /\.xml$/i.test(e.name) && !/cda/i.test(e.name)).sort((a, b) => b.full - a.full)[0];
   if (!best) throw new Error('none');
-  if (best.packed === 0xffffffff || best.off === 0xffffffff) throw new Error('big');
-  const local = await view(file.slice(best.off, best.off + 30)), start = best.off + 30 + u16(local, 26) + u16(local, 28), body = file.slice(start, start + best.packed);
-  if (best.how === 0) return body.stream();
-  if (best.how !== 8) throw new Error('zip');
-  return body.stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return zipOpen(file, best);
 }
 
 // a meal's own records are listed twice, on their own and again inside its correlation, so the inside ones are passed over

@@ -151,7 +151,7 @@ test('a Hevy export comes in once, and only once', async ({ page }) => {
   const csv = ['"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_lbs","reps","distance_miles","duration_seconds","rpe"',
     '"Push","12 Nov 2026, 07:00","12 Nov 2026, 08:00","","Bench Press (Barbell)",,"",0,"normal",185,5,,,8', '"Push","19 Nov 2026, 07:00","19 Nov 2026, 08:00","","Bench Press (Barbell)",,"",0,"normal",190,5,,,'].join('\n');
   for (const n of [0, 1]) {
-    await page.getByRole('button', { name: n ? 'Import' : 'Import from Hevy or Strong', exact: true }).click();
+    await page.getByRole('button', { name: n ? 'Import' : 'Import from another app', exact: true }).click();
     await page.locator('input[type=file]').setInputFiles({ name: 'workouts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     if (n) { await expect(page.getByRole('button', { name: 'Nothing new to import' })).toBeDisabled(); return; }
     await page.getByRole('button', { name: 'Import 2 workouts' }).click();

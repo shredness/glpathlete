@@ -141,6 +141,13 @@ My inference, from how many reviews are about lost history: the largest shot tra
 
 **Built as:** import of any list with a date, a name and an amount. The steps and the rhythm are read from what was taken, shown before anything is saved, and a rhythm that is not there is not made up. A number with no mg, mcg or IU is refused.
 
+**From three more apps**, asked for by the owner on 26 Dec 2026 after trying it:
+- Agon: its full backup (JSON), or its Excel export.
+- Project Phoenix: its backup (JSON), its workout history list and the list it writes for Strong. The layouts were read from [its public source](https://github.com/9thLevelSoftware/Project-Phoenix-MP) on 26 Dec 2026. Facts about the format only: its licence does not allow its code here.
+- PepPedia: its [store page](https://apps.apple.com/us/app/peppedia/id6755275369) says Pro exports to CSV, and nothing public shows the columns. So any list whose columns are not known asks which is the date, the name, the amount and the unit.
+
+**Also built:** Excel files, a zip of lists, and on Android sharing a file from another app straight into this one.
+
 ### 15. Put the part I use first
 - "the ability to rearrange sections as desired" ([Shotsy review](https://apps.apple.com/us/app/shotsy-glp-1-tracker/id6499510249?see-all=reviews), 2025). "would like a drop down and hide feature so I can see the cycle higher up" ([Glapp, Trustpilot](https://www.trustpilot.com/review/glapp.io), Sep 2026). Two people, so it is kept small.
 
