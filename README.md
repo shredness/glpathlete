@@ -62,12 +62,15 @@ database and no sign-in. The log is locked on the device before it is sent, and 
 
 | Setting | What it is |
 |---|---|
-| `SYNC_CODE` | Turns it on. At least 16 letters, digits, `-` or `_`. `openssl rand -hex 16` makes one |
+| `SYNC_CODE` | Turns it on. At least 16 characters. Letters, digits and symbols all work, but see below for `$`, `#` and quotes. `openssl rand -hex 16` makes one |
 | `SYNC_DIR` | Where the files go, `/data` unless you say otherwise. Mount a folder or a volume there that the web server can write to |
 
-1. Set `SYNC_CODE`, mount the folder, and start the app again. Its log says `sync is on`, or what is missing.
+1. Set `SYNC_CODE`, mount the folder, and start the app again. Its log says `sync is on`, or what is missing, and the app says the same under Sync my devices.
 2. On the first device: You, Sync my devices, type the `SYNC_CODE`, Turn it on. It shows a QR code and the same thing as text.
 3. On the second: scan the QR code with the phone's camera, or paste the text under You, Sync my devices.
+
+Docker Compose changes some symbols in an `.env` file before the app sees them: `$` starts a variable, and ` #` a comment. Put a code
+that has one in single quotes, like `SYNC_CODE='...'`, or use only letters and digits.
 
 Use HTTPS: browsers do not allow the locking without it. If a proxy sits in front, it has to let `PUT` and `DELETE` through to `/sync/`,
 allow bodies of 8 MB, pass the `X-Code` and `X-Link` headers and not cache. If your copy can be reached from the internet, limit
@@ -83,7 +86,7 @@ the internet.
 
 | Setting | What it is |
 |---|---|
-| `GARMIN_CODE` | Turns the link on. At least 16 letters, digits, `-` or `_`. Each phone types it in once. `openssl rand -hex 16` makes one |
+| `GARMIN_CODE` | Turns the link on. At least 16 characters. Letters, digits and symbols all work, but see below for `$`, `#` and quotes. Each phone types it in once. `openssl rand -hex 16` makes one |
 | `INFLUX_URL` | The InfluxDB 1.x that [garmin-grafana](https://github.com/arpanghosh8453/garmin-grafana) fills, as the container reaches it, like `http://192.168.1.10:8086` |
 | `INFLUX_USER`, `INFLUX_PASSWORD` | Only if that InfluxDB asks for them |
 
@@ -92,6 +95,8 @@ Then in the app: You, Garmin. Without InfluxDB, make a Personal API key in Garmi
 
 The link never takes a query from the phone. It holds one question and is told a database and a day, because InfluxDB 1.x
 carries out a `DROP` even when it comes as a read. Anyone with the code can read those four numbers, so treat it like a password.
+
+A `$`, `#` or quote in the code needs single quotes around the whole code in an `.env` file, as for `SYNC_CODE` above.
 
 The link itself does not limit guesses. If your copy can be reached from the internet, use a long random code, never a word, and limit
 requests to `/garmin/` in the proxy in front of it.

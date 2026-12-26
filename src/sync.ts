@@ -1,5 +1,6 @@
 import { effect, signal } from '@preact/signals';
 import { BackupError } from './core/backup';
+import { wire } from './core/code';
 import { hex, keysOf, newSecret, openCopy, packCopy, readRoom, seal, shared, unseal, type Keys, type Pair, type Room } from './core/sync';
 import { COLLECTIONS, type Data } from './core/types';
 import { absorb, data, eraseAll, ready, settings, storage } from './store';
@@ -20,8 +21,10 @@ export const news = signal<string | null>(null);
 export const syncing = signal(false);
 
 export const WHY: Record<string, string> = {
-  none: 'This copy of the app has no sync. Whoever hosts it turns it on there.',
-  code: 'The server did not accept that code.',
+  none: 'This copy of the app has no sync. Whoever hosts it sets SYNC_CODE there and starts it again.',
+  short: 'This copy has a SYNC_CODE, but it is too short, so sync is off. It needs 16 characters or more.',
+  folder: 'This copy has a SYNC_CODE, but no folder it can write to, so sync is off. Its log on the server says which one.',
+  code: 'The server did not accept that code. It is the SYNC_CODE set there, capitals and symbols included.',
   empty: 'No log is waiting under this code. Check it for a typing mistake, and that the other device says it is up to date.',
   busy: 'Too many requests in a short time. It tries again by itself.',
   big: 'The log is larger than the server takes.',
@@ -38,6 +41,7 @@ async function ask(path: string, code: string, init: RequestInit = {}): Promise<
   try { r = await fetch(`./sync/${path}`, { ...init, cache: 'no-store', headers: { 'X-Code': code }, signal: AbortSignal.timeout(60_000) }); } catch { throw no('offline'); }
   const ours = r.headers.get('X-Link') === 'sync';
   if (r.status === 403 && ours) throw no('code');
+  if (r.status === 409 && ours) { const x = (await r.json().catch(() => null))?.why; throw no(x === 'short' || x === 'folder' ? x : 'server'); }
   if (r.status === 429) throw no('busy');
   if (r.status === 413) throw no('big');
   if (r.status === 502 || r.status === 503 || r.status === 504) throw no('offline');
@@ -115,7 +119,8 @@ export async function syncNow(byHand = false): Promise<void> {
 
 const deviceId = () => hex(crypto.getRandomValues(new Uint8Array(8)));
 /** Turns it on with this device's log. */
-export async function begin(code: string) {
+export async function begin(typed: string) {
+  const code = wire(typed);
   await check(code);
   seen = new Map();
   keep({ code, secret: newSecret(), me: deviceId(), n: 0, others: {} });

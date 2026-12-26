@@ -2,7 +2,7 @@
 # Optional: lets this copy of the app read its owner's own Garmin data. Runs before nginx starts and writes
 # /tmp/garmin.conf, which the server block includes. Without GARMIN_CODE it writes nothing and there is no link.
 #
-#   GARMIN_CODE      what each phone types in to use the link: 16 or more letters, digits, - or _
+#   GARMIN_CODE      what each phone types in to use the link: 16 or more characters, any kind
 #   INFLUX_URL       the InfluxDB 1.x that garmin-grafana fills, as this container reaches it, like http://192.168.1.10:8086
 #   INFLUX_USER      only if that InfluxDB asks for a sign-in
 #   INFLUX_PASSWORD
@@ -13,14 +13,21 @@ set -eu
 out=${GARMIN_CONF:-/tmp/garmin.conf}
 rm -f "$out"
 [ -n "${GARMIN_CODE:-}" ] || exit 0
-say() { echo "garmin.sh: $1. The Garmin link stays off." >&2; exit 0; }
-case "$GARMIN_CODE" in *[!A-Za-z0-9_-]*) say 'GARMIN_CODE may only hold letters, digits, - and _' ;; esac
-[ "${#GARMIN_CODE}" -ge 16 ] || say 'GARMIN_CODE needs at least 16 characters'
+# refused, and the app is told why, so nobody has to guess from the phone
+say() {
+  echo "garmin.sh: $1. The Garmin link stays off." >&2
+  echo "location /garmin/ { default_type application/json; add_header Cache-Control no-store always; add_header X-Link code always; return 409 '{\"why\":\"$2\"}'; }" > "$out"
+  exit 0
+}
+# spaces around it are a slip. Symbols go as hex, as src/core/code.ts sends them, so none can mean anything to nginx
+code=${GARMIN_CODE#"${GARMIN_CODE%%[![:space:]]*}"}; code=${code%"${code##*[![:space:]]}"}
+[ "${#code}" -ge 16 ] || say 'GARMIN_CODE needs at least 16 characters' short
+case "$code" in *[!A-Za-z0-9_-]*) code="x-$(printf %s "$code" | od -An -v -tx1 | tr -d ' \n')" ;; esac
 influx=${INFLUX_URL:-}; influx=${influx%/}
 case "$influx" in
   '') ;;
-  http://*|https://*) case "${influx#*://}" in ''|*[!A-Za-z0-9.:_-]*) say 'INFLUX_URL should look like http://192.168.1.10:8086' ;; esac ;;
-  *) say 'INFLUX_URL should start with http:// or https://' ;;
+  http://*|https://*) case "${influx#*://}" in ''|*[!A-Za-z0-9.:_-]*) say 'INFLUX_URL should look like http://192.168.1.10:8086' influx ;; esac ;;
+  *) say 'INFLUX_URL should start with http:// or https://' influx ;;
 esac
 has=false; [ -z "$influx" ] || has=true
 auth=
@@ -28,7 +35,7 @@ auth=
 dns=$(awk '$1 == "nameserver" { print ($2 ~ /:/ ? "[" $2 "]" : $2); exit }' /etc/resolv.conf)
 own="error_page 403 = @garmin_code;"
 guard="$own
-    if (\$http_x_code != \"$GARMIN_CODE\") { return 403; }
+    if (\$http_x_code != \"$code\") { return 403; }
     proxy_set_header X-Code \"\"; proxy_set_header Cookie \"\"; proxy_set_header Origin \"\"; proxy_set_header Referer \"\";
     proxy_set_header User-Agent \"glpathlete\"; proxy_pass_request_body off; proxy_set_header Content-Length \"0\";
     proxy_connect_timeout 8s; proxy_read_timeout 25s;"
@@ -41,7 +48,7 @@ resolver ${dns:-127.0.0.11} valid=60s;
 location @garmin_code { internal; add_header X-Link code always; add_header Cache-Control no-store always; return 403; }
 location = /garmin/ {
     $own
-    if (\$http_x_code != "$GARMIN_CODE") { return 403; }
+    if (\$http_x_code != "$code") { return 403; }
     default_type application/json;
     add_header Cache-Control no-store always;
     return 200 '{"influx":$has,"api":true}';

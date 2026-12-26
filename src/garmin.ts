@@ -1,3 +1,4 @@
+import { wire } from './core/code';
 import { signal } from '@preact/signals';
 import { addTo } from './core/body';
 import { addDays } from './core/dates';
@@ -19,7 +20,9 @@ export const setLink = (l: Link | null) => { link.value = l; try { if (l) localS
 
 export const WHY: Record<string, string> = {
   none: 'This copy of the app has no Garmin link. You turn it on where the app is hosted.',
-  code: 'The link did not accept that code.',
+  short: 'This copy has a GARMIN_CODE, but it is too short, so the link is off. It needs 16 characters or more.',
+  url: 'This copy has a GARMIN_CODE, but its INFLUX_URL cannot be used, so the link is off. The README shows what it looks like.',
+  code: 'The link did not accept that code. It is the GARMIN_CODE set there, capitals and symbols included.',
   database: 'InfluxDB has no database by that name.',
   answer: 'InfluxDB answered with an error, so nothing was read.',
   influx: 'The link works, but InfluxDB cannot be reached from it.',
@@ -31,10 +34,11 @@ export const WHY: Record<string, string> = {
 const no = (why: string) => new Error(why);
 async function ask(path: string, code: string, init: RequestInit = {}): Promise<Response> {
   let r: Response;
-  try { r = await fetch(`./garmin/${path}`, { ...init, cache: 'no-store', headers: { ...init.headers, 'X-Code': code }, signal: AbortSignal.timeout(30_000) }); } catch { throw no('offline'); }
+  try { r = await fetch(`./garmin/${path}`, { ...init, cache: 'no-store', headers: { ...init.headers, 'X-Code': wire(code) }, signal: AbortSignal.timeout(30_000) }); } catch { throw no('offline'); }
   // only the link itself puts this on a refusal; Garmin's own ones look different
   if (r.status === 403 && r.headers.get('X-Link') === 'code') throw no('code');
   // from Garmin, or from a proxy that slows down guesses at the code
+  if (r.status === 409 && r.headers.get('X-Link') === 'code') { const x = (await r.json().catch(() => null))?.why; throw no(x === 'short' ? 'short' : x === 'influx' ? 'url' : 'none'); }
   if (r.status === 429) throw no('busy');
   return r;
 }
