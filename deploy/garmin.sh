@@ -36,8 +36,10 @@ dns=$(awk '$1 == "nameserver" { print ($2 ~ /:/ ? "[" $2 "]" : $2); exit }' /etc
 own="error_page 403 = @garmin_code;"
 guard="$own
     if (\$http_x_code != \"$code\") { return 403; }
-    proxy_set_header X-Code \"\"; proxy_set_header Cookie \"\"; proxy_set_header Origin \"\"; proxy_set_header Referer \"\";
-    proxy_set_header User-Agent \"glpathlete\"; proxy_pass_request_body off; proxy_set_header Content-Length \"0\";
+    # only what is named here goes on. Garmin's gateway turns away a request that carries a proxy's X-Forwarded headers
+    proxy_pass_request_headers off; proxy_set_header User-Agent \"glpathlete\"; proxy_set_header Accept \"*/*\";
+    proxy_http_version 1.1; proxy_set_header Connection \"\"; proxy_pass_request_body off;
+    proxy_buffer_size 32k; proxy_buffers 8 32k; proxy_busy_buffers_size 64k; proxy_hide_header Set-Cookie; proxy_hide_header Content-Security-Policy;
     proxy_connect_timeout 8s; proxy_read_timeout 25s;"
 tls="proxy_ssl_server_name on; proxy_ssl_verify on; proxy_ssl_verify_depth 3; proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;"
 garmin=https://personal.connectapi.garmin.com
@@ -55,12 +57,14 @@ location = /garmin/ {
 }
 location = /garmin/token {
     $guard $tls
+    proxy_set_header Authorization \$http_authorization; proxy_set_header Content-Length 0;
     if (\$request_method != POST) { return 405; }
     set \$garmin $garmin;
     proxy_pass \$garmin/personalapitoken-service/personal-api/personal-api-key/token;
 }
 location ~ "^/garmin/api/(?<gpath>(usersummary|sleep|hrv|weight)-service/[A-Za-z0-9/-]+)\$" {
     $guard $tls
+    proxy_set_header Authorization \$http_authorization; proxy_set_header Content-Length "";
     if (\$request_method != GET) { return 405; }
     set \$garmin $garmin;
     proxy_pass \$garmin/\$gpath\$is_args\$args;
@@ -70,7 +74,7 @@ CONF
 location ~ "^/garmin/influx/(?<gdb>[A-Za-z0-9_.-]+)/(?<gday>\d\d\d\d-\d\d-\d\d)\$" {
     $guard
     proxy_ssl_server_name on;
-    proxy_set_header Authorization "$auth";
+    proxy_set_header Authorization "$auth"; proxy_set_header Content-Length "";
     if (\$request_method != GET) { return 405; }
     set \$influx $influx;
     # SELECT "restingHeartRate" FROM "DailyStats" WHERE time >= 'DAYT00:00:00Z'; SELECT "sleepTimeSeconds","avgOvernightHrv" FROM "SleepSummary" WHERE time >= 'DAYT00:00:00Z'; SELECT "weight" FROM "BodyComposition" WHERE time >= 'DAYT00:00:00Z'

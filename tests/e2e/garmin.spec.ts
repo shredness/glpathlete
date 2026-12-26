@@ -49,6 +49,22 @@ test('Garmin days come from the owner’s InfluxDB, beside what was typed, and n
   await expect(page.getByText('Garmin disconnected')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('glpathlete-garmin'))).toBeNull();
 });
+test('what stops Garmin is told apart: a block, a limit, an outage and a bad key', async ({ page, context }) => {
+  let say: any;
+  await context.route('**/garmin/**', link((r, p) => (p === 'token' ? r.fulfill(say) : r.fulfill({ status: 204 }))));
+  await seed(page, '2026-12-13T09:00', base, { weightUnit: 'kg' });
+  const s = await open(page);
+  await s.getByLabel('Link code').fill(CODE); await s.getByRole('button', { name: 'Check the code' }).click();
+  await s.getByRole('radio', { name: 'Garmin’s API' }).check();
+  await s.getByLabel('Personal API key').fill('a-key-from-garmin');
+  for (const [answer, text] of [
+    [{ status: 403, contentType: 'text/html', body: '<html>Attention</html>' }, 'the key may be fine'],
+    [{ status: 429 }, 'the same key counts too'],
+    [{ status: 502, contentType: 'text/html', body: '<html></html>' }, 'cannot be reached from it'],
+    [{ status: 500 }, 'It said 500 for the key'],
+    [{ status: 401 }, 'did not accept the key'],
+  ] as const) { say = answer; await s.getByRole('button', { name: 'See what is there' }).click(); await expect(s.getByRole('alert')).toContainText(text); }
+});
 test('a Garmin key is turned into a token, and one that ran out says so', async ({ page, context }) => {
   let good = true; const seen: string[] = [];
   await context.route('**/garmin/**', link((r, p) => {

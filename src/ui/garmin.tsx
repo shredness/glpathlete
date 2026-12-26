@@ -3,12 +3,12 @@ import { DB_NAME, GARMIN_KINDS, type GarminKind } from '../core/garmin';
 import { fmtDay } from '../core/dates';
 import type { BodyDay } from '../core/types';
 import { num } from '../core/units';
-import { catchUp, firstFrom, link, news, offers, read, setLink, WHY, type Link as Linked } from '../garmin';
+import { catchUp, firstFrom, link, news, offers, read, setLink, whyNot, type Link as Linked } from '../garmin';
 import { data, day, save, settings } from '../store';
 import { ask, Field, Seg, Sheet, toast } from './bits';
 
 const ago = (ms: number) => { const h = Math.floor((Date.now() - ms) / 3_600_000); return h < 1 ? 'in the last hour' : h < 24 ? `${h} ${h === 1 ? 'hour' : 'hours'} ago` : `on ${fmtDay(new Date(ms).toLocaleDateString('sv'), day.value)}`; };
-export const garminSub = () => { const l = link.value; return !l ? 'From your own InfluxDB, or Garmin’s Personal API' : l.err ? WHY[l.err] : l.at ? `Last read ${ago(l.at)}` : 'Connected'; };
+export const garminSub = () => { const l = link.value; return !l ? 'From your own InfluxDB, or Garmin’s Personal API' : l.err ? whyNot(l.err) : l.at ? `Last read ${ago(l.at)}` : 'Connected'; };
 const via = { influx: 'your InfluxDB', api: 'Garmin’s Personal API' };
 
 export function GarminSheet({ onClose }: { onClose: () => void }) {
@@ -32,7 +32,7 @@ function Connect({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState(''), [can, setCan] = useState<{ influx: boolean; api: boolean } | null>(null);
   const [from, setFrom] = useState<'influx' | 'api'>('influx'), [db, setDb] = useState('GarminStats'), [key, setKey] = useState('');
   const [days, setDays] = useState<BodyDay[] | null>(null), [skip, setSkip] = useState<GarminKind[]>([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const tried = async (run: () => Promise<void>) => { setErr(''); setBusy(true); try { await run(); } catch (e) { setErr(WHY[(e as Error).message] ?? WHY.garmin); } setBusy(false); };
+  const tried = async (run: () => Promise<void>) => { setErr(''); setBusy(true); try { await run(); } catch (e) { setErr(whyNot((e as Error).message)); } setBusy(false); };
   const l: Linked = { code: code.trim(), via: from, ...(from === 'influx' ? { db: db.trim() } : { key: key.trim() }) };
   const check = () => tried(async () => { const x = await offers(l.code); setCan(x); setFrom(x.influx ? 'influx' : 'api'); });
   const look = () => tried(async () => { const got = await read(l, firstFrom()); if (!got.length) setErr('The link works, and there is nothing in it for the time since you began.'); else setDays(got); });

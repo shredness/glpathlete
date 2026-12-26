@@ -15,6 +15,14 @@ it('the Garmin link is off until there is a code, and a bad setting leaves it of
   refused(conf({ GARMIN_CODE: 'short' }), 'garmin', 'short');
   for (const x of [{ GARMIN_CODE, INFLUX_URL: '10.0.0.5:8086' }, { GARMIN_CODE, INFLUX_URL: 'http://x; return 200' }]) refused(conf(x), 'garmin', 'influx');
 });
+it('nothing a proxy or a browser added goes on to Garmin, only the key or the token', () => {
+  const garmin = conf({ GARMIN_CODE, INFLUX_URL: 'http://10.0.0.5:8086' }).split(/^location /m).filter((p) => p.includes('proxy_pass '));
+  expect(garmin).toHaveLength(3);
+  for (const p of garmin) { expect(p).toContain('proxy_pass_request_headers off;'); expect(p).not.toMatch(/X-Forwarded-\w+ |X-Real-IP/); }
+  expect(garmin.filter((p) => p.includes('proxy_set_header Authorization $http_authorization;'))).toHaveLength(2);
+  // what the phone sends InfluxDB is not passed on either
+  expect(garmin.find((p) => p.includes('/query?'))).not.toContain('$http_authorization');
+});
 it('a code with symbols becomes what the app sends, with none of them left for nginx to read', () => {
   for (const c of [conf({ GARMIN_CODE: AWKWARD }), sync({ SYNC_CODE: AWKWARD })]) expect(c).toContain(`if ($http_x_code != "${wire(AWKWARD)}")`);
   expect(wire(AWKWARD)).toMatch(/^x-[0-9a-f]+$/); expect(wire(wire(AWKWARD))).toBe(wire(AWKWARD)); expect(wire(` ${GARMIN_CODE} `)).toBe(GARMIN_CODE);
