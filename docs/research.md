@@ -107,7 +107,7 @@ People will not log the same session twice, so the training half has to hold up 
 - "Automated Progressive Overload for Workouts" has 784 votes on [Bevel's board](https://feedback.bevel.health/feature-requests/p/automated-progressive-overload-for-workouts), where it is planned and not yet built (read 25 Dec 2026). One comment wants to review a change before it is made (Aug 2026), another warns that adding without end brings fatigue and injury (Nov 2026).
 - "Provide weekly and monthly summaries showing which exercises and muscle groups are improving the most" ([Bevel](https://feedback.bevel.health/feature-requests/p/progressive-overload-graph), Nov 2026, 6 votes: thin, and cheap to serve from what is already here).
 
-**Also built:** a rule for adding weight that the lifter writes for each lift, offered and never applied by itself, quiet after time off; and a look back at each finished week, with no score and no streak.
+**Also built:** a rule for adding weight that the lifter writes for each lift, offered and never applied by itself, quiet after time off; and a look back at each finished week, with no score and no streak. The week starts on the day the person picks (asked for by a user who trains six days on and one off, Dec 2026).
 
 ### 11. What happens when I stop, or take a break
 - Someone off and on it "for surgery, dr stuff" had "gained a little back" ([glp1forum](https://glp1forum.com/threads/tirzepatide-possibilities.18715/), Jun 2026).

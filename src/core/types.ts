@@ -201,6 +201,8 @@ export interface Settings extends Rec {
   barrel: BarrelId;
   tested: boolean;
   theme: 'auto' | 'light' | 'dark';
+  /** the day a training week begins on, 0 is Sunday. Doses keep their own days. */
+  weekStart: number;
   /** where workouts are written down: in this app while training or afterwards, or in another app that is imported from */
   logging: Logging;
   restSec: number;

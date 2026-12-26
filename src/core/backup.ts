@@ -88,6 +88,7 @@ export function checkData(d: unknown): Data {
   if (!text(set.mainProtocolId, 200)) set.mainProtocolId = null;
   if (!n(set.calendarMade, 0, 1e14)) set.calendarMade = null;
   if (!(set.proteinGoal === null || n(set.proteinGoal))) set.proteinGoal = null;
+  if (!Number.isInteger(set.weekStart) || !n(set.weekStart, 0, 6)) set.weekStart = base.weekStart;
   if (!['live', 'after', 'app'].includes(set.logging)) set.logging = 'live';
   out.settings = set;
   for (const c of COLLECTIONS) {

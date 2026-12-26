@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { sayBreak } from './away';
 import { Body, Field, Icon, Sheet } from './bits';
-import { addDays, fmtDay } from '../core/dates';
+import { addDays, fmtDay, WEEKDAYS } from '../core/dates';
 import { arg } from './route';
 import { headline, recap, weeksOf } from '../core/recap';
 import { AREAS } from '../core/exercises';
@@ -31,8 +31,8 @@ function PartsSheet({ onClose }: { onClose: () => void }) {
 }
 /** The work done this week, next to what is normal for this person. It says how much, and never how much it should be. */
 export function Week() {
-  const d = data.value, t = day.value, w = useMemo(() => weekSets(d, t), [d.workouts, d.exercises, d.breaks, t]);
-  const lost = useMemo(() => strays(d, t).length, [d.workouts, d.exercises, t]), [file, setFile] = useState(false);
+  const d = data.value, t = day.value, w = useMemo(() => weekSets(d, t), [d.workouts, d.exercises, d.breaks, d.settings.weekStart, t]);
+  const lost = useMemo(() => strays(d, t).length, [d.workouts, d.exercises, d.settings.weekStart, t]), [file, setFile] = useState(false);
   if (!w) return null;
   const top = Math.max(1, ...w.rows.map((r) => Math.max(r.now, r.usual ?? 0))), known = w.rows.some((r) => r.usual !== null);
   return (
@@ -40,7 +40,7 @@ export function Week() {
       <ul class="wk">{w.rows.map((r) => <li key={r.area}><span class="warea"><Body area={r.area} size={28} />{r.area}</span><i class="track" aria-hidden="true"><i style={{ width: `${(r.now / top) * 100}%` }} />{r.usual ? <b style={{ left: `calc(${(r.usual / top) * 100}% - 2px)` }} /> : null}</i><span class="n"><b>{r.now}</b>{r.usual !== null && <small><span class="sr">, </span>usual {r.usual}</small>}</span></li>)}</ul>
       {lost > 0 && <button type="button" class="link" onClick={() => setFile(true)}>Sort out {lost} {lost === 1 ? 'lift' : 'lifts'} under Other</button>}
       {file && <PartsSheet onClose={() => setFile(false)} />}
-      <details><summary>What counts</summary><p class="hint">Working sets since Monday. Warm-ups, drop sets and misses are left out, and each lift counts once, for the part of the body it is filed under.{known ? ` The mark is your own average over the last ${w.of} full weeks${w.of < USUAL_WEEKS ? ' that count' : ''}, without time off. It is what you do, not a target.` : ' Your usual week shows up after two full ones without time off.'}</p></details>
+      <details><summary>What counts</summary><p class="hint">Working sets since {WEEKDAYS[d.settings.weekStart]}, the day your week starts on. You can change it under You. Warm-ups, drop sets and misses are left out, and each lift counts once, for the part of the body it is filed under.{known ? ` The mark is your own average over the last ${w.of} full weeks${w.of < USUAL_WEEKS ? ' that count' : ''}, without time off. It is what you do, not a target.` : ' Your usual week shows up after two full ones without time off.'}</p></details>
     </section>
   );
 }
