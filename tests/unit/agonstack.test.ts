@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rootOf, wordDays } from '../../src/core/agonstack';
 import { addDays, daysBetween, weekday } from '../../src/core/dates';
 import { openPack, readSheets, readText, type Here } from '../../src/core/otherapps';
+import { holder, lookOf, needsMix } from '../../src/core/portion';
 import { slots } from '../../src/core/schedule';
 import type { Day, Dose, Protocol, Vial } from '../../src/core/types';
 import { left, vialState } from '../../src/core/vials';
@@ -93,6 +94,11 @@ describe('stock from Agon', () => {
     expect([s.protocols[0].route, s.protocols[0].steps[0].amount, s.doses[0].amount]).toEqual(['oral', 50, 50]);
     expect(s.vials.map((v) => [v.each, v.amount, left(v, [])])).toEqual([[50, 3000, 750], [50, 3000, 3000]]);
   });
+  it('takes something counted in capsules for capsules, though Agon starts every item as a vial', () => {
+    const s = read(file([plan(1, 'Capsulin', { dose_amount: 1, dose_unit: 'mg' })], [item(1, 1, { unit: 'caps', total_amount: 60, remaining: 60, per_dose: 1, dose_strength: 50, dose_strength_unit: 'mg' })]));
+    expect(s.protocols[0].route).toBe('oral');
+    expect(lookOf(s.protocols[0].route, s.vials[0])).toBe('pills');
+  });
   it('reads sprays through the planned dose', () => {
     const s = read(file([plan(1, 'Selank', { dose_amount: 200, dose_unit: 'mcg' })], [item(1, 1, { item_type: 'nasal', unit: 'sprays', total_amount: 100, remaining: 40, per_dose: 2 })]));
     expect(s.vials.map((v) => [v.unit, v.amount, left(v, [])])).toEqual([['mcg', 10000, 4000]]);
@@ -141,5 +147,16 @@ describe('importing again', () => {
   });
   it('brings the vials back after an undo', () => {
     expect(read(f, { protocols: good.protocols.map((p) => ({ ...p, deleted: true })), vials: good.vials.map((v) => ({ ...v, deleted: true })) }).vials).toHaveLength(3);
+  });
+});
+describe('the picture beside a peptide', () => {
+  const v = (x: Partial<Vial> = {}): Vial => ({ id: 'v', updatedAt: 0, protocolId: 'p', amount: 10, unit: 'mg', waterMl: null, mixedOn: null, useWithinDays: null, lost: 0, addedOn: today, ...x });
+  it('follows how it is taken', () => {
+    expect((['injection', 'oral', 'nasal', 'topical'] as const).map((r) => lookOf(r, v()))).toEqual(['vial', 'pills', 'spray', 'jar']);
+    expect([lookOf('oral'), lookOf('injection', v({ pen: 'single', each: 2 }))]).toEqual(['pills', 'pen']);
+  });
+  it('knows capsules an earlier import left under an injection, and does not ask to mix them', () => {
+    const c = v({ each: 1 });
+    expect([lookOf('injection', c), holder('injection', c), needsMix('injection', c)]).toEqual(['pills', 'bottle', false]);
   });
 });

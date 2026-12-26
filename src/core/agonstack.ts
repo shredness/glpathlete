@@ -35,6 +35,8 @@ const inText = (t: string) => { const m = /([\d.]+)\s*(mg|mcg|µg|ug|iu|g)\b/i.e
 /** The name without its strength or what is in it, so "KLOW 80mg" and "KLOW" are one thing. */
 export const rootOf = (name: string) => key(name.replace(/\(.*?\)/g, ' ').replace(/[\d.,]+\s*(mg|mcg|µg|ug|iu|ml|g|units?|u)\b/gi, ' ').trim()) || key(name);
 const nameKey = (name: string) => compoundOf(name)?.id ?? rootOf(name);
+/** Agon starts every item as a vial, so one counted in capsules says more about itself in its unit. */
+const kindOf = (x: Obj) => (/^(caps?(ules?)?|tab(let)?s?|pills?|softgels?)$/i.test(s(x.unit)) ? 'capsule' : s(x.item_type).toLowerCase());
 const routeOf = (text: string, c: ReturnType<typeof compoundOf>): Route => (/nasal|spray/i.test(text) ? 'nasal' : /capsule|tablet|oral|\bcaps?\b/i.test(text) ? 'oral' : /cream|topical|serum/i.test(text) ? 'topical' : c?.route ?? 'injection');
 const timesOf = (t: string) => (/am\s*(&|and|\/|,)\s*pm|twice a day/i.test(t) ? ['08:00', '20:00'] : /^\s*(\d{1,2}):(\d\d)\s*$/.test(t) ? [t.trim().padStart(5, '0')] : /pm\b|evening|night|bed/i.test(t) ? ['20:00'] : ['08:00']);
 
@@ -68,7 +70,7 @@ export function readStack(plans: Obj[], items: Obj[], events: Obj[]): Stack {
   const by = new Map(plans.map((p) => [p.id, p])), itemBy = new Map(items.map((x) => [x.id, x]));
   const live = plans.filter((p) => !extra(p) && s(p.name)), famOf = (p: Obj) => (s(p.family) ? `f:${s(p.family).toLowerCase()}` : `n:${nameKey(s(p.name))}|${routeFor(p)}`);
   function routeFor(p: Obj): Route {
-    const mine = items.filter((x) => x.protocol_id === p.id && s(x.item_type)), kinds = mine.map((x) => s(x.item_type).toLowerCase());
+    const mine = items.filter((x) => x.protocol_id === p.id && s(x.item_type)), kinds = mine.map(kindOf);
     return routeOf(`${s(p.name)} ${s(p.dose)} ${s(p.dose_unit)} ${kinds.length && kinds.every((k) => k === kinds[0]) ? kinds[0] : ''}`, compoundOf(s(p.name)) ?? compoundOf(s(p.family)));
   }
   const groups = new Map<string, Obj[]>();
@@ -158,7 +160,7 @@ export function readStack(plans: Obj[], items: Obj[], events: Obj[]): Stack {
   /* stock */
   const lost: string[] = [];
   items.forEach((x, i) => {
-    const total = n(x.total_amount), rest = n(x.remaining) ?? total, type = s(x.item_type).toLowerCase() || 'vial', name = s(x.name), p = by.get(x.protocol_id);
+    const total = n(x.total_amount), rest = n(x.remaining) ?? total, type = kindOf(x) || 'vial', name = s(x.name), p = by.get(x.protocol_id);
     if (extra(x) || extra(p) || s(x.status).toLowerCase() === 'empty' || !rest || rest <= 0) return;
     const t = (p && trackOf.get(p.id)) || pick(named(name), FAR), k = t && out.tracks.includes(t) ? t.k : null;
     const counted = !massOf(1, x.unit), piece = counted || type === 'capsule' ? pieceOf(x, p ?? plans.find((q) => trackOf.get(q.id) === t)) : null;

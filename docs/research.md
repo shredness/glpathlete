@@ -78,7 +78,7 @@ really happened, a drop is never hidden behind an average, and none of it is beh
 ### 7. Vials that count themselves down
 - "an inventory system that tracks vials as they run out" (Dose, Apr 2026). "It would be nice if the open vials were at the top" (Glapp, Jul 2026). "Archived vials don't show up in your history, but they should!" (PeptideJournal, Jan 2026). "It does not remember your last dose amount" (OptiPin, Jan 2026).
 
-**Built as:** each logged dose comes out of the open vial, with a run-out date that follows the schedule. Finished vials stay in the history.
+**Built as:** each logged dose comes out of the open vial, with a run-out date that follows the schedule. Finished vials stay in the history. Pills, sprays and creams have a picture of their own (asked for by a user, Dec 2026: "a different icon other than a vial for peptides that are pills").
 
 ### 8. No subscription trap
 - "I was immediately charged $40 for the full year. No trial at all" (GLP-1 Tracker). "the prices for a subscription is very very very high" (Peptide Tracker & Calculator, Jul 2026). "There's no silly monthly subscription just pay one time" (Dose, praise).
