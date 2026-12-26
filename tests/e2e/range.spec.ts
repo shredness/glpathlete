@@ -40,11 +40,26 @@ test('an unopened vial is drawn full and says so, and what is done folds away on
   const row = (name: string) => page.locator('.shelf li').filter({ hasText: name });
   for (const n of ['Sealed powder', 'Sealed capsules', 'Sealed spray', 'Empty and a sealed one', 'Sealed pen']) {
     await expect(row(n)).toContainText(/not opened yet/i);
-    const fill = await row(n).locator('.liq, .powder').first().boundingBox(), art = await row(n).locator('svg').first().boundingBox();
-    expect(fill!.height / art!.height, n).toBeGreaterThan(0.4);
+    // from the top of what is in it to the bottom: capsules are drawn one by one
+    const part = await row(n).locator('svg').first().evaluate((s) => { const r = [...s.querySelectorAll('.liq, .powder')].map((x) => x.getBoundingClientRect()); return (Math.max(...r.map((x) => x.bottom)) - Math.min(...r.map((x) => x.top))) / s.getBoundingClientRect().height; });
+    expect(part, n).toBeGreaterThan(0.4);
   }
+  // what is swallowed, sprayed or rubbed in is not drawn as a vial
+  for (const [n, look] of [['Sealed powder', 'vial'], ['Sealed capsules', 'pills'], ['Sealed spray', 'spray'], ['Sealed pen', 'pen']]) await expect(row(n).locator(`svg.art-${look}`), n).toHaveCount(1);
   await expect(row('Half used')).not.toContainText(/not opened/);
   await expect(row('No vials').locator('.none')).toHaveCount(1);
   await sane(page);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+});
+
+test('a pill bottle empties capsule by capsule, and keeps one until the last is gone', async ({ page }) => {
+  const kinds: [string, string, string, Record<string, unknown>][] = [['a', 'Full pills', 'oral', { each: 1, amount: 60 }], ['b', 'Half the pills', 'oral', { each: 1, amount: 60, lost: 30 }], ['c', 'One pill left', 'oral', { each: 1, amount: 60, lost: 59 }], ['d', 'Pills from an old import', 'injection', { each: 1, amount: 60, lost: 18 }], ['e', 'Half a spray', 'nasal', { lost: 5 }], ['f', 'Some cream', 'topical', { lost: 3 }], ['g', 'A vial', 'injection', { lost: 4 }]];
+  await seed(page, '2026-12-26T12:00:00', { protocols: [...kinds, ['h', 'No pills', 'oral']].map(([id, name, route], i) => ({ ...protocol([['2026-12-01', 1]], { id, name, compoundId: null, color: i, route }), steps: [{ id: `s${id}`, from: '2026-12-26', amount: 1, schedule: daily(1) }] })), vials: kinds.map(([id, , , x]) => vial(id as string, { protocolId: id, ...x })), doses: [] });
+  await tab(page, 'Peptides');
+  const row = (name: string) => page.locator('.shelf li').filter({ hasText: name });
+  for (const [name, n] of [['Full pills', 10], ['Half the pills', 5], ['One pill left', 1], ['Pills from an old import', 7], ['No pills', 0]] as const) await expect(row(name).locator('svg.art-pills .liq'), name).toHaveCount(n);
+  await expect(row('Half a spray').locator('svg.art-spray .liq')).toHaveAttribute('height', '13');
+  await expect(row('Some cream').locator('svg.art-jar .liq')).toHaveCount(1);
+  await sane(page);
+  if (process.env.SHOT2) { await page.setViewportSize({ width: page.viewportSize()!.width, height: 1100 }); for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.screenshot({ path: `${process.env.SHOT2}-${test.info().project.name}-${colorScheme}.png` }); } }
 });

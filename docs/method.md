@@ -184,6 +184,10 @@ same way, because two machines can differ by more than a body has changed. Lean 
 these touch the strength line. A reading over 150 kg, or over your bodyweight, is refused. From a CSV a value outside a human
 range is left out and the weight is kept.
 
+## The picture beside a peptide
+A vial, a pen, a pill bottle, a spray bottle or a jar, by how it is taken, filled to what is left. Something counted in capsules is a pill bottle even when an import left its plan on injection,
+and is then never asked to be mixed. Capsules are drawn in tenths, rounded up, so the bottle is only empty when it is. An outline with a broken line means nothing was added yet.
+
 ## Sets this week
 Working sets since Monday, by the part of the body each lift is filed under. A lift counts once, so a press is chest and not arms.
 Warm-ups, misses and drop sets do not count, easy sessions do. The mark is the average of the last four full weeks, leaving out weeks with three days or more of time

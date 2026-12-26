@@ -4,11 +4,16 @@ import type { Day, Dose, DoseUnit, Protocol, Route, Vial } from './types';
 import { convert, num, showDose } from './units';
 import { goodUntil, pickVial, vialsFor, vialState, type Pick } from './vials';
 
+/** Capsules are swallowed, whatever the plan they hang under says: an import can leave a plan on injection. */
+const by = (r: Route, v?: Vial | null): Route => (v?.each && !v.pen ? 'oral' : r);
+export type Look = 'pen' | 'vial' | 'pills' | 'spray' | 'jar';
+/** Which picture stands for it. */
+export const lookOf = (r: Route, v?: Vial | null): Look => (v?.pen ? 'pen' : ({ injection: 'vial', oral: 'pills', nasal: 'spray', topical: 'jar' } as const)[by(r, v)]);
 /** What people call the thing it comes in, and what they count out of it. */
-export const holder = (r: Route, v?: Vial | null) => (v?.pen ? 'pen' : r === 'injection' ? 'vial' : r === 'topical' ? 'container' : 'bottle');
+export const holder = (r: Route, v?: Vial | null) => (v?.pen ? 'pen' : by(r, v) === 'injection' ? 'vial' : by(r, v) === 'topical' ? 'container' : 'bottle');
 export const holders = (r: Route) => (r === 'injection' ? 'Vials' : r === 'topical' ? 'Containers' : 'Bottles');
 /** Powder needs water before anything can be drawn. Pens, ready-made liquid, capsules and creams are only opened. */
-export const needsMix = (r: Route, v: Vial) => (r === 'injection' || r === 'nasal') && !v.pen && !v.ready;
+export const needsMix = (r: Route, v: Vial) => (by(r, v) === 'injection' || by(r, v) === 'nasal') && !v.pen && !v.ready;
 export const vialName = (v: Vial, today: Day, r: Route = 'injection', batch = true) => `${showDose(v.pen === 'single' ? v.each! : v.amount, v.unit)} ${holder(r, v)}${v.pen === 'single' ? 's' : ''}${v.mixedOn && v.pen !== 'single' ? `, ${v.waterMl && !v.ready ? 'mixed' : 'opened'} ${v.mixedOn === today ? 'today' : fmtDay(v.mixedOn, today)}` : ''}${batch && v.batch ? `, batch ${v.batch}` : ''}`;
 
 export interface Portion { count: number; word: string; note?: string; draw?: Draw; /** the whole line, where a count alone would not make sense */ say?: string }
@@ -22,7 +27,7 @@ export function portion(v: Vial, amount: number, unit: DoseUnit, r: Route, b: Ba
     return Math.abs(n - 1) < 0.001 ? { count: 1, word: 'pen', say: 'Use 1 pen' } : { count: n, word: 'pens', say: 'These pens do not fit this dose', note: `Each of these pens holds one ${showDose(v.each!, v.unit)} dose, and this is ${showDose(amount, unit)}. Check which pen you have.` };
   }
   if (v.pen === 'dial') return { count: amount, word: unit, say: `Set the pen to ${showDose(amount, unit)}` };
-  if (r === 'oral') return v.each ? count(a / v.each, 'capsule') : null;
+  if (by(r, v) === 'oral') return v.each ? count(a / v.each, 'capsule') : null;
   if (!v.waterMl) return null;
   if (r === 'nasal') return v.sprayMl ? count((a * v.waterMl) / v.amount / v.sprayMl, 'spray') : null;
   if (r === 'topical') return null;

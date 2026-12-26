@@ -1,10 +1,11 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { hoursBetween, addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday, fromNum, hereAt, relDay } from '../core/dates';
 import { partsOf, APPROVAL_WORD, CHECKED, compound, PILLS, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
 import { adherence, answered, FILLED, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
-import { holder, holders, needsMix, plan, portion, vialName } from '../core/portion';
+import { lookOf, holder, holders, needsMix, plan, portion, vialName } from '../core/portion';
 import { reactions, siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
 import { convert, num, showDose } from '../core/units';
@@ -470,14 +471,20 @@ function Reacted({ p }: { p: Protocol }) {
   const last = mine.filter((x) => !x.deleted && x.status === 'taken').length, hit = mine.filter((x) => !x.deleted && x.reacted).length;
   return hit > 0 && <><p>A spot reacted after {hit} of {last} {last === 1 ? 'shot' : 'shots'}.</p><ul class="dots">{site.slice(0, 4).map((x) => <li key={x.id}>{siteName(x.id)}: {x.hit} of {x.of}</li>)}{vial.slice(0, 3).map((x) => { const v = d.vials.find((y) => y.id === x.id); return v && <li key={x.id}>{vialName(v, day.value, p.route)}: {x.hit} of {x.of}</li>; })}</ul></>;
 }
-/** What it comes in, filled to what is left: a vial, or a box of pens with one mark for each still in it. */
+/** What it comes in, filled to what is left. Pens and capsules are drawn one by one, down to the last. */
 function Art({ v, p, l, w }: { v: Vial | null; p: Protocol; l: number; w: number }) {
-  const cap = `var(--cap${p.color % 7})`, st = v && vialState(v);
-  if (v?.pen) {
-    const n = v.each ? Math.min(8, Math.round(v.amount / v.each)) : 1, on = v.each ? Math.ceil(l / v.each - 1e-6) : l / v.amount;
-    return <svg viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true"><rect x="9" y="1" width="10" height="12" rx="3" fill={cap} /><path class="glass" d="M9 13h10v25l-3 2v3h-4v-3l-3-2Z" />{v.each ? Array.from({ length: n }, (_, i) => <rect key={i} class={i < on ? 'liq' : 'powder'} x="11.5" y={35 - i * (20 / n)} width="5" height={20 / n - 1} rx=".8" />) : st === 'finished' ? null : <rect class="liq" x="11.5" y={16 + 20 * (1 - on)} width="5" height={20 * on} rx="1" />}</svg>;
+  const cap = `var(--cap${p.color % 7})`, st = v && vialState(v), look = lookOf(p.route, v), part = !v || st === 'finished' ? 0 : l / v.amount, glass = `glass${v ? '' : ' none'}`;
+  const pic = (inside: ComponentChildren) => <svg class={`art art-${look}`} viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true">{inside}</svg>;
+  /** liquid, cream or powder, up to its level */
+  const level = (x: number, y: number, wide: number, high: number) => part > 0 && <rect class={v && st === 'sealed' && needsMix(p.route, v) ? 'powder' : 'liq'} x={x} y={y + high * (1 - part)} width={wide} height={high * part} rx="1.5" />;
+  if (look === 'pen') {
+    const each = v!.each, n = each ? Math.min(8, Math.round(v!.amount / each)) : 1, on = each ? Math.ceil(l / each - 1e-6) : 0;
+    return pic(<><rect x="9" y="1" width="10" height="12" rx="3" fill={cap} /><path class="glass" d="M9 13h10v25l-3 2v3h-4v-3l-3-2Z" />{each ? Array.from({ length: n }, (_, i) => <rect key={i} class={i < on ? 'liq' : 'powder'} x="11.5" y={35 - i * (20 / n)} width="5" height={20 / n - 1} rx=".8" />) : level(11.5, 16, 5, 20)}</>);
   }
-  return <svg viewBox="0 0 28 44" width={w} height={(w * 44) / 28} aria-hidden="true"><rect x="8" y="1" width="12" height="6" rx="1.5" fill={cap} /><path class={`glass${v ? '' : ' none'}`} d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{v && st === 'open' && <rect class="liq" x="6" y={16 + 26 * (1 - l / v.amount)} width="16" height={26 * (l / v.amount)} rx="1.5" />}{v && st === 'sealed' && <path class={needsMix(p.route, v) ? 'powder' : 'liq'} d="M10 9h8v3.5l4 4V40a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V16.5l4-4Z" />}</svg>;
+  if (look === 'pills') return pic(<><rect x="4" y="1" width="20" height="8" rx="2" fill={cap} /><path class="rib" d="M8 3v4M12 3v4M16 3v4M20 3v4" /><rect class={glass} x="5.5" y="9" width="17" height="33.5" rx="3" />{Array.from({ length: Math.ceil(part * 10 - 1e-6) }, (_, i) => <rect key={i} class="liq" x={i % 2 ? 14.4 : 7.2} y={36 - Math.floor(i / 2) * 5.9} width="6.4" height="4.8" rx="2.4" />)}</>);
+  if (look === 'spray') return pic(<><path d="M12.5 1h3a.5.5 0 0 1 .5.5V8h4.5a1 1 0 0 1 1 1v3h-15V9a1 1 0 0 1 1-1H12V1.5a.5.5 0 0 1 .5-.5Z" fill={cap} /><rect class={glass} x="7" y="12.5" width="14" height="30" rx="4" />{level(8.5, 15, 11, 26)}</>);
+  if (look === 'jar') return pic(<><rect x="2.5" y="13" width="23" height="8" rx="2" fill={cap} /><rect class={glass} x="4" y="21" width="20" height="21.5" rx="3.5" />{level(5.5, 23, 17, 18)}</>);
+  return pic(<><rect x="8" y="1" width="12" height="6" rx="1.5" fill={cap} /><path class={glass} d="M9 8h10v4l4 4v24a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V16l4-4Z" />{st === 'sealed' && v ? <path class={needsMix(p.route, v) ? 'powder' : 'liq'} d="M10 9h8v3.5l4 4V40a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V16.5l4-4Z" /> : level(6, 16, 16, 26)}</>);
 }
 
 export function VialRow({ v, p, onEdit, onMix }: { v: Vial; p: Protocol; onEdit: () => void; onMix: () => void }) {
@@ -534,7 +541,7 @@ export function ProtocolPage() {
       <div class="stack row">{!live && <button type="button" class="btn" onClick={() => setBack(true)}>Restart</button>}<button type="button" class={`btn${live ? '' : ' ghost'}`} onClick={() => setDose({ protocol: p, slot: meant(p, d.doses, t) })}>Log a dose</button>{live && !p.endDate && <button type="button" class="btn ghost" onClick={() => setStep('new')}>Change dose</button>}</div>
       {nx && <p class="hint">Next dose {relDay(nx.day, t)}, {fmtTime(nx.time)}.{lt ? ` Last taken ${relDay(hereAt(lt.at, lt.off).slice(0, 10), t)}.` : ''} <button type="button" class="link" onClick={() => setRemind(true)}>Remind me</button></p>}
       <div class="cols">
-        <section class="block"><div class="bh"><h2>{vials.some((v) => v.pen) ? (vials.every((v) => v.pen) ? 'Pens' : 'Vials and pens') : holders(p.route)}</h2><button type="button" class="link" onClick={() => setVial('new')}>Add</button></div>
+        <section class="block"><div class="bh"><h2>{vials.some((v) => v.pen) ? (vials.every((v) => v.pen) ? 'Pens' : 'Vials and pens') : holders(vials.length && vials.every((v) => lookOf(p.route, v) === 'pills') ? 'oral' : p.route)}</h2><button type="button" class="link" onClick={() => setVial('new')}>Add</button></div>
           {vials.length ? <ul class="rows">{vials.filter((v) => vialState(v) !== 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => mixOrOpen(v)} />)}</ul> : <div class="empty"><p>Add {p.route === 'injection' ? 'your vials or pens' : `a ${holder(p.route)}`} and each dose you log comes out of {p.route === 'injection' ? 'them' : 'it'}. You will see {p.route === 'injection' ? 'how much to draw and ' : ''}when it runs out.</p><button type="button" class="btn ghost wide" onClick={() => setVial('new')}>Add {p.route === 'injection' ? 'pens or a vial' : `a ${holder(p.route)}`}</button></div>}
           {sup && live && <p class="hint">{sup.runsOut ? (sup.doses ? `Enough for ${sup.doses} more ${sup.doses === 1 ? 'dose' : 'doses'}. The first one it cannot cover is ${fmtDay(sup.runsOut, t)}.${sup.wasted ? ' Some of what you have passes its date before then.' : ''}` : 'Not enough for the next dose.') : cur?.schedule.every === 'asNeeded' ? '' : 'Enough for more than a year.'}</p>}
           {vials.some((v) => vialState(v) === 'finished') && <details><summary>Finished</summary><ul class="rows">{vials.filter((v) => vialState(v) === 'finished').map((v) => <VialRow key={v.id} v={v} p={p} onEdit={() => setVial(v)} onMix={() => {}} />)}</ul></details>}
