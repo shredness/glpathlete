@@ -15,6 +15,7 @@ import { ImportSheet } from './files';
 import { doseBands } from './today';
 import { Away } from './away';
 import { Week } from './week';
+import { Month } from './month';
 import { backFrom, days, offOn, sayWhy } from '../core/breaks';
 import { arg, go } from './route';
 import { draft, exById, ExercisePicker, justDone, roughDay, nextRoutine, pastWorkout, RuleField, repeatWorkout, setDraft, setText, startWorkout } from './workout';
@@ -28,6 +29,7 @@ export function Train() {
   const log = useMemo(() => d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start)), [d.workouts]);
   const next = nextRoutine()?.id, last = !draft.value && log.length && !routines.some((r) => r.name === log[0].name) ? log[0] : null;
   const [past, setPast] = useState(false);
+  const [how, setHow] = useState<'list' | 'month'>('list');
   const stars = useMemo(() => new Map(view.value ? log.slice(0, shown).filter((w) => !w.easy && !offOn(d.breaks, w.start.slice(0, 10))).map((w) => [w.id, records(w, d.exercises, view.value!.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id)]) : []), [log, shown]);
   // titles that came in with an import, or that keep coming back, and are not among your workouts yet
   const known = new Set(routines.map((r) => r.name.toLowerCase()));
@@ -51,8 +53,9 @@ export function Train() {
         <section class="block"><div class="bh"><h2>Log</h2>{log.length > 0 && <button type="button" class="link" onClick={() => setImp(true)}>Import</button>}</div>
           <button type="button" class="link" onClick={() => setPast(true)}>Add a past workout</button>
           {!log.length && <div class="empty"><p>Bring your history from Hevy or Strong and your strength line starts with it already drawn.</p><button type="button" class="btn ghost" onClick={() => setImp(true)}>Import from Hevy or Strong</button></div>}
-          {weeks.map(([k, ws]) => <div key={k} class="week"><h3>{k} <small>{ws.length} {ws.length === 1 ? 'workout' : 'workouts'}</small></h3><ul class="rows">{ws.map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, t)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.slice(0, 2).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId)).replace(/ /g, '\u00a0')}` : ''}`; }).join(', ')}{w.entries.length > 2 ? `, and ${w.entries.length - 2} more` : ''}</small></span>{w.easy ? <span class="tag">Easy</span> : stars.get(w.id)?.length ? <span class="tag good"><Icon n="star" size={14} />{stars.get(w.id)!.length}<span class="sr"> {stars.get(w.id)!.length === 1 ? 'personal best' : 'personal bests'}</span></span> : null}<Icon n="next" size={18} /></button></li>)}</ul></div>)}
-          {log.length > shown && <button type="button" class="btn ghost wide" onClick={() => setShown(shown + 40)}>Show older</button>}
+          {log.length > 0 && <Seg label="Show the log as" value={how} onChange={setHow} options={[{ v: 'list', l: 'List' }, { v: 'month', l: 'Month' }]} />}
+          {how === 'month' && log.length > 0 ? <Month /> : <>{weeks.map(([k, ws]) => <div key={k} class="week"><h3>{k} <small>{ws.length} {ws.length === 1 ? 'workout' : 'workouts'}</small></h3><ul class="rows">{ws.map((w) => <li key={w.id}><button type="button" class="line" onClick={() => go(`log/${w.id}`)}><span class="when"><b>{fmtWeekday(w.start)}</b><small>{fmtDay(w.start, t)}</small></span><span class="grow"><b>{w.name}</b><small>{w.entries.slice(0, 2).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId)).replace(/ /g, '\u00a0')}` : ''}`; }).join(', ')}{w.entries.length > 2 ? `, and ${w.entries.length - 2} more` : ''}</small></span>{w.easy ? <span class="tag">Easy</span> : stars.get(w.id)?.length ? <span class="tag good"><Icon n="star" size={14} />{stars.get(w.id)!.length}<span class="sr"> {stars.get(w.id)!.length === 1 ? 'personal best' : 'personal bests'}</span></span> : null}<Icon n="next" size={18} /></button></li>)}</ul></div>)}
+          {log.length > shown && <button type="button" class="btn ghost wide" onClick={() => setShown(shown + 40)}>Show older</button>}</>}
         </section>
       </div>
       {edit && <RoutineSheet r={edit === 'new' ? null : edit} onClose={() => setEdit(null)} order={routines.length} />}

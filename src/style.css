@@ -453,3 +453,9 @@ dl.back dt { color: var(--soft); font-size: .9375rem; }
 details + .btn.file { margin-top: 14px; }
 .parts .line { gap: 4px; } .parts .hid b { color: var(--soft); } .parts .up .ic { transform: rotate(-90deg); } .parts .down .ic { transform: rotate(90deg); } .parts [aria-disabled='true'] { opacity: .3; cursor: default; }
 .tail { padding-top: 20px; }
+.mhead { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; } .mhead h3 { margin: 0; } .mhead small { font-weight: 400; color: var(--soft); }
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; } .month small { color: var(--soft); padding: 4px 0; }
+.month button { position: relative; text-align: center; padding: 0 0 4px; height: 44px; border-radius: 8px; font-variant-numeric: tabular-nums; } .month button:disabled { opacity: .45; } .month .did { background: var(--plate); color: #0b2b35; font-weight: 700; }
+.month .away:not(.did), .key .ka { background: var(--sunk); } .month .now span { text-decoration: underline; text-underline-offset: 3px; } .month [aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink); }
+.month button i { position: absolute; left: calc(50% - 3px); bottom: 5px; width: 6px; height: 6px; border-radius: 3px; background: currentColor; }
+.key { display: flex; align-items: center; gap: 6px; margin-top: 10px; } .key span { width: 14px; height: 14px; border-radius: 4px; margin-left: 10px; } .key span:first-child { margin-left: 0; } .key .kw { background: var(--plate); } .key .kd { width: 6px; height: 6px; border-radius: 3px; background: var(--ink); }
