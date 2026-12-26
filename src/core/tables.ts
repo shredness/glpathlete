@@ -15,8 +15,8 @@ export function csvRows(kind: CsvKind, d: Data): (string | number | undefined)[]
     rows = [['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note', 'vial', 'batch', 'second_vial_amount', 'spot_reacted']];
     for (const x of d.doses.filter((y) => !y.deleted).sort((a, b) => a.at.localeCompare(b.at))) rows.push([x.at.slice(0, 10), x.at.slice(11), d.protocols.find((p) => p.id === x.protocolId)?.name ?? '', x.status, x.amount, x.unit, x.site && siteName(x.site), x.reason, x.note, ...((v) => [v && vialName(v, '1999', d.protocols.find((p) => p.id === x.protocolId)?.route), v?.batch])(d.vials.find((v) => v.id === x.vialId)), x.split?.amount, x.reacted ? 'yes' : '']);
   } else {
-    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note', 'resting_pulse', 'chair_stands', 'grip_kg', 'lean_mass_kg', 'measured_with']];
-    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${effectName(k)} ${v}`).join('; '), b.note, b.pulse, b.chair, b.gripKg && Number(b.gripKg.toFixed(1)), b.leanKg && Number(b.leanKg.toFixed(2)), b.scan]);
+    rows = [['date', 'weight_kg', 'waist_cm', 'body_fat_pct', 'protein_g', 'energy_1_to_5', 'side_effects', 'note', 'resting_pulse', 'chair_stands', 'grip_kg', 'lean_mass_kg', 'measured_with', 'sleep_hours', 'hrv_ms']];
+    for (const b of d.body.filter((y) => !y.deleted).sort((a, c) => a.id.localeCompare(c.id))) rows.push([b.id, b.kg && Number(b.kg.toFixed(3)), b.waistCm, b.fatPct, b.proteinG, b.energy, Object.entries(b.effects ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${effectName(k)} ${v}`).join('; '), b.note, b.pulse, b.chair, b.gripKg && Number(b.gripKg.toFixed(1)), b.leanKg && Number(b.leanKg.toFixed(2)), b.scan, b.sleepH, b.hrv]);
   }
   return rows;
 }

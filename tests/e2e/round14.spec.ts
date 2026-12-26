@@ -31,7 +31,7 @@ test('a dose told in units becomes an amount', async ({ page }) => {
 test('nought chair stands is a start like any other', async ({ page }) => {
   await seed(page, '2026-12-24T09:00', { body: [{ id: '2026-12-01', updatedAt: 1, chair: 0, kg: 80 }] });
   await page.getByRole('button', { name: /Check in|Weigh in/ }).first().click();
-  const s = page.getByRole('dialog'); await s.getByText('Waist, scan, pulse, simple tests, note').click();
+  const s = page.getByRole('dialog'); await s.getByText('Waist, scan, pulse, sleep, simple tests, note').click();
   await s.getByLabel('Chair stands in 30 seconds').fill('0'); await s.getByRole('button', { name: /^Save/ }).click();
   await expect(s).toHaveCount(0);
   await tab(page, 'Progress'); await expect(page.getByRole('heading', { name: 'Simple tests' })).toBeVisible();

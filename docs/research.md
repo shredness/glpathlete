@@ -146,6 +146,13 @@ My inference, from how many reviews are about lost history: the largest shot tra
 - Project Phoenix: its backup (JSON), its workout history list and the list it writes for Strong. The layouts were read from [its public source](https://github.com/9thLevelSoftware/Project-Phoenix-MP) on 26 Dec 2026. Facts about the format only: its licence does not allow its code here.
 - PepPedia: its [store page](https://apps.apple.com/us/app/peppedia/id6755275369) says Pro exports to CSV, and nothing public shows the columns. So any list whose columns are not known asks which is the date, the name, the amount and the unit.
 
+**Garmin, asked for by the owner on 26 Dec 2026.** Checked the same day:
+- Garmin's Personal API is for one person's own data and [not for commercial apps with many users](https://developer.garmin.com/gc-developer-program/personal/personal-faq/). Its key may not be shared with a third party, as [one self-hosted project quotes the terms](https://github.com/fiddur/aurboda/issues/1627). So it is only offered through a copy the person hosts.
+- A page on https may read a plain http address at home only in some browsers and [after a prompt](https://developer.chrome.com/blog/local-network-access), and never away from home. So InfluxDB is read through that same copy too.
+- Why sleep stands beside a drop: across 25 studies, strength the day after lost sleep was 2.85% lower on average (95% CI 1.23 to 4.47, [2022 meta-analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/)). It is one more thing that can move a lift and is not the dose.
+
+**The text for an AI**, also the owner's decision: no AI inside the app, and one button that copies a summary. Built with rules on top, because a model asked about peptides will otherwise offer a dose.
+
 **Also built:** Excel files, a zip of lists, and on Android sharing a file from another app straight into this one.
 
 ### 15. Put the part I use first

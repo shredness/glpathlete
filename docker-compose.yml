@@ -1,4 +1,4 @@
-# glpathlete: a static, installable web app. No database, no volume, no secrets:
+# glpathlete: a static, installable web app. No database, no volume:
 # every log stays on the device it was typed into.
 services:
   glpathlete:
@@ -14,6 +14,11 @@ services:
     mem_limit: 128m
     environment:
       TZ: ${TZ:-UTC}
+      # Optional: the owner's own Garmin data. Empty is off. Real values go in the env file on the server only.
+      GARMIN_CODE: ${GARMIN_CODE:-}
+      INFLUX_URL: ${INFLUX_URL:-}
+      INFLUX_USER: ${INFLUX_USER:-}
+      INFLUX_PASSWORD: ${INFLUX_PASSWORD:-}
     ports:
       - "${GLPATHLETE_PORT:-3802}:8080"
     healthcheck:

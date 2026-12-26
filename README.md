@@ -22,6 +22,8 @@ glpathlete records what you do. It does not recommend doses, and it is not medic
 - **Moving in.** Workouts, weigh-ins, doses, plans and vials from an Agon backup; doses from PepPedia or any other CSV or Excel list, asking which column is which when it has to.
 - **At home on Android.** Installs from Chrome with its own icon, long-press shortcuts, and other apps can share a file straight to it.
 - **Weight, pulse, protein and waist from an Apple Health export**, read on the device.
+- **Weight, resting pulse, sleep and HRV from your own Garmin data**, if you host the app yourself (below).
+- **A summary to paste into an AI**, if you use one. The app has none in it and sends nothing.
 - **Your own rule for adding weight**, lift by lift, offered when you meet it, and a look back at each week without scores or streaks.
 - **A one-page report** for whoever prescribes for you, calendar reminders, CSV exports, and a backup file you can lock.
 
@@ -49,3 +51,20 @@ docker build -t ghcr.io/shredness/glpathlete:latest .
 docker compose up -d
 ```
 There is nothing to back up on the server, because nobody's log is on it.
+
+## Your own Garmin data
+Off unless you turn it on, and only for a copy you host. `deploy/garmin.sh` adds a small read-only link to the web server
+in the container. The phone talks only to the app's own address, so it works away from home, without opening InfluxDB to
+the internet.
+
+| Setting | What it is |
+|---|---|
+| `GARMIN_CODE` | Turns the link on. At least 16 letters, digits, `-` or `_`. Each phone types it in once. `openssl rand -hex 16` makes one |
+| `INFLUX_URL` | The InfluxDB 1.x that [garmin-grafana](https://github.com/arpanghosh8453/garmin-grafana) fills, as the container reaches it, like `http://192.168.1.10:8086` |
+| `INFLUX_USER`, `INFLUX_PASSWORD` | Only if that InfluxDB asks for them |
+
+Then in the app: You, Garmin. Without InfluxDB, make a Personal API key in Garmin Connect on the web and enter it there. Garmin's
+[terms](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) keep that key to your own use, so do not enter it in a copy somebody else hosts.
+
+The link never takes a query from the phone. It holds one question and is told a database and a day, because InfluxDB 1.x
+carries out a `DROP` even when it comes as a read. Anyone with the code can read those four numbers, so treat it like a password.

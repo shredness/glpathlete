@@ -92,7 +92,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     const u = /kg/.test(head[w]) ? 'kg' : /lb|pound/.test(head[w]) ? 'lb' : null;
     res.needsUnit = !u;
     const fatC = head.findIndex((h) => /fat/.test(h) && !/visceral|mass|kg|lb|free/.test(h)), leanC = head.findIndex((h, i) => /^(lean|fat_free)/.test(h) && !/%/.test(rows[0][i])), waistC = head.findIndex((h) => /^waist/.test(h)), pulseC = head.findIndex((h) => /^resting_(pulse|heart)/.test(h));
-    const proC = col('protein_g'), enC = col('energy_1_to_5'), noteC = col('note', 'notes'), chairC = col('chair_stands'), gripC = col('grip_kg'), fxC = col('side_effects'), byC = col('measured_with'), dec = commas(w);
+    const proC = col('protein_g'), enC = col('energy_1_to_5'), noteC = col('note', 'notes'), sleepC = col('sleep_hours'), hrvC = col('hrv_ms'), chairC = col('chair_stands'), gripC = col('grip_kg'), fxC = col('side_effects'), byC = col('measured_with'), dec = commas(w);
     const order = slashOrder(rows.slice(1).map((r) => r[d] ?? ''));
     const seen = new Map<string, BodyDay>();
     rows.slice(1).forEach((r, i) => {
@@ -106,7 +106,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
       const rec: BodyDay = { id: day, ...(kg === undefined ? {} : { kg }), updatedAt: stampMs };
       // the other columns a scale or a scan writes; one that makes no sense is left out and the weight kept
       const at2 = (i: number, lo: number, hi: number, f = 1) => { const x = i < 0 ? null : readWeight((r[i] ?? '').replace('%', ''), commas(i)); return x?.v && x.v * f >= lo && x.v * f <= hi ? Math.round(x.v * f * 100) / 100 : undefined; };
-      const more = { fatPct: at2(fatC, 2, 75), leanKg: at2(leanC, 15, 150, /lb|pound/.test(head[leanC] ?? '') || (!/kg/.test(head[leanC] ?? '') && fileU === 'lb') ? LB : 1), waistCm: at2(waistC, 40, 250, /(_|^)in(ch|ches)?($|_)/.test(head[waistC] ?? '') || (!/cm/.test(head[waistC] ?? '') && fileU === 'lb') ? 2.54 : 1), pulse: at2(pulseC, 25, 220), proteinG: at2(proC, 1, 600), energy: at2(enC, 1, 5), chair: at2(chairC, 1, 100), gripKg: at2(gripC, 1, 150) };
+      const more = { fatPct: at2(fatC, 2, 75), leanKg: at2(leanC, 15, 150, /lb|pound/.test(head[leanC] ?? '') || (!/kg/.test(head[leanC] ?? '') && fileU === 'lb') ? LB : 1), waistCm: at2(waistC, 40, 250, /(_|^)in(ch|ches)?($|_)/.test(head[waistC] ?? '') || (!/cm/.test(head[waistC] ?? '') && fileU === 'lb') ? 2.54 : 1), pulse: at2(pulseC, 25, 220), proteinG: at2(proC, 1, 600), energy: at2(enC, 1, 5), sleepH: at2(sleepC, 0.5, 20), hrv: at2(hrvC, 5, 300), chair: at2(chairC, 1, 100), gripKg: at2(gripC, 1, 150) };
       if (/%/.test(r[leanC] ?? '') || (kg !== undefined && (more.leanKg ?? 0) > kg * 1.02)) more.leanKg = undefined;
       for (const [k, x] of Object.entries(more)) if (x !== undefined) (rec as any)[k] = x;
       const by = (byC >= 0 ? r[byC] ?? '' : '').trim().toLowerCase();

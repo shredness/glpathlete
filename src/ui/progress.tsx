@@ -83,6 +83,8 @@ export function Progress() {
               <div><dt>Weight</dt><dd>{x.kg === null ? '–' : `${x.kg > 0 ? '+' : '−'}${withKg(Math.abs(x.kg), u)}`}{x.kg === null && x.days >= 7 && <small>needs two weigh-ins a week apart</small>}{x.pctPerWeek !== null && <small>{num(Math.abs(x.pctPerWeek), 1)}% a week{x.kgTo ? `, to ${fmtDay(x.kgTo, t)}` : ''}</small>}</dd></div>
               <div><dt>Protein</dt><dd>{x.protein === null ? '–' : `${num(x.protein, 0)} g`}<small>{x.protein === null ? 'not logged' : 'a day'}</small></dd></div>
               {x.pulse !== null && <div><dt>Resting pulse</dt><dd>{num(x.pulse, 0)}<small>on average</small></dd></div>}
+              {x.sleep !== null && <div><dt>Sleep</dt><dd>{num(x.sleep, 1)} h<small>a night</small></dd></div>}
+              {x.hrv !== null && <div><dt>HRV</dt><dd>{num(x.hrv, 0)} ms<small>overnight</small></dd></div>}
             </dl>
             {names.length > 0 && <p>{x.strength !== null && verdictOf(x.strength) !== 'below' ? 'But ' : ''}{names.slice(0, 4).map((l) => `${l.exercise.name.toLowerCase()} −${num((1 - l.ratio) * 100, 0)}%${l.before !== null && l.before <= 0.97 ? ' (already falling before it)' : ''}`).join(', ')}{names.length > 4 ? `, and ${names.length - 4} more` : ''}.</p>}
             {x.left.length > 0 && <p>{x.left.slice(0, 3).map((l, i) => <>{i > 0 && ' '}<button type="button" class="link" onClick={() => go(`lift/${l.exercise.id}`)}>{l.exercise.name}</button> went under its start range on {fmtDay(l.day, t)}, {l.into === 0 ? 'the first day' : `${l.into} ${l.into === 1 ? 'day' : 'days'} into`} {x.off ? 'being off it' : 'this dose'}.</>)}</p>}

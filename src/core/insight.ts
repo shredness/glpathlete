@@ -5,7 +5,7 @@ import { compound } from './compounds';
 import { gapDays, sortedSteps } from './schedule';
 import { against, atBodies, BASE_BEFORE, baseline, beforeStart, bestOf, evenly, heaviestBody, HOLD, indexSeries, lighterBody, matched, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
 import { convert } from './units';
-import type { Break, Data, Day, Exercise, Protocol, Step } from './types';
+import type { BodyDay, Break, Data, Day, Exercise, Protocol, Step } from './types';
 
 export interface Overview {
   start: Day;
@@ -164,6 +164,9 @@ export interface StepRow {
   effects: { id: string; days: number }[];
   protein: number | null;
   pulse: number | null;
+  /** hours a night */
+  sleep: number | null;
+  hrv: number | null;
   /** the time since it was stopped, against the last two weeks on it */
   off?: boolean;
   /** lifts that went under their range for good while on it, and how many days in that was */
@@ -225,7 +228,7 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
     const alone = ![...o.map.values()].some((all) => all.filter((s) => !s.easy && s.day >= addDays(m.from, -14) && s.day < m.from).length >= 2);
     const current = i === all.length - 1 && !p.endDate, first = current && i > 0 && days > 14 && days <= 28, upTo = first ? addDays(m.from, 13) : m.to;
     const compared = alone && i === 0 && days >= 28 ? around(d, o.map, addDays(m.from, 14), m.to) : around(d, o.map, m.from, upTo);
-    const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!), beats = body.filter((x) => x.pulse).map((x) => x.pulse!);
+    const prot = body.filter((x) => x.proteinG !== undefined).map((x) => x.proteinG!), mean = (k: 'pulse' | 'sleepH' | 'hrv') => average(body, k);
     const near = nearby(d.breaks, addDays(m.from, -14), m.to).filter((b) => b.from <= m.from || (b.to ?? m.to) >= addDays(upTo, -13 - CLEAR));
     // with time off in or just before the weeks compared, no figure and no name: it could be either
     const lifts = near.length ? [] : compared;
@@ -239,10 +242,13 @@ function doseRows(d: Data, p: Protocol, o: Overview): StepRow[] {
       sessions: d.workouts.filter((w) => !w.deleted && w.start.slice(0, 10) >= m.from && w.start.slice(0, 10) <= m.to).length,
       effects: Object.entries(eff).map(([id, n]) => ({ id, days: n })).sort((x, y) => y.days - x.days).slice(0, 3),
       protein: prot.length >= 5 ? prot.reduce((x, y) => x + y, 0) / prot.length : null,
-      pulse: beats.length >= 5 ? beats.reduce((x, y) => x + y, 0) / beats.length : null,
+      pulse: mean('pulse'), sleep: mean('sleepH'), hrv: mean('hrv'),
     };
   });
 }
+
+/** Five days or more, or it is not said. */
+const average = (body: BodyDay[], k: 'pulse' | 'sleepH' | 'hrv'): number | null => { const xs = body.flatMap((x) => (x[k] ? [x[k]!] : [])); return xs.length >= 5 ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
 
 export interface LiftChange { exercise: Exercise; ratio: number; /** how it was already moving in the month before the step; null when there is too little to say */ before: number | null }
 /** Two sessions against two carry about 4% of noise, so at 5% a lift that did nothing was named one time in three. */
@@ -288,7 +294,7 @@ export function doseCheck(d: Data, p: Protocol, o: Overview): DoseCheck | null {
 }
 
 export interface Turn { last: Day | null; since: Day; sessions: number; dose: { amount: number; from: Day; up: boolean } | null; before: Stretch; after: Stretch }
-export interface Stretch { days: number; pctPerWeek: number | null; protein: number | null; perWeek: number; rough: number }
+export interface Stretch { days: number; pctPerWeek: number | null; protein: number | null; /** hours a night */ sleep: number | null; perWeek: number; rough: number }
 /**
  * When a lift left its holding range for good: the run of hard sessions under it that has not ended, and what the log
  * says about the four weeks either side. It gives the timing and the company it kept, not the reason.
@@ -311,7 +317,7 @@ export function turned(d: Data, o: Overview, id: string): Turn | null {
   const since = run[0].day, last = hard[i - 1]?.day ?? null, tr = trend(weighIns(d.body));
   const look = (a: Day, b: Day): Stretch => {
     const days = daysBetween(a, b) + 1, x = trendOn(tr, a), y = trendOn(tr, b), body = d.body.filter((z) => !z.deleted && z.id >= a && z.id <= b), prot = body.filter((z) => z.proteinG !== undefined);
-    return { days, pctPerWeek: x && y && days >= 14 ? ((y / x - 1) * 700) / days : null, protein: prot.length >= 5 ? prot.reduce((s, z) => s + z.proteinG!, 0) / prot.length : null, perWeek: (hard.filter((s) => s.day >= a && s.day <= b).length * 7) / days, rough: body.filter((z) => Object.values(z.effects ?? {}).some((v) => v >= 2)).length };
+    return { days, pctPerWeek: x && y && days >= 14 ? ((y / x - 1) * 700) / days : null, protein: prot.length >= 5 ? prot.reduce((s, z) => s + z.proteinG!, 0) / prot.length : null, sleep: average(body, 'sleepH'), perWeek: (hard.filter((s) => s.day >= a && s.day <= b).length * 7) / days, rough: body.filter((z) => Object.values(z.effects ?? {}).some((v) => v >= 2)).length };
   };
   const end = addDays(since, 27) < o.asOf ? addDays(since, 27) : o.asOf, p = mainProtocol(d), st = p ? stepsTaken(d, p, since) : [], s = st.at(-1), was = st.at(-2);
   const dose = s && was && was.step.amount !== s.step.amount && s.from >= addDays(since, -14) ? { amount: s.step.amount, from: s.from, up: s.step.amount > was.step.amount } : null;
