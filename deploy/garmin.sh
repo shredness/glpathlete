@@ -26,7 +26,9 @@ has=false; [ -z "$influx" ] || has=true
 auth=
 [ -z "${INFLUX_USER:-}" ] || auth="Basic $(printf '%s:%s' "$INFLUX_USER" "${INFLUX_PASSWORD:-}" | base64 | tr -d '\n')"
 dns=$(awk '$1 == "nameserver" { print ($2 ~ /:/ ? "[" $2 "]" : $2); exit }' /etc/resolv.conf)
-guard="if (\$http_x_code != \"$GARMIN_CODE\") { return 403; }
+own="error_page 403 = @garmin_code;"
+guard="$own
+    if (\$http_x_code != \"$GARMIN_CODE\") { return 403; }
     proxy_set_header X-Code \"\"; proxy_set_header Cookie \"\"; proxy_set_header Origin \"\"; proxy_set_header Referer \"\";
     proxy_set_header User-Agent \"glpathlete\"; proxy_pass_request_body off; proxy_set_header Content-Length \"0\";
     proxy_connect_timeout 8s; proxy_read_timeout 25s;"
@@ -36,9 +38,9 @@ umask 077
 {
 cat <<CONF
 resolver ${dns:-127.0.0.11} valid=60s;
-error_page 403 = @garmin_code;
 location @garmin_code { internal; add_header X-Link code always; add_header Cache-Control no-store always; return 403; }
 location = /garmin/ {
+    $own
     if (\$http_x_code != "$GARMIN_CODE") { return 403; }
     default_type application/json;
     add_header Cache-Control no-store always;
