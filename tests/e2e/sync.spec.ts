@@ -5,12 +5,13 @@ import { back, daily, expect, sane, seed, tab, test } from './help';
 const CODE = 'a-code-for-the-tests', REAL = process.env.SYNC_URL;
 const server = () => {
   const files = new Map<string, Buffer>();
-  return { files, down: false, async on(c: BrowserContext) {
+  return { files, down: false, code: CODE, why: '', async on(c: BrowserContext) {
     await c.route(/\/sync\//, async (r) => {
       if (this.down) return r.abort();
       if (REAL) return r.fallback();
       const q = r.request(), [, room, name] = /\/sync\/(?:([0-9a-f]{64})\/(.*))?$/.exec(q.url()) ?? [], headers = { 'X-Link': 'sync' }, at = `${room}/${name}`;
-      if (q.headers()['x-code'] !== CODE) return r.fulfill({ status: 403, headers });
+      if (this.why) return r.fulfill({ status: 409, headers, json: { why: this.why } });
+      if (q.headers()['x-code'] !== this.code) return r.fulfill({ status: 403, headers });
       if (!room) return r.fulfill({ json: { sync: true }, headers });
       if (q.method() === 'PUT') { files.set(at, q.postDataBuffer()!); return r.fulfill({ status: 201, headers }); }
       if (q.method() === 'DELETE') return r.fulfill({ status: files.delete(at) ? 204 : 404, headers });
@@ -106,6 +107,27 @@ test('ending it everywhere clears the server and leaves each log where it is', a
   await desk.keyboard.press('Escape');
   expect([await doses(desk), await doses(page)]).toEqual([0, 0]);
   await desk.context().close();
+});
+test('a code full of symbols turns it on, and a refused one says why', async ({ page, browser }) => {
+  const s = server(); s.code = 'x-7040247377307264236f662f73796d626f6c7321';
+  await s.on(page.context());
+  await seed(page, AT, { protocols: [plan] });
+  await tab(page, 'You');
+  await page.getByRole('button', { name: /Sync my devices/ }).click();
+  const box = page.getByLabel('Code', { exact: true }), on = page.getByRole('button', { name: 'Turn it on' });
+  s.why = 'short'; await box.fill('p@$sw0rd#of/symbols!'); await on.click();
+  await expect(page.getByRole('alert')).toContainText('too short');
+  s.why = 'folder'; await on.click();
+  await expect(page.getByRole('alert')).toContainText('no folder');
+  s.why = ''; await box.fill('p@$sw0rd#of.symbols!'); await on.click();
+  await expect(page.getByRole('alert')).toContainText('did not accept');
+  await box.fill('p@$sw0rd#of/symbols!'); await on.click();
+  await expect(page.getByRole('img', { name: /Pairing code/ })).toBeVisible();
+  await sane(page);
+  const code = await page.locator('.paircode').innerText(), wide = await browser.newContext({ baseURL: 'http://localhost:4173' });
+  await s.on(wide);
+  await joined(await wide.newPage(), code);
+  await wide.close();
 });
 test('a copy with no sync says so, and nothing is turned on', async ({ page }) => {
   await seed(page, AT, { protocols: [plan] });

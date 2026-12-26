@@ -1,3 +1,4 @@
+import { wire } from './core/code';
 import { signal } from '@preact/signals';
 import { addTo } from './core/body';
 import { addDays } from './core/dates';
@@ -19,22 +20,32 @@ export const setLink = (l: Link | null) => { link.value = l; try { if (l) localS
 
 export const WHY: Record<string, string> = {
   none: 'This copy of the app has no Garmin link. You turn it on where the app is hosted.',
-  code: 'The link did not accept that code.',
+  short: 'This copy has a GARMIN_CODE, but it is too short, so the link is off. It needs 16 characters or more.',
+  url: 'This copy has a GARMIN_CODE, but its INFLUX_URL cannot be used, so the link is off. The README shows what it looks like.',
+  code: 'The link did not accept that code. It is the GARMIN_CODE set there, capitals and symbols included.',
   database: 'InfluxDB has no database by that name.',
   answer: 'InfluxDB answered with an error, so nothing was read.',
   influx: 'The link works, but InfluxDB cannot be reached from it.',
   key: 'Garmin did not accept the key. They run out after a year at most. Make a new one in Garmin Connect.',
-  busy: 'Too many requests in a short time. Try again in a few minutes.',
+  block: 'Garmin turned the request away before looking at the key, so the key may be fine. The copy you host may need an update.',
+  busy: 'Too many requests in a short time. Wait a quarter of an hour and try again. Another app that reads with the same key counts too.',
+  reach: 'The link works, but Garmin cannot be reached from it. The log of the app on the server says why.',
   garmin: 'Garmin did not answer as expected. Try again later.',
   offline: 'The app could not be reached. Are you online?',
 };
+/** in words, with the number Garmin answered with where there is one */
+export const whyNot = (m: string): string => { const [k, n] = m.split(':'); return `${WHY[k] ?? WHY.garmin}${n ? ` It said ${n}.` : ''}`; };
 const no = (why: string) => new Error(why);
+const html = (r: Response) => /html/i.test(r.headers.get('Content-Type') ?? '');
+/** nginx could not get through, or Garmin sent something that is not an answer to this */
+const odd = (r: Response, at: string) => no([502, 504].includes(r.status) ? 'reach' : r.status === 403 && html(r) ? 'block' : `garmin:${r.status} for ${at}`);
 async function ask(path: string, code: string, init: RequestInit = {}): Promise<Response> {
   let r: Response;
-  try { r = await fetch(`./garmin/${path}`, { ...init, cache: 'no-store', headers: { ...init.headers, 'X-Code': code }, signal: AbortSignal.timeout(30_000) }); } catch { throw no('offline'); }
+  try { r = await fetch(`./garmin/${path}`, { ...init, cache: 'no-store', headers: { ...init.headers, 'X-Code': wire(code) }, signal: AbortSignal.timeout(30_000) }); } catch { throw no('offline'); }
   // only the link itself puts this on a refusal; Garmin's own ones look different
   if (r.status === 403 && r.headers.get('X-Link') === 'code') throw no('code');
   // from Garmin, or from a proxy that slows down guesses at the code
+  if (r.status === 409 && r.headers.get('X-Link') === 'code') { const x = (await r.json().catch(() => null))?.why; throw no(x === 'short' ? 'short' : x === 'influx' ? 'url' : 'none'); }
   if (r.status === 429) throw no('busy');
   return r;
 }
@@ -51,15 +62,16 @@ async function garmin(l: Link, path: string): Promise<any> {
   for (let go = 0; go < 2; go++) {
     if (token?.key !== l.key || go) {
       const r = await ask('token', l.code, { method: 'POST', headers: { Authorization: `ApiKey ${l.key}` } });
-      if ([400, 401, 403].includes(r.status)) throw no('key');
-      const t = r.ok ? (await r.text()).trim() : '';
+      if ([400, 401, 403].includes(r.status) && !html(r)) throw no('key');
+      if (!r.ok) throw odd(r, 'the key');
+      const t = (await r.text()).trim();
       if (!t || /\s|</.test(t)) throw no('garmin');
       token = { key: l.key!, t };
     }
     const r = await ask(`api/${path}`, l.code, { headers: { Authorization: `Bearer ${token!.t}` } });
     if (r.status === 401) continue;
     if (r.status === 204 || r.status === 404) return null;
-    if (!r.ok) throw no('garmin');
+    if (!r.ok) throw odd(r, path.split('-service')[0]);
     const t = await r.text();
     try { return t ? JSON.parse(t) : null; } catch { throw no('garmin'); }
   }
@@ -113,7 +125,7 @@ export async function catchUp(now = false): Promise<number | null> {
   } catch (e) {
     const why = (e as Error).message;
     // no signal is no fault of the link
-    if (link.value && (now || why !== 'offline')) setLink({ ...l, err: WHY[why] ? why : 'garmin' });
+    if (link.value && (now || why !== 'offline')) setLink({ ...l, err: WHY[why.split(':')[0]] ? why : 'garmin' });
     return null;
   } finally { going = false; }
 }

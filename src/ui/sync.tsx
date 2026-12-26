@@ -57,14 +57,12 @@ function Off({ onClose, code: given = '' }: { onClose: () => void; code?: string
   const [code, setCode] = useState(() => { const p = given && readPair(given); return p ? sayPair(p) : ''; }), [err, setErr] = useState(given && !readPair(given) ? 'That pairing code is not complete. Scan it again.' : ''), [busy, setBusy] = useState(false);
   const pair = readPair(code), d = data.value, own = !settings.value.sample && (d.doses.length + d.workouts.length + d.protocols.length + d.body.length) > 0;
   const go = async () => {
-    // a dot is only ever in a pairing code
-    if (!pair && code.includes('.')) return setErr('That is not a whole pairing code. It has a dot and 26 letters and digits after it.');
     setErr(''); setBusy(true);
     try {
       if (pair) await join(pair); else await begin(code.trim());
       const e = linked.value?.err;
       if (pair) { onClose(); toast(e ? WHY[e] : 'Joined. This device has the whole log now'); }
-    } catch (e) { setErr(WHY[(e as Error).message] ?? WHY.server); }
+    } catch (e) { const m = (e as Error).message; setErr(m === 'code' && !pair && code.includes('.') ? 'The server did not accept that. If it is a pairing code, part of it is missing: it ends in a dot and 26 letters and digits.' : WHY[m] ?? WHY.server); }
     setBusy(false);
   };
   const scan = async (f?: File) => { if (!f) return; try { const hit = (await new Scanner!({ formats: ['qr_code'] }).detect(await createImageBitmap(f))).map((x) => readPair(x.rawValue)).find(Boolean); if (hit) { setCode(sayPair(hit)); setErr(''); } else setErr('No pairing code in that picture. Hold the phone closer, and level.'); } catch { setErr('This browser could not read the picture. Type or paste the code instead.'); } };

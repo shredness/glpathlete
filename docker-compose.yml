@@ -14,6 +14,7 @@ services:
     mem_limit: 192m
     environment:
       TZ: ${TZ:-UTC}
+      # Codes are 16 characters or more, any kind. One with a $, a # or a quote needs single quotes around it in the env file.
       # Optional: the owner's own Garmin data. Empty is off. Real values go in the env file on the server only.
       GARMIN_CODE: ${GARMIN_CODE:-}
       INFLUX_URL: ${INFLUX_URL:-}
