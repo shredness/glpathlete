@@ -45,6 +45,16 @@ node scripts/icons.mjs   # redraws the icons from art/emblem.png, after a build
 `dist/` is plain static files with relative paths, so any static host over HTTPS will do. The browser needs
 HTTPS (or localhost) for the offline copy and for locked backups.
 
+## Host it
+`Dockerfile` builds the app and serves it with nginx on port 8080. `docker-compose.yml` runs that image on
+port 3802, and `deploy/swag.subdomain.conf` is the SWAG proxy conf. Each push to `main` that passes the checks
+publishes `ghcr.io/shredness/glpathlete:latest`. To build it on the server instead:
+```
+docker build -t ghcr.io/shredness/glpathlete:latest .
+docker compose up -d
+```
+There is nothing to back up on the server: every log is on its owner's device, and sync below only keeps sealed copies.
+
 ## One log on your phone and your computer
 Off unless you turn it on, and only for a copy you host. One copy serves one household: whoever has the code can store files on it.
 `deploy/sync.sh` gives the web server a folder where your devices leave sealed copies of the log for each other. There is no

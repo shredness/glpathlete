@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+dist
+test-results
+playwright-report
+shots
+deploy/*
+!deploy/nginx.conf
+!deploy/garmin.sh
+!deploy/sync.sh
