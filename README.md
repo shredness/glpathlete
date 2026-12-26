@@ -61,7 +61,7 @@ database and no sign-in. The log is locked on the device before it is sent, and 
 
 Use HTTPS: browsers do not allow the locking without it. If a proxy sits in front, it has to let `PUT` and `DELETE` through to `/sync/`,
 allow bodies of 8 MB, pass the `X-Code` and `X-Link` headers and not cache. If your copy can be reached from the internet, limit
-requests to `/sync/` there too.
+requests to `/sync/` there too: 120 a minute with a burst of 60 leaves room for pairing, which makes a few dozen.
 
 Each device keeps the whole log and works without the server. Lose the server, and the next device to open fills a new one. Lose every device,
 and nobody can open what is on the server, so keep a backup file as well. The QR code opens your log: treat it like a password.

@@ -14,6 +14,9 @@ it('every address asks for the code, and InfluxDB only ever gets the one questio
   const c = conf({ GARMIN_CODE, INFLUX_URL: "http://10.0.0.5:8086/" }), places = c.split(/^location /m).slice(1).filter((x) => !x.startsWith('@'));
   expect(places).toHaveLength(4);
   for (const p of places) expect(p).toContain(`if ($http_x_code != "${GARMIN_CODE}") { return 403; }`);
+  // each says for itself what a wrong code gets, so sync on the same server keeps its own answer
+  expect(c.split(/^location /m)[0]).not.toContain('error_page');
+  for (const p of places) expect(p).toContain('error_page 403 = @garmin_code;');
   const influx = places.find((p) => p.includes("/query?"));
   expect(influx).toContain('set $influx http://10.0.0.5:8086;'); expect(influx).not.toContain('$args');
   expect(conf({ GARMIN_CODE })).not.toContain('/garmin/influx');
