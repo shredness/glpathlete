@@ -1,5 +1,5 @@
 import { test as plain } from '@playwright/test';
-import { expect, sane, start, tab, test } from './help';
+import { begin, expect, sane, start, tab, test } from './help';
 
 const weigh = async (page: import('@playwright/test').Page, kg: string) => { await page.getByRole('button', { name: /^(Check in|Weigh in)/ }).first().click(); await page.getByLabel('Weight', { exact: true }).fill(kg); };
 
@@ -32,7 +32,7 @@ test('a log cleared from under the open app is written back whole', async ({ pag
 
 plain('a log that cannot be read is never taken for an empty one', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start my log' }).click();
+  await begin(page);
   await weigh(page, '180'); await page.getByRole('button', { name: 'Save check-in' }).click();
   await expect(page.getByText('That is your 100%')).toBeVisible();
   await page.addInitScript(() => { if (!sessionStorage.getItem('ok')) IDBObjectStore.prototype.getAll = () => { throw new DOMException('broken'); }; });

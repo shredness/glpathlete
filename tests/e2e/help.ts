@@ -30,7 +30,9 @@ export async function sane(page: Page) {
   expect(r).toEqual({ wide: expect.any(Number), junk: null, small: [], noName: [] });
   expect(r.wide).toBeLessThanOrEqual(0);
 }
-export const start = async (page: Page) => { await page.goto('/'); await page.getByRole('button', { name: 'Start my log' }).click(); };
+/** Through the welcome page, for someone who logs workouts here as they train unless it says otherwise. */
+export const begin = async (page: Page, where = 'Here, while I train') => { await page.getByRole('button', { name: 'Start my log' }).click(); await page.getByRole('dialog').getByRole('button', { name: where }).click(); };
+export const start = async (page: Page) => { await page.goto('/'); await begin(page); };
 export const sample = async (page: Page) => { await page.goto('/'); await page.getByRole('button', { name: 'Look around with sample data' }).click(); await expect(page.getByRole('heading', { level: 1 })).toContainText('Strength'); };
 export const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
 
@@ -50,3 +52,5 @@ export const dose = (at: string, amount: number, x: Record<string, unknown> = {}
 export const daily = every;
 /** a day this long ago, as the page counts days */
 export const back = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('sv'); };
+/** On a phone the cards under "Worth knowing" wait behind one line. */
+export const openCards = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Worth knowing' }) }).getByRole('button').first().click();

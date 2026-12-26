@@ -67,15 +67,14 @@ function entryFor(id: string, plan: string, sets?: number, reps = 0, nth?: numbe
   if (!work.length) return { exerciseId: id, sets: Array.from({ length: Math.max(1, sets ?? 3) }, () => ({ kg: 0, reps, done: false })) };
   return { exerciseId: id, sets: [...warm, ...Array.from({ length: Math.max(1, sets ?? work.length) }, (_, i) => (work[i] ?? [work.at(-1)![0]]).map(fresh)).flat()] };
 }
-const begin = (name: string, entries: () => Entry[], start?: string) => {
+/** With a start it is written down afterwards: no timer, and no length made up from how long the typing took. */
+const begin = (name: string, entries: () => Entry[], start: string | undefined = settings.value.logging === 'after' ? now() : undefined) => {
   const go2 = () => { setDraft(null); setDraft({ id: uid(), updatedAt: 0, name, ...(start ? { start, past: true } : { start: now(), begun: Date.now() }), entries: entries() }); go('workout'); };
   if (draft.value) ask({ title: 'You have a workout open', body: `${draft.value.name} has not been finished. Starting another throws it away.`, yes: 'Throw it away', danger: true, run: go2 }); else go2();
 };
-export const startWorkout = (r?: Routine) => begin(r?.name ?? 'Workout', () => r?.items.map((i) => ({ ...entryFor(i.exerciseId, r.name, i.sets, i.reps), ...(i.link ? { link: true } : {}) })) ?? []);
+export const startWorkout = (r?: Routine, start?: string) => begin(r?.name ?? 'Workout', () => r?.items.map((i) => ({ ...entryFor(i.exerciseId, r.name, i.sets, i.reps), ...(i.link ? { link: true } : {}) })) ?? [], start);
 /** The same lifts, set for set, with the latest numbers for each. */
 export const repeatWorkout = (w: Workout) => begin(w.name, () => w.entries.map((e, i) => ({ ...entryFor(e.exerciseId, w.name, e.sets.filter((s) => isWork(s) && !s.drop).length || undefined, 0, w.entries.filter((x) => x.exerciseId === e.exerciseId).length > 1 ? w.entries.slice(0, i).filter((x) => x.exerciseId === e.exerciseId).length : undefined), ...(e.link ? { link: true } : {}) })));
-/** One done before today, written down now: no rest timer, and it is not called today's. */
-export const pastWorkout = (start: string) => begin('Workout', () => [], start);
 /** The one after the workout done last, going round. */
 export function nextRoutine(): Routine | null {
   const rs = data.value.routines.filter((r) => !r.deleted).sort((a, b) => a.order - b.order);
@@ -314,6 +313,7 @@ export function WorkoutPage() {
     es.splice(by < 0 ? c : d, 0, me);
     upd({ entries: es });
   };
+  const lastFilled = w.entries.some((e) => lastTime(e.exerciseId, w.start, w.name));
   const usesRir = data.value.workouts.some((x) => !x.deleted && x.entries.some((e) => e.sets.some((s) => s.rir !== undefined)));
   const doneN = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0), all = w.entries.reduce((n, e) => n + e.sets.length, 0);
   const some = w.entries.some((e) => e.sets.some((s) => s.reps > 0 || s.missed));
@@ -334,8 +334,9 @@ export function WorkoutPage() {
   const finish = () => { if (saved && doneN && !unticked(w)) void keep(tidy(w, saved, !!w.easy), w, saved); else setWrap(true); };
   return (
     <main class={`lifting${w.entries.length > 1 ? ' many' : ''}`} onKeyDown={arrows}>
-      <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved || w.past ? fmtDay(w.start, day.value) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="link" onClick={cancel}>Cancel<span class="sr"> {saved ? 'these changes' : 'this workout'}</span></button><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved || w.past ? (w.start.slice(0, 10) === day.value ? 'Today' : fmtDay(w.start, day.value)) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="link" onClick={cancel}>Cancel<span class="sr"> {saved ? 'these changes' : 'this workout'}</span></button><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
       {w.easy && <p class="note">Easy session. It stays in your log and is left out of your strength line.</p>}
+      {w.past && !saved && unticked(w) > 0 && <div class="note did"><p>{lastFilled ? 'Your last numbers are filled in. Change what was different first.' : 'Tick each set you did, or all of them at once.'}</p><button type="button" class="btn small" onClick={() => { const n = unticked(w), was = w.entries; upd({ entries: tickFilled(was) }); toast(`${n} ${n === 1 ? 'set' : 'sets'} ticked`, () => { const x = draft.value; if (x?.id === w.id) setDraft({ ...x, entries: x.entries.map((e, i) => (e.exerciseId === was[i]?.exerciseId ? { ...e, sets: e.sets.map((s, j) => (was[i].sets[j] && !was[i].sets[j].done ? { ...s, done: false } : s)) } : e)) }); }); }}>I did {unticked(w) === 1 ? 'it' : `all ${unticked(w)} sets`}</button></div>}
       <div class="wgrid">{inGroups(w.entries, (e, i) => {
         const ex = exById(e.exerciseId), last = lastTime(e.exerciseId, w.start, w.name), timed = ex.kind === 'time';
         const bar = barOf(ex, u), at = e.sets.reduce((m, s, k) => (s.done ? k : m), -1), nextSet = e.sets.find((s, k) => k > at && !s.done && s.kg > 0) ?? (e.sets.some((s) => !s.done && !s.warm) ? e.sets.find((s) => !s.done && !s.warm && s.kg > 0) : undefined), load = bar !== null && nextSet ? loadBar(Number(fromKg(nextSet.kg, u).toFixed(2)), bar, u) : null;
@@ -420,6 +421,7 @@ export const roughDay = (on: string): string | null => {
   return null;
 };
 const unticked = (w: Workout) => w.entries.reduce((n, e) => n + e.sets.filter((s) => !s.done && !s.warm && s.reps > 0 && (s.kg > 0 || exById(e.exerciseId).kind !== 'weight')).length, 0);
+const tickFilled = (es: Entry[]): Entry[] => es.map((e) => ({ ...e, sets: e.sets.map((s) => (s.reps > 0 && !s.warm && (s.kg > 0 || exById(e.exerciseId).kind !== 'weight') ? { ...s, done: true } : s)) }));
 /** Another start. A finished workout keeps its length and moves as a whole; an open one set back a little is still going on, and one set back far was another day's. */
 const moveStart = (w: Workout, v: string, saved: boolean): Partial<Workout> => {
   if (saved) return { start: v, ...(w.end ? { end: addHours(w.end, hoursBetween(w.start, v)) } : {}) };
@@ -479,7 +481,7 @@ function WrapUp({ w, onClose }: { w: Workout; onClose: () => void }) {
       {!light && !easy && !old && home && many('under') > 0 && <p class="note">You were off for {days(home, day.value)} days until {fmtDay(home.to!, day.value)}, so a few lower sets are no surprise. No warning is made of them until {fmtDay(addDays(home.to!, SETTLE), day.value)}.</p>}
       {odd.length > 0 && <p class="check care" role="status">{odd.join(' ')} Check for a missing decimal point before you save.</p>}
       {first && <p>Do these again next time, with your numbers waiting. The first two sessions of a lift set its starting point.</p>}
-      {ready > 0 && <div class="note"><p>{ready} filled-in {ready === 1 ? 'set is' : 'sets are'} not ticked, so {ready === 1 ? 'it' : 'they'} will not be saved.</p><button type="button" class="link" onClick={() => setDraft({ ...w, entries: w.entries.map((e) => ({ ...e, sets: e.sets.map((s) => (s.reps > 0 && !s.warm && (s.kg > 0 || exById(e.exerciseId).kind !== 'weight') ? { ...s, done: true } : s)) })) })}>I did {ready === 1 ? 'it' : 'them'}, tick {ready === 1 ? 'it' : 'them all'}</button></div>}
+      {ready > 0 && <div class="note"><p>{ready} filled-in {ready === 1 ? 'set is' : 'sets are'} not ticked, so {ready === 1 ? 'it' : 'they'} will not be saved.</p><button type="button" class="link" onClick={() => setDraft({ ...w, entries: tickFilled(w.entries) })}>I did {ready === 1 ? 'it' : 'them'}, tick {ready === 1 ? 'it' : 'them all'}</button></div>}
       {off ? <div class="note"><p>You have this day down as time off ({sayWhy(off)}), so the workout is kept and left out of your strength line.</p>{!off.to && w.start.slice(0, 10) === day.value && <button type="button" class="link" onClick={() => endBreak(off)}>I am back, count it</button>}</div>
         : <Switch label="Easy session" hint="A light day on purpose. Left out of your strength line." on={easy} onChange={setEasy} />}
     </Sheet>

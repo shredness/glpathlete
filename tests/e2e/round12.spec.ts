@@ -1,4 +1,4 @@
-import { expect, sane, seed, tab, test } from './help';
+import { openCards, expect, sane, seed, tab, test } from './help';
 
 const set = (kg: number, reps: number) => ({ kg, reps, done: true });
 const wo = (d: string, kg: number, reps: number) => ({ id: d, updatedAt: 1, name: 'Full', start: `${d}T10:00`, entries: ['bench', 'squat'].map((exerciseId) => ({ exerciseId, sets: [set(kg, reps), set(kg, reps)] })) });
@@ -27,6 +27,7 @@ test('a rule written on a lift offers its next weight, and only its owner uses i
 test('last week is there on Monday, and earlier ones are a tap away', async ({ page }) => {
   await seed(page, '2026-12-14T09:00', { workouts: days.map((d) => wo(d, d === '2026-12-10' ? 85 : 80, 5)), body: [{ id: '2026-12-06', updatedAt: 1, kg: 90 }, { id: '2026-12-13', updatedAt: 1, kg: 89, proteinG: 120 }] }, { weightUnit: 'kg' });
   await expect(page.getByText('Last week: 2 workouts, 2 personal bests')).toBeVisible();
+  await openCards(page);
   await page.getByRole('button', { name: 'See the week' }).click();
   const w = page.locator('#week');
   await expect(w.getByRole('heading')).toHaveText('Last week, from 7 Dec');

@@ -171,3 +171,12 @@ My inference, from how many reviews are about lost history: the largest shot tra
 - **One log on the phone and the computer** (first user, 26 December 2026): doses are ticked on the phone, workouts are typed at a computer, so a log that lives on one of them is always missing half.
 
 **Built as:** sync for people who host their own copy, off until they turn it on, with the log locked before it leaves the device. Everyone else stays on the device alone. The workout screen takes a whole session from the keyboard.
+- **A tracker before a workout app** (first user, 26 December 2026): someone who already logs in a lifting app, or at a desk afterwards, has no use for a timer. No source was found that asks lifters this directly, so this is one person's need and a judgment, not a consensus.
+
+**Built as:** one question before the log begins, on where workouts are written down. It puts importing, live logging or a quick entry first, and takes nothing away.
+- **Progress in slices of time** (first user, 26 December 2026): a page that only speaks of the time since the start cannot say how the last month went.
+
+**Built as:** four weeks, three months, the dose you are on, or all of it, with the comparison spelled out under the choice.
+- **Less at once on a phone** (first user, 26 December 2026): the desktop page is liked as it is, the phone page is "a bit too much".
+
+**Built as:** on a phone, ticked doses, the longer reading of the chart and the cards under "Worth knowing" fold to one line each. Warnings stay open.

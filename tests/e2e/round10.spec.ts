@@ -1,4 +1,4 @@
-import { dose, expect, protocol, sample, sane, seed, start, tab, test, vial } from './help';
+import { openCards, dose, expect, protocol, sample, sane, seed, start, tab, test, vial } from './help';
 
 const set = (kg: number, reps: number, x = {}) => ({ kg, reps, done: true, ...x });
 const bench = (d: string, name: string, kg: number, reps: number) => ({ id: d + name, updatedAt: 1, name, start: `${d}T10:00`, entries: [{ exerciseId: 'bench', sets: [set(kg, reps), set(kg, reps), set(kg, reps)] }] });
@@ -58,6 +58,7 @@ test('a vial past its date is not what a dose is drawn from while a sealed one w
 test('a short protein week opens the check-in, and a rough day is met with kindness', async ({ page }) => {
   const days = Array.from({ length: 7 }, (_, i) => ({ id: `2026-12-${18 + i}`, updatedAt: 1, kg: 90, proteinG: 60, ...(i === 6 ? { effects: { nausea: 3 } } : {}) }));
   await seed(page, '2026-12-25T10:00:00', { body: days, workouts: [bench('2026-12-14', 'Push', 80, 5), bench('2026-12-21', 'Push', 80, 5)], routines: [plan('p', 'Push', 0, 5)] }, { proteinGoal: 150, weightUnit: 'kg' });
+  await openCards(page);
   await page.getByRole('button', { name: 'Log protein' }).click();
   await expect(page.getByRole('dialog', { name: 'Check in' })).toBeVisible();
   await page.getByRole('button', { name: 'Something else' }).click();

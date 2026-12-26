@@ -121,6 +121,11 @@ export const Switch = ({ on, onChange, label, hint }: { on: boolean; onChange: (
   <label class="switch"><span><b>{label}</b>{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.currentTarget.checked)} /></label>
 );
 
+const narrow = matchMedia('(max-width: 639px), (max-height: 480px)');
+/** A phone, upright or on its side: the same things are there, with fewer of them open at once. */
+export const phone = signal(narrow.matches);
+narrow.addEventListener('change', () => { phone.value = narrow.matches; });
+
 interface ToastMsg { id: number; text: string; undo?: () => unknown; bad?: boolean }
 export const toasts = signal<ToastMsg[]>([]);
 let tid = 0;

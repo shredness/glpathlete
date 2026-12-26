@@ -193,6 +193,19 @@ off and the week the log began in. It needs two such weeks. There is no target: 
 The one after the last, going round. If the same one was done on this weekday every time in the last four weeks, at least twice, it is that one, so
 a missed workout does not shift the week.
 
+## A stretch of time on Progress
+Four weeks, three months, the dose you are on, or all of it. A shorter stretch moves the first day and changes no rule: weight is compared with
+the first day of the stretch, and each lift's best of the last 28 days with its best in the four weeks around that day. The four weeks run from
+20 days before it to 7 days after. The line between is each lift's best of the four weeks up to that day, over at least half the lifts, and the same session is never on both sides. A stretch is offered once it begins more than a week after the start, and a dose once it is
+two weeks old. "While on each dose" lists the doses that reach into it, each read over its whole length. The days after a shot always use the whole log. Today always speaks of the time since the start.
+
+## Where workouts are written down
+Asked once, before the log begins, and changed under You. It decides what comes first and never what is there.
+- **In another app:** importing leads on Today and under Training. Bring the whole file each time: a workout already here is not added twice.
+- **While training:** set by set, with the rest timer.
+- **Afterwards:** a workout opens with last time's numbers and no timer. "I did all" ticks every set that is filled in, warm-ups apart, and it can be undone.
+  Nothing counts until it is ticked. No length is recorded, because how long the typing took says nothing. A log begun before the question was asked works as "while training".
+
 ## Rest timer
 The screen stays on while a rest counts down, where the browser allows it, and is let go when it ends. A web app cannot ring on a locked phone,
 and the setting says so. If a rest ran out while you were away, the bar says how long ago.

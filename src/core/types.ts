@@ -199,6 +199,8 @@ export interface Settings extends Rec {
   barrel: BarrelId;
   tested: boolean;
   theme: 'auto' | 'light' | 'dark';
+  /** where workouts are written down: in this app while training or afterwards, or in another app that is imported from */
+  logging: Logging;
   restSec: number;
   restSound: boolean;
   /** keep the screen on while a rest is counting */
@@ -218,6 +220,7 @@ export interface Settings extends Rec {
   today: string | null;
 }
 
+export type Logging = 'live' | 'after' | 'app';
 export type BarrelId = 'u100-30' | 'u100-50' | 'u100-100' | 'u40-100';
 
 /** Time away from training. Nothing lifted during it counts, and no warning is made of coming back from it. */
