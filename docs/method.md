@@ -121,6 +121,7 @@ For kettlebell swings, and any lift the person switches to it. Code: `src/core/t
 | Time | What the workout says for all its sets, or the usual time set on the lift. Otherwise unknown, and shown as nothing | A guessed time would make a guessed result |
 | Start and now | The start window, the four weeks and the even counting used for strength. If the way it is done changed since, it is measured from its first two sessions done this way, with the date | |
 | Agon | Only blocks over 3 minutes bring their time. Shorter ones do not | Agon fills in a length when none is typed |
+| Agon deloads | Workouts inside a Deload phase come in as easy sessions, so they are left out of strength, totals and volume. Importing again marks the ones already here, except where easy was taken off by hand | A planned light week is not a loss |
 
 
 ## Volume

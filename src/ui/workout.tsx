@@ -462,7 +462,7 @@ const took = (begun: number | undefined, past: boolean | undefined, w: Workout, 
   return mins < 0 || mins > 720 ? { end: undefined } : { end: now(), mins };
 };
 /** What goes into the log: the ticked sets, and no superset left pointing at a lift that is gone. */
-const tidy = ({ begun, past, ...w }: Workout, old: Workout | undefined, easy: boolean): Workout => ({ ...w, easy: easy || undefined, ...took(begun, past, w, old), entries: w.entries.map((e) => ({ ...e, note: e.note?.trim() || undefined, sets: e.sets.filter((s) => s.done && (s.reps > 0 || s.missed)) })).map((e, i, all) => (e.link && !all[i + 1]?.sets.length ? { ...e, link: undefined } : e)).filter((e) => e.sets.length) });
+const tidy = ({ begun, past, ...w }: Workout, old: Workout | undefined, easy: boolean): Workout => ({ ...w, /* taken off by hand stays off when the same file comes in again */ easy: easy || (old?.easy !== undefined ? false : undefined), ...took(begun, past, w, old), entries: w.entries.map((e) => ({ ...e, note: e.note?.trim() || undefined, sets: e.sets.filter((s) => s.done && (s.reps > 0 || s.missed)) })).map((e, i, all) => (e.link && !all[i + 1]?.sets.length ? { ...e, link: undefined } : e)).filter((e) => e.sets.length) });
 async function keep(clean: Workout, w: Workout, before: Workout | undefined, then?: () => void) {
   if (!(await put('workouts', clean))) return;
   setDraft(null); rest.value = null; if (!before) justDone.value = clean.id; then?.(); go(`log/${clean.id}`);

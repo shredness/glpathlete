@@ -76,15 +76,19 @@ export const hash = (s: string) => {
 };
 const slug = (s: string) => 'x-' + (s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'lift') + '-' + hash(s.toLowerCase()).slice(0, 4);
 
-/** Workouts already in the log that the file knows a length for: only that is added, and only where the sets are still the same. */
-export function withMins(have: Workout[], file: Workout[]): Workout[] {
+/**
+ * What a file adds to workouts already in the log, and nothing else: how long a block took, where the sets are still the
+ * same, and that it was an easy day, unless someone has said here that it was not.
+ */
+export function filledIn(have: Workout[], file: Workout[]): Workout[] {
   const by = new Map(file.map((w) => [w.id, w]));
   return have.flatMap((w) => {
     const f = w.deleted ? undefined : by.get(w.id);
     if (!f) return [];
     const same = (a: Entry, b: Entry) => a.exerciseId === b.exerciseId && a.sets.length === b.sets.length && a.sets.every((s, i) => s.reps === b.sets[i].reps);
     const entries = w.entries.map((e) => { const m = e.mins === undefined ? f.entries.find((x) => x.mins && same(x, e))?.mins : undefined; return m ? { ...e, mins: m } : e; });
-    return entries.some((e, i) => e !== w.entries[i]) ? [{ ...w, entries }] : [];
+    const light = !!f.easy && w.easy === undefined;
+    return light || entries.some((e, i) => e !== w.entries[i]) ? [{ ...w, entries, ...(light ? { easy: true } : {}) }] : [];
   });
 }
 export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], stampMs: number): ImportResult {
