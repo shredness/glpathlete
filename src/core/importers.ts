@@ -1,6 +1,7 @@
 import { parseCsv } from './csv';
 import { isDay, stampOf } from './dates';
 import { guessKind, matchExercise } from './exercises';
+import { partFromTag } from './parts';
 import { EFFECTS, ownEffect } from './body';
 import type { BodyDay, Entry, Exercise, ScanBy, Workout } from './types';
 import { ambiguous, LB, parseNum, toKg } from './units';
@@ -10,6 +11,8 @@ export interface ImportResult {
   kind: ImportKind;
   workouts: Workout[];
   newExercises: Exercise[];
+  /** lifts already here that this file can put under a part of the body */
+  filed: Exercise[];
   body: BodyDay[];
   sets: number;
   /** rows that could not be read, with the reason */
@@ -74,7 +77,7 @@ export const hash = (s: string) => {
 const slug = (s: string) => 'x-' + (s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'lift') + '-' + hash(s.toLowerCase()).slice(0, 4);
 
 export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], stampMs: number): ImportResult {
-  const res: ImportResult = { kind: 'unknown', workouts: [], newExercises: [], body: [], sets: 0, skipped: [], lost: [], far: 0, needsUnit: false };
+  const res: ImportResult = { kind: 'unknown', workouts: [], newExercises: [], filed: [], body: [], sets: 0, skipped: [], lost: [], far: 0, needsUnit: false };
   const rows = parseCsv(text);
   if (rows.length < 2) return res;
   const head = rows[0].map(key), line = text.slice(0, text.search(/\r?\n|$/));
@@ -126,7 +129,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
   const hevy = col('exercise_title') >= 0, ours = col('reps_left') >= 0 && col('weight_kg') >= 0;
   res.kind = ours ? 'ours' : hevy ? 'hevy' : 'strong';
   const dCol = col('start_time', 'date', 'workout_date');
-  const endCol = ours ? col('end') : col('end_time'), missCol = ours ? col('missed') : -1, linkCol = ours ? col('with_next') : -1, kindCol = ours ? col('kind') : -1, shareCol = ours ? col('share') : -1, dec = commas(head.findIndex((h) => /^weight(_|$)/.test(h) && !/unit/.test(h)));
+  const endCol = ours ? col('end') : col('end_time'), missCol = ours ? col('missed') : -1, linkCol = ours ? col('with_next') : -1, kindCol = ours ? col('kind') : -1, shareCol = ours ? col('share') : -1, partCol = ours ? col('part') : -1, dec = commas(head.findIndex((h) => /^weight(_|$)/.test(h) && !/unit/.test(h)));
   const nameCol = col('title', 'workout_name', 'workout');
   const wCol = head.findIndex((h) => /^weight(_|$)/.test(h) && !/unit/.test(h));
   const wuCol = col('weight_unit');
@@ -160,11 +163,13 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     if (!got) return void res.skipped.push({ row: i + 2, why: ambiguous(r[wCol] ?? '') ? `${r[wCol]} is read differently from country to country` : `Weight not understood: ${r[wCol]}`, name: exName });
     if (toKg(Math.abs(got.v), got.unit ?? rowUnit) > 1000) return void res.skipped.push({ row: i + 2, why: `${r[wCol]} is more than anyone has lifted`, name: exName });
     let ex = matchExercise(exName, pool);
+    const part = partCol >= 0 ? partFromTag(r[partCol] ?? '') : null;
+    if (ex && part && ex.area === 'Other' && !ex.filed) { const was = ex; ex = { ...was, area: part }; pool[pool.indexOf(was)] = ex; res.filed.push(ex); }
     if (!ex) {
       // a "plank tap" is counted in reps, whatever its name says
       const told = kindCol >= 0 ? (r[kindCol] ?? '') : '', share = shareCol >= 0 ? parseNum(r[shareCol] ?? '') : null;
       const guess = guessKind(exName), g = ['weight', 'bodyweight', 'assisted', 'time'].includes(told) ? { kind: told as Exercise['kind'], ...(share !== null ? { share } : {}) } : bare && !missed ? { kind: 'time' as const } : guess.kind === 'time' ? { kind: 'bodyweight' as const, share: 0.6 } : guess;
-      ex = { id: slug(exName), name: exName, area: 'Other', ...g, updatedAt: stampMs };
+      ex = { id: slug(exName), name: exName, area: part ?? 'Other', ...g, updatedAt: stampMs };
       pool.push(ex);
       res.newExercises.push(ex);
     }

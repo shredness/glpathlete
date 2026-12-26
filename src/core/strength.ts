@@ -1,6 +1,6 @@
 import { addDays, dayNum } from './dates';
 import { trend, weighIns, type Point } from './body';
-import { BIG } from './exercises';
+import { isBig } from './exercises';
 import { offOn } from './breaks';
 import type { BodyDay, Break, Day, Exercise, Workout, WorkSet } from './types';
 
@@ -401,7 +401,7 @@ export function strengthIndex(exercises: Exercise[], map: SessionMap, start: Day
   const down = use.filter((l) => l.verdict === 'below' && !lighterBody(l)).sort((a, b) => a.ratio! - b.ratio!);
   const ratio = median(ratios);
   if (back) return { asOf, ratio: null, lifts, counted: 0, down: [], split: false, back, since: null };
-  return { asOf, ratio, down, back, split: ratio !== null && verdictOf(ratio) !== 'below' && down.length >= 2 && (down.length >= 3 || down.length >= ratios.length / 4) || ratio !== null && verdictOf(ratio) !== 'below' && down.some((l) => BIG.has(l.exercise.id) && l.ratio! <= 0.92), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0], ...(!old.length && known.some((l) => l.earlier) ? { earlier: true } : {}) };
+  return { asOf, ratio, down, back, split: ratio !== null && verdictOf(ratio) !== 'below' && down.length >= 2 && (down.length >= 3 || down.length >= ratios.length / 4) || ratio !== null && verdictOf(ratio) !== 'below' && down.some((l) => isBig(l.exercise) && l.ratio! <= 0.92), lifts, counted: ratios.length, since: old.length || !known.length ? null : known.map((l) => l.since!).sort()[0], ...(!old.length && known.some((l) => l.earlier) ? { earlier: true } : {}) };
 }
 
 /**

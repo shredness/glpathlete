@@ -69,7 +69,7 @@ export function ImportSheet({ onClose, onDone, file }: { onClose: () => void; on
   const pickHealth = (h: HealthImport, no: HealthKind[]) => {
     setSkip(no);
     const body = h.days.flatMap((d) => { const x = { ...d }; for (const k of no) delete x[k]; return Object.keys(x).length > 2 ? [x] : []; });
-    setRes({ kind: 'weights', workouts: [], newExercises: [], body, sets: 0, skipped: [], lost: [], far: 0, needsUnit: false });
+    setRes({ kind: 'weights', workouts: [], newExercises: [], filed: [], body, sets: 0, skipped: [], lost: [], far: 0, needsUnit: false });
   };
   async function openHealth(f: File) {
     try { const h = await readHealth(f, day.value, (b) => setSeen(b)); if (!h.days.length) setErr('This export has no weight, resting pulse, protein or waist in it.'); else { setHealth(h); pickHealth(h, []); } }
@@ -132,18 +132,19 @@ export function ImportSheet({ onClose, onDone, file }: { onClose: () => void; on
       first: ids.size === 1 ? `protocol/${[...ids][0]}` : ids.size ? 'peptides' : null,
     };
   }
-  const nDoses = shots?.doses.length ?? 0, nPlans = shots?.protocols.filter((p) => !shots.doses.some((x) => x.protocolId === p.id)).length ?? 0, nVials = shots?.vials.length ?? 0, nDrop = shots ? shots.drop.protocols.length + shots.drop.doses.length + shots.drop.vials.length : 0, count = (k: number, one: string) => `${num(k, 0)} ${one}${k === 1 ? '' : 's'}`;
+  const nDoses = shots?.doses.length ?? 0, nPlans = shots?.protocols.filter((p) => !shots.doses.some((x) => x.protocolId === p.id)).length ?? 0, nVials = shots?.vials.length ?? 0, filed = settings.value.sample ? [] : res?.filed ?? [], nDrop = shots ? shots.drop.protocols.length + shots.drop.doses.length + shots.drop.vials.length : 0, count = (k: number, one: string) => `${num(k, 0)} ${one}${k === 1 ? '' : 's'}`;
   /** everything new in the file, in words */
-  const parts = [fresh.length && count(fresh.length, 'workout'), freshBody.length && count(freshBody.length, health ? 'day' : 'weigh-in'), nDoses && count(nDoses, 'dose'), nPlans && count(nPlans, 'plan'), nVials && count(nVials, 'vial'), nDrop && count(nDrop, 'correction')].filter(Boolean) as string[];
-  const total = n + nDoses + nPlans + nVials + nDrop, said = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+  const parts = [fresh.length && count(fresh.length, 'workout'), freshBody.length && count(freshBody.length, health ? 'day' : 'weigh-in'), nDoses && count(nDoses, 'dose'), nPlans && count(nPlans, 'plan'), nVials && count(nVials, 'vial'), nDrop && count(nDrop, 'correction'), filed.length && count(filed.length, 'muscle group')].filter(Boolean) as string[];
+  const total = n + nDoses + nPlans + nVials + nDrop + filed.length, said = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
   async function go() {
     setBusy(total);
     const old = new Map((settings.value.sample ? [] : data.value.body).filter((x) => !x.deleted).map((x) => [x.id, x])), d = shots && nDoses + nPlans + nVials + nDrop ? dosePart(shots) : null;
     if (!(await clear())) return;
+    const wasFiled = filed.map((e) => ({ ...e, area: 'Other' }));
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId))), exs = res?.newExercises.filter((e) => usedEx.has(e.id)) ?? [];
-    if (await save([...exs.map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r })), ...(d?.add ?? [])])) {
+    if (await save([...[...exs, ...filed].map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r })), ...(d?.add ?? [])])) {
       onClose(); if (onDone) onDone(); else if (d?.first && !n) show(d.first);
-      toast(`${said(parts)} imported`, () => save([...fresh.map((r) => ({ c: 'workouts' as const, r: { ...r, deleted: true } })), ...freshBody.map((r) => ({ c: 'body' as const, r: old.get(r.id) ?? { ...r, deleted: true } })), ...(d?.undo ?? [])]));
+      toast(`${said(parts)} imported`, () => save([...wasFiled.map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r: { ...r, deleted: true } })), ...freshBody.map((r) => ({ c: 'body' as const, r: old.get(r.id) ?? { ...r, deleted: true } })), ...(d?.undo ?? [])]));
     } else setBusy(0);
   }
   const columns = pack?.loose && cols ? pack.loose : null, pick = (c: Columns) => { setCols(c); };

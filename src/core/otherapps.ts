@@ -13,7 +13,7 @@ import type { Sheet } from './xlsx';
  */
 export interface OtherFile { app: 'Agon' | 'Project Phoenix'; workouts?: string; body?: string; stack?: Stack; /** said to the person before anything is saved */ notes: string[] }
 
-const HEAD = ['date', 'time', 'workout', 'exercise', 'set', 'weight_kg', 'reps', 'workout_note', 'kind', 'share', 'reps_left'];
+const HEAD = ['date', 'time', 'workout', 'exercise', 'set', 'weight_kg', 'reps', 'workout_note', 'kind', 'share', 'reps_left', 'part'];
 type Cell = string | number | null | undefined;
 type Obj = Record<string, any>;
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
@@ -23,7 +23,7 @@ const many = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
 
 const load = (lb: number) => Number((lb * LB).toFixed(4));
 /** Agon stores what was moved in pounds. For a bodyweight lift that is the body with a vest, or a share of it with help. */
-function agonSets(date: Day, bw: number | null, note: string, ex: Obj): Cell[][] {
+function agonSets(date: Day, bw: number | null, note: string, ex: Obj, part = ''): Cell[][] {
   const name = s(ex.name), tool = s(ex.tool).toLowerCase(), own = ex.isBW === true || tool === 'bodyweight', mult = n(ex.mult), share = own && mult && mult > 0 && mult <= 1 ? mult : '';
   return list(ex.sets).map((x, i) => {
     const raw = n(x.rawLoad), whole = n(x.trueLbs), reps = n(x.reps);
@@ -34,20 +34,23 @@ function agonSets(date: Day, bw: number | null, note: string, ex: Obj): Cell[][]
       if (more < -0.5) { kind = 'assisted'; as = /assist/i.test(name) ? name : `${name} (assisted)`; }
       kg = Math.abs(more) < 0.5 ? 0 : load(Math.abs(more));
     } else kg = load((tool === 'dumbbell' ? raw ?? whole : whole ?? raw) ?? 0);
-    return [date, '', 'Workout', as, i + 1, kg, reps ?? '', note, kind, share, ''];
+    return [date, '', 'Workout', as, i + 1, kg, reps ?? '', note, kind, share, '', part];
   });
 }
+/** The first muscle on a lift is the one it is done for. */
+const mainMuscle = (v: unknown): string => { const xs = typeof v === 'string' ? (() => { try { return JSON.parse(v); } catch { return []; } })() : v; return Array.isArray(xs) ? s(xs[0]) : ''; };
 const weightRow = (date: Day | null, bw: number | null, note: string): Cell[][] => (date && (bw || note) ? [[date, bw ? load(bw) : '', note]] : []);
 
 export function fromAgon(file: Obj): OtherFile {
   const t = file.tables as Obj, out: OtherFile = { app: 'Agon', notes: [] };
 
+  const parts = new Map(list(t.exercises).map((x) => [s(x.name), mainMuscle(x.muscles)]));
   const sets: Cell[][] = [], body = new Map<Day, Cell[]>();
   for (const w of list(t.daily_metrics)) { const d = dayOf(w.date); for (const r of weightRow(d, n(w.bw), s(w.notes))) body.set(d!, r); }
   for (const w of list(t.sessions)) {
     const d = dayOf(w.date), ex = typeof w.exercises === 'string' ? JSON.parse(w.exercises) : w.exercises;
     if (!d) continue;
-    for (const e of list(ex)) sets.push(...agonSets(d, n(w.bw), s(w.notes), e));
+    for (const e of list(ex)) sets.push(...agonSets(d, n(w.bw), s(w.notes), e, parts.get(s(e.name))));
     if (!body.get(d)?.[1]) for (const r of weightRow(d, n(w.bw), '')) body.set(d, [r[0], r[1], body.get(d)?.[2] ?? '']);
   }
 
@@ -61,12 +64,12 @@ export function fromAgonBook(book: Sheet[]): OtherFile | null {
   if (!log.includes('True (lbs)') || !log.includes('Exercise')) return null;
   const out: OtherFile = { app: 'Agon', notes: [] }, sets: Cell[][] = [], body = new Map<Day, Cell[]>();
   for (const r of rows('Daily')) { const d = dayOf(r['Date']); for (const x of weightRow(d, n(r['Bodyweight (lbs)']), s(r['Notes']))) body.set(d!, x); }
-  const count = new Map<string, number>();
+  const count = new Map<string, number>(), parts = new Map(rows('ExerciseBank').map((x) => [s(x['Name']), mainMuscle(s(x['Muscle Group']).split('/'))]));
   for (const r of rows('Log')) {
     const d = dayOf(r['Date']), bw = n(r['Weight (lbs)']);
     if (!d || !s(r['Exercise'])) continue;
     const at = `${d}|${r['Exercise']}`, k = (count.get(at) ?? 0) + 1; count.set(at, k);
-    for (const x of agonSets(d, bw, s(r['Notes']), { name: r['Exercise'], tool: r['Tool'], mult: r['Multiplier'], sets: [{ rawLoad: r['Load (lbs)'], trueLbs: r['True (lbs)'], reps: r['Reps'] }] })) { x[4] = k; sets.push(x); }
+    for (const x of agonSets(d, bw, s(r['Notes']), { name: r['Exercise'], tool: r['Tool'], mult: r['Multiplier'], sets: [{ rawLoad: r['Load (lbs)'], trueLbs: r['True (lbs)'], reps: r['Reps'] }] }, parts.get(s(r['Exercise'])))) { x[4] = k; sets.push(x); }
     if (!body.get(d)?.[1]) for (const x of weightRow(d, bw, '')) body.set(d, [x[0], x[1], body.get(d)?.[2] ?? '']);
   }
   const plans = rows('Protocols').filter((r) => s(r['Protocol Name'])).map((r, i) => { const m = /^\s*([\d.]+)\s*([a-zµ]+)/i.exec(s(r['Dose'])); return { id: i + 1, name: r['Protocol Name'], category: r['Category'], dose: r['Dose'], dose_amount: m?.[1], dose_unit: m?.[2], frequency: r['Frequency'], start_date: r['Start Date'], end_date: r['End Date'], cycle_on_days: r['Cycle On (days)'], cycle_off_days: r['Cycle Off (days)'], cycle_anchor_date: r['Cycle Anchor'], interval_days: r['Every N Days'], interval_anchor_date: r['Interval Anchor'] }; });

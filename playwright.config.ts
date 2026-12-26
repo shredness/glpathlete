@@ -14,6 +14,6 @@ export default defineConfig({
     { name: 'android', testMatch: /(android|screens)\.spec\.ts/, use: { ...devices['Pixel 7'], actionTimeout: 6000 } },
     { name: 'phone sideways', testMatch: 'screens.spec.ts', use: { actionTimeout: 6000, viewport: { width: 812, height: 375 }, isMobile: true, hasTouch: true } },
     { name: 'small phone', testMatch: 'screens.spec.ts', use: { actionTimeout: 6000, viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true } },
-    { name: 'desktop', testMatch: /(cancel|desk|screens|where|range)\.spec\.ts/, use: { actionTimeout: 6000, viewport: { width: 1360, height: 860 } } },
+    { name: 'desktop', testMatch: /(cancel|desk|screens|where|range|parts)\.spec\.ts/, use: { actionTimeout: 6000, viewport: { width: 1360, height: 860 } } },
   ],
 });

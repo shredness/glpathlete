@@ -142,6 +142,8 @@ export type LiftKind = 'weight' | 'bodyweight' | 'assisted' | 'time';
 export interface Exercise extends Rec {
   name: string;
   area: string;
+  /** someone chose the area, so 'Other' is an answer and not a gap */
+  filed?: boolean;
   kind: LiftKind;
   /** share of bodyweight moved, for bodyweight lifts */
   share?: number;

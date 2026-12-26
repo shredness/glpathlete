@@ -14,7 +14,8 @@ import { LineChart } from './charts';
 import { ImportSheet } from './files';
 import { doseBands } from './today';
 import { Away } from './away';
-import { Week } from './week';
+import { partOf } from '../core/parts';
+import { PartField, Week } from './week';
 import { Month } from './month';
 import { backFrom, days, offOn, sayWhy } from '../core/breaks';
 import { arg, go } from './route';
@@ -179,7 +180,7 @@ export function LiftPage() {
   const base = o ? new Set(baseline(all, o.start).map((s) => s.workoutId)) : new Set();
   return (
     <main>
-      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><Body area={ex.area} size={44} /><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
+      <header class="pagehead"><button type="button" class="icon" aria-label="Back" onClick={() => history.length > 1 ? history.back() : go('progress')}><Icon n="back" /></button><Body area={partOf(ex)} size={44} /><div class="grow"><h1>{ex.name}</h1>{r && <p>{verdictText(r)}{r.ratio !== null && r.verdict !== 'unclear' ? `, ${num(r.ratio * 100, 0)}% of your start` : ''}</p>}</div></header>
       {ex.kind === 'time' ? <Holds id={ex.id} /> : !all.length ? <p class="empty">{ex.kind !== 'weight' && d.workouts.some((w) => !w.deleted && w.entries.some((e) => e.exerciseId === ex.id)) ? 'This lift moves your bodyweight, so it needs a weigh-in within three weeks of the workout.' : 'No working sets yet.'}</p> : (<>
         <section class="block"><LineChart label={`Estimated one-rep max for ${ex.name}`} height={190} fmt={(v) => `${num(v, 0)} ${u}`} pts={drawn.filter((s) => !s.easy).map((s) => ({ day: s.day, v: val(s.best.est) }))} dots={drawn.map((s) => ({ day: s.day, v: val(s.best.est), faint: s.easy }))} mark={r?.base ? { v: val(r.base.est), label: 'Start' } : undefined} hold={HOLD} bands={doseBands(d, day.value)} />
           {long && <Seg label="Period" value={span} onChange={setSpan} options={[{ v: '90', l: '3 months' }, { v: '365', l: '1 year' }, { v: 'all', l: 'All' }]} />}
@@ -189,6 +190,7 @@ export function LiftPage() {
         <section class="block"><RuleField ex={ex} key={ex.id} /></section>
         <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText(s.best, ex, true)}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.off ? <span class="tag">Time off</span> : s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
       </>)}
+      {!ex.deleted && ex.updatedAt > 0 && <section class="block"><PartField ex={ex} label="Part of the body" /></section>}
     </main>
   );
 }

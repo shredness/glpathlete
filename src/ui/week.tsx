@@ -1,21 +1,45 @@
 import { useMemo, useState } from 'preact/hooks';
 import { sayBreak } from './away';
-import { Body, Icon } from './bits';
+import { Body, Field, Icon, Sheet } from './bits';
 import { addDays, fmtDay } from '../core/dates';
 import { arg } from './route';
 import { headline, recap, weeksOf } from '../core/recap';
+import { AREAS } from '../core/exercises';
+import { partOf, unfiled } from '../core/parts';
+import type { Exercise } from '../core/types';
 import { num, withKg } from '../core/units';
-import { USUAL_WEEKS, weekSets } from '../core/volume';
-import { data, day, settings, view } from '../store';
+import { strays, USUAL_WEEKS, weekSets } from '../core/volume';
+import { data, day, put, settings, view } from '../store';
 
+/** Where a lift is filed. Until someone chooses, it stands where its name puts it. */
+export function PartField({ ex, label = ex.name, hint }: { ex: Exercise; label?: string; hint?: string }) {
+  const open = unfiled(ex);
+  return <Field label={label} hint={hint}>{(id, h) => <select id={id} aria-describedby={h} value={open ? '' : partOf(ex)} onChange={(e) => void put('exercises', { ...ex, area: e.currentTarget.value, filed: true })}>{open && <option value="" disabled>Choose</option>}{AREAS.map((a) => <option key={a} value={a}>{a === 'Other' ? 'Other, none of these' : a}</option>)}</select>}</Field>;
+}
+function PartsSheet({ onClose }: { onClose: () => void }) {
+  const d = data.value, t = day.value;
+  // the list as it was on opening: one that has just been filed stays where it is, to be changed again
+  const [ids] = useState(() => strays(d, t).map((x) => ({ id: x.e.id, sets: x.sets })));
+  const seen = new Set(d.workouts.filter((w) => !w.deleted).flatMap((w) => w.entries.map((e) => e.exerciseId))), at = new Map(d.exercises.map((e) => [e.id, e]));
+  const [read] = useState(() => d.exercises.filter((e) => !e.deleted && !e.filed && e.area === 'Other' && seen.has(e.id) && !unfiled(e)).map((e) => e.id));
+  return <Sheet title="Which part of the body?" onClose={onClose}>
+    {ids.length > 0 && <p>These names do not say what they train, so their sets count under Other. Pick where each belongs. It is saved as you pick.</p>}
+    {ids.map(({ id, sets }) => { const e = at.get(id); return e && <PartField key={id} ex={e} hint={sets ? `${sets} working ${sets === 1 ? 'set' : 'sets'} in the last few weeks` : 'Not done in the last few weeks'} />; })}
+    {read.length > 0 && <details><summary>{read.length} read from {read.length === 1 ? 'its name' : 'their names'}</summary>{read.map((id) => { const e = at.get(id); return e && <PartField key={id} ex={e} />; })}</details>}
+    <p class="hint">A lift counts once, for its main part. This changes where sets are counted and never your strength line.</p>
+  </Sheet>;
+}
 /** The work done this week, next to what is normal for this person. It says how much, and never how much it should be. */
 export function Week() {
   const d = data.value, t = day.value, w = useMemo(() => weekSets(d, t), [d.workouts, d.exercises, d.breaks, t]);
+  const lost = useMemo(() => strays(d, t).length, [d.workouts, d.exercises, t]), [file, setFile] = useState(false);
   if (!w) return null;
   const top = Math.max(1, ...w.rows.map((r) => Math.max(r.now, r.usual ?? 0))), known = w.rows.some((r) => r.usual !== null);
   return (
     <section class="block" id="sets"><div class="bh"><h2>Sets this week</h2></div>
       <ul class="wk">{w.rows.map((r) => <li key={r.area}><span class="warea"><Body area={r.area} size={28} />{r.area}</span><i class="track" aria-hidden="true"><i style={{ width: `${(r.now / top) * 100}%` }} />{r.usual ? <b style={{ left: `calc(${(r.usual / top) * 100}% - 2px)` }} /> : null}</i><span class="n"><b>{r.now}</b>{r.usual !== null && <small><span class="sr">, </span>usual {r.usual}</small>}</span></li>)}</ul>
+      {lost > 0 && <button type="button" class="link" onClick={() => setFile(true)}>Sort out {lost} {lost === 1 ? 'lift' : 'lifts'} under Other</button>}
+      {file && <PartsSheet onClose={() => setFile(false)} />}
       <details><summary>What counts</summary><p class="hint">Working sets since Monday. Warm-ups, drop sets and misses are left out, and each lift counts once, for the part of the body it is filed under.{known ? ` The mark is your own average over the last ${w.of} full weeks${w.of < USUAL_WEEKS ? ' that count' : ''}, without time off. It is what you do, not a target.` : ' Your usual week shows up after two full ones without time off.'}</p></details>
     </section>
   );

@@ -55,11 +55,12 @@ export const STARTERS: { name: string; blurb: string; routines: Omit<Routine, 'i
     ],
   },
 ];
-const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, (m) => ' ' + m.slice(1, -1)).normalize('NFKC').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim() || s.trim();
+export const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, (m) => ' ' + m.slice(1, -1)).normalize('NFKC').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim() || s.trim();
 /** Names other apps use, mapped to ours. Anything else is imported under its own name. */
 const ALIASES: Record<string, string> = {
   'squat barbell': 'squat', 'squat': 'squat', 'barbell squat': 'squat', 'front squat barbell': 'front-squat', 'bench press barbell': 'bench', 'barbell bench press': 'bench', 'bench press dumbbell': 'db-bench',
   'incline bench press barbell': 'incline-bench', 'incline bench press dumbbell': 'db-incline', 'deadlift barbell': 'deadlift', 'sumo deadlift barbell': 'sumo', 'romanian deadlift barbell': 'rdl',
+  'barbell back squat': 'squat', 'back squat barbell': 'squat', 'flat bench press': 'bench', 'flat barbell bench press': 'bench', 'barbell deadlift': 'deadlift', 'conventional deadlift': 'deadlift', 'barbell romanian deadlift': 'rdl', 'barbell overhead press': 'press', 'barbell bent over row': 'row', 'bent over barbell row': 'row', 'barbell hip thrust': 'hip-thrust', 'kb swing': 'kb-swing', 'kb swings': 'kb-swing', 'kettlebell swings': 'kb-swing', 'pull ups': 'pull-up', 'pullup': 'pull-up', 'pullups': 'pull-up', 'chin ups': 'chin-up', 'push ups': 'push-up', 'pushups': 'push-up', 'dips': 'dip',
   'overhead press barbell': 'press', 'strict military press barbell': 'press', 'shoulder press dumbbell': 'db-press', 'overhead press dumbbell': 'db-press', 'bent over row barbell': 'row', 'barbell row': 'row',
   'dumbbell row': 'db-row', 'bent over row dumbbell': 'db-row', 'seated cable row v grip cable': 'cable-row', 'seated row cable': 'cable-row', 'lat pulldown cable': 'pulldown', 'leg press machine': 'leg-press', 'leg press': 'leg-press',
   'pull up': 'pull-up', 'pull up weighted': 'pull-up', 'chin up': 'chin-up', 'chin up weighted': 'chin-up', 'pull up assisted': 'assisted-pull-up', 'dip': 'dip', 'chest dip': 'dip', 'triceps dip': 'dip', 'chest dip weighted': 'dip', 'triceps dip weighted': 'dip',
@@ -67,6 +68,8 @@ const ALIASES: Record<string, string> = {
   'triceps pushdown cable straight bar': 'pushdown', 'lateral raise dumbbell': 'lateral-raise', 'leg extension machine': 'leg-extension', 'lying leg curl machine': 'leg-curl',
   'hip thrust barbell': 'hip-thrust', 'bulgarian split squat': 'split-squat', 'trap bar deadlift': 'trap-bar', 'hack squat machine': 'hack-squat', 'chest press machine': 'chest-press', 'squat bodyweight': 'bw-squat', 'air squat': 'bw-squat', 'chair stand': 'sit-to-stand', 'step up': 'step-up', 'push up knees': 'knee-push-up', 'inverted row bodyweight': 'inverted-row', 'face pull': 'face-pull', 'face pull cable': 'face-pull',
 };
+/** The same for a lift that came in under another app's name. */
+export const isBig = (e: Exercise) => BIG.has(e.id) || BIG.has(ALIASES[norm(e.name)]);
 /** Other names a lift goes by, so a search for the Hevy or Strong name finds it. */
 export const otherNames = (id: string): string => Object.keys(ALIASES).filter((k) => ALIASES[k] === id).join(' ');
 export function matchExercise(name: string, have: Exercise[]): Exercise | null {
