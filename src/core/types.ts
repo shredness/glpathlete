@@ -208,6 +208,8 @@ export interface Settings extends Rec {
   calendarNames: boolean;
   /** when the last calendar file was made, ms; a plan changed after it makes the file out of date */
   calendarMade: number | null;
+  /** the order of Today and what is hidden there, see core/layout.ts; null is the usual one */
+  today: string | null;
 }
 
 export type BarrelId = 'u100-30' | 'u100-50' | 'u100-100' | 'u40-100';

@@ -1,4 +1,6 @@
+import { Fragment } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
+import { readParts, type Placed } from '../core/layout';
 import { addDays, daysBetween, fmtTime, now, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
 import { effectName, weighIns } from '../core/body';
 import { byDose, firstWin, gapSeries, prior, stepsTaken, mainProtocol, shotWeek, startDay, type Overview } from '../core/insight';
@@ -21,6 +23,7 @@ import { KeepCard, keepShown } from './keep';
 import { ProtocolEditor } from './protocol';
 import { go } from './route';
 import { liftNames, topSet } from './train';
+import { ArrangeSheet } from './arrange';
 import { endBreak, OffNote, sayBreak } from './away';
 import { draft, exById, nextRoutine, repeatWorkout, setText, startWorkout } from './workout';
 
@@ -156,6 +159,7 @@ export function Today() {
   const [check, setCheck] = useState(false);
   const [checkOn, setCheckOn] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [arrange, setArrange] = useState(false);
   const [more, setMore] = useState(false);
   const due = useMemo(() => dueOn(d.protocols, d.doses, t, clock.value), [d, t, clock.value]);
   const open = due.filter((x) => !x.dose && !x.missed);
@@ -191,8 +195,11 @@ export function Today() {
   const begun = d.workouts.some((w) => !w.deleted) || !!draft.value, plans = d.protocols.some((p) => !p.deleted), routines = d.routines.some((r) => !r.deleted), weighed = d.body.some((b) => !b.deleted) || plans || begun;
   // before there is a line to look at, the thing to do right now is worth more than the picture
   const first = !line && open.length > 0;
+  // someone who set their own order keeps it; otherwise a dose due before there is a chart comes first
+  const parts = s.today ? readParts(s.today) : readParts(first ? 'doses' : null), at = parts.findIndex((x) => x.id === 'chart'), shown = (x: Placed) => x.on && x.id !== 'chart';
+  const lead = parts.slice(0, at).filter(shown), after = parts.slice(at + 1).filter(shown);
   const doses = (
-    <section class={`block${first ? ' before' : ''}`}><div class="bh"><h2>Doses</h2>{plans && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
+    <section class={`block${lead.some((x) => x.id === 'doses') ? ' before' : ''}`}><div class="bh"><h2>Doses</h2>{plans && <button type="button" class="link" onClick={() => go('peptides')}>All peptides</button>}</div>
           {due.length > 0 && <ul class="rows">{due.map((x) => <DueRow key={x.protocol.id + x.slot.key} x={x} onOpen={setDose} />)}</ul>}
           {open.length > 1 && <button type="button" class="btn ghost wide" onClick={() => setAll(true)}>Log several as planned</button>}
           {!due.length && running.length > 0 && <p class="empty">Nothing due today.</p>}
@@ -201,22 +208,13 @@ export function Today() {
           {over && <p>{over}{' '}<button type="button" class="link" onClick={() => go('progress')}>See it by dose</button></p>}
           {!running.length && !over && <div class="empty"><p>Add what you take and when. Doses then show up here on their day, with how much to draw.</p><button type="button" class="btn" onClick={() => setAdding(true)}>Add a peptide</button></div>}
         </section>);
-  return (
-    <main>
-      <p class="date">{WEEKDAYS[weekday(t)]} {fmtDay(t)}</p>
-      {!first && <Hero onWeigh={() => setCheck(true)} onAdd={() => setAdding(true)} />}
-      {urgent.map((n) => <NoticeCard key={n.id} n={n} />)}
-      {first && doses}
-      {first && <div><Hero onWeigh={() => setCheck(true)} onAdd={() => setAdding(true)} /></div>}
-      <div class="cols">
-        {!first && (line || plans) && doses}
-        {(line || begun || routines) && <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
+  const training = (line || begun || routines) && <section class="block"><div class="bh"><h2>Training</h2><button type="button" class="link" onClick={() => go('train')}>All workouts</button></div>
           {draft.value ? <p class="empty">{draft.value.name} is open. It waits in the bar below until you finish it.</p> : (<>
             {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}
             {off && <OffNote b={off} />}{aside.map((b) => <p key={b.id} class="hint">{sayBreak(b, t)}. <button type="button" class="link" onClick={() => endBreak(b)}>Count {b.lifts!.length === 1 ? 'it' : 'them'} again</button></p>)}
             {off ? <button type="button" class="btn ghost wide" onClick={() => go('train')}>Train anyway</button> : nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : lastDone.length ? <><button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => repeatWorkout(lastDone[0])}>Repeat {liftNames(lastDone[0])}</button><button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button></> : <button type="button" class="btn wide" onClick={() => go('train')}>Set up your training</button>}{usual && <p class="hint">{usual}</p>}{back && <p class="hint">You were off for {days(back, t)} days. Warnings about a drop wait until {fmtDay(addDays(back.to!, SETTLE), t)}, so a few lower sessions raise no alarm.</p>}{!off && !back && away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
-        </section>}
-        {(line || weighed) && <section class="block"><div class="bh"><h2>Check-in</h2></div>
+        </section>;
+  const checkin = (line || weighed) && <section class="block"><div class="bh"><h2>Check-in</h2></div>
           <button type="button" class="tiles" onClick={() => setCheck(true)}>
             <span><small><span class="sr">Check in. </span>Weight</small><b>{body?.kg ? withKg(body.kg, s.weightUnit) : 'Add'}</b>{!body?.kg && lastKg && daysBetween(lastKg.day, t) < 60 && <small>{withKg(lastKg.kg, s.weightUnit)}, {relDay(lastKg.day, t)}</small>}</span>
             <span><small>Protein</small><b>{body?.proteinG !== undefined ? `${body.proteinG} g` : 'Add'}</b>{s.proteinGoal && body?.proteinG !== undefined ? <i class="bar"><i style={{ width: `${Math.min(100, (body.proteinG / s.proteinGoal) * 100)}%` }} /></i> : null}</span>
@@ -225,10 +223,23 @@ export function Today() {
           {older && <><p class="hint">Your log begins on {fmtDay(older, t)}, before your first weigh-in. If you know what you weighed then, the change is counted from there.</p><button type="button" class="link" onClick={() => setCheckOn(older)}>Add your weight on {fmtDay(older, t)}</button></>}
           {line && lastKg && smooth !== null && daysBetween(lastKg.day, t) < 7 && Math.abs(lastKg.kg - smooth) > 0.8 && <p class="hint">The headline uses your smoothed weight, {withKg(smooth, s.weightUnit)}, so one light or heavy day does not steer it.</p>}
           {effects.length > 0 && <p class="hint">Side effects today: {effects.join(', ')}.{(body?.effects?.nausea ?? 0) >= 2 && running.some((p) => compound(p.compoundId, p.route)?.incretin) && <> Nausea is the most common side effect on the label. If it does not ease, or you cannot keep fluids down, call your provider. <Link href={compound('tirzepatide')!.source!.url}>Zepbound label</Link></>}</p>}
-        </section>}
+        </section>;
+  const hero = <Hero onWeigh={() => setCheck(true)} onAdd={() => setAdding(true)} />;
+  const put = (x: Placed) => <Fragment key={x.id}>{x.id === 'doses' ? (first || line || plans) && doses : x.id === 'training' ? training : checkin}</Fragment>;
+  return (
+    <main>
+      <p class="date">{WEEKDAYS[weekday(t)]} {fmtDay(t)}</p>
+      {parts[0].id === 'chart' && hero}
+      {urgent.map((n) => <NoticeCard key={n.id} n={n} />)}
+      {lead.map(put)}
+      {parts[0].id !== 'chart' && <div>{hero}</div>}
+      <div class="cols">
+        {after.map(put)}
         <div class="span"><KeepCard /></div>
         {rest.length > 0 && <section class="block span"><div class="bh"><h2>Worth knowing</h2></div>{rest.map((n) => <NoticeCard key={n.id} n={n} />)}{others.length > 2 && !more && <button type="button" class="btn ghost wide" onClick={() => setMore(true)}>Show {others.length - 2} more</button>}</section>}
       </div>
+      {line && <p class="hint tail"><button type="button" class="link" onClick={() => setArrange(true)}>Arrange this page</button></p>}
+      {arrange && <ArrangeSheet onClose={() => setArrange(false)} />}
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
       {fill && <GapsSheet of={often} from={left} asked onClose={() => setFill(false)} />}
       {all && <LogAll due={open} onClose={() => setAll(false)} />}

@@ -451,3 +451,5 @@ dl.back dt { color: var(--soft); font-size: .9375rem; }
 .chips.add4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 10px; } .add4 .chip { padding-inline: 4px; text-align: center; } .add4 + .hint { margin-top: 8px; }
 .told > * + * { margin-top: 10px; } .told .two { margin-top: 0; }
 details + .btn.file { margin-top: 14px; }
+.parts .line { gap: 4px; } .parts .hid b { color: var(--soft); } .parts .up .ic { transform: rotate(-90deg); } .parts .down .ic { transform: rotate(90deg); } .parts [aria-disabled='true'] { opacity: .3; cursor: default; }
+.tail { padding-top: 20px; }

@@ -84,6 +84,7 @@ export function checkData(d: unknown): Data {
   for (const k of Object.keys(base)) set[k] = got[k] !== undefined && (base[k] === null ? got[k] === null || ['string', 'number'].includes(typeof got[k]) : typeof got[k] === typeof base[k] && got[k] !== null) ? got[k] : base[k];
   if (!startOk(set.startDay)) set.startDay = null;
   for (const k of ['lastBackup', 'firstUse']) if (!dayOk(set[k])) set[k] = null;
+  if (!text(set.today, 200)) set.today = null;
   if (!text(set.mainProtocolId, 200)) set.mainProtocolId = null;
   if (!n(set.calendarMade, 0, 1e14)) set.calendarMade = null;
   if (!(set.proteinGoal === null || n(set.proteinGoal))) set.proteinGoal = null;

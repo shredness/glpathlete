@@ -10,6 +10,7 @@ import { showDose } from '../core/units';
 import { data, day, eraseAll, loadSample, save, setSettings, settings, storage, type Write } from '../store';
 import { ask, Field, Icon, Link, Num, Seg, Switch, toast , KEPT } from './bits';
 import { BackupSheet, CalendarSheet, exportCsv, ImportSheet, MoveSheet, RestoreSheet } from './files';
+import { ArrangeSheet } from './arrange';
 import { sayBreak } from './away';
 import { KeepNote } from './keep';
 import { go } from './route';
@@ -34,7 +35,7 @@ function deletedLately(d: Data): { name: string; sub: string; at: number; w: Wri
 export function You() {
   const s = settings.value, d = data.value;
   const [many, setMany] = useState(40);
-  const [open, setOpen] = useState<'backup' | 'restore' | 'calendar' | 'import' | 'move' | null>(null);
+  const [open, setOpen] = useState<'backup' | 'restore' | 'calendar' | 'import' | 'move' | 'arrange' | null>(null);
   const start = startDay(d);
   const close = () => setOpen(null);
   const Row = ({ t, sub, onClick }: { t: string; sub?: string; onClick: () => void }) => <li><button type="button" class="line" onClick={onClick}><span class="grow"><b>{t}</b>{sub && <small>{sub}</small>}</span><Icon n="next" size={18} /></button></li>;
@@ -53,6 +54,7 @@ export function You() {
           <Field label="Protein target" hint={<>Yours to set. A 2026 review for people on these drugs suggests 1.2 to 1.6 g per kg of bodyweight a day, unless you have kidney disease. <Link href="https://doi.org/10.1016/j.clnesp.2026.103305">Source</Link></>}>{(id, h) => <Num id={id} describedBy={h} int keep value={s.proteinGoal} onChange={(v) => { if (v === null || (v >= 20 && v <= 400)) void setSettings({ proteinGoal: v }); }} unit="g" />}</Field>
           <Switch label="I compete in a drug-tested sport" hint="Marks prohibited compounds in red. Their status is always listed." on={s.tested} onChange={(v) => setSettings({ tested: v })} />
           <Seg show label="Appearance" value={s.theme} onChange={(v) => setSettings({ theme: v })} options={[{ v: 'auto', l: 'As device' }, { v: 'light', l: 'Light' }, { v: 'dark', l: 'Dark' }]} />
+          <button type="button" class="link" onClick={() => setOpen('arrange')}>Arrange the Today screen</button>
           <details><summary>Syringe, rest timer and start day</summary>
           <Field label="Syringe">{(id) => <select id={id} value={s.barrel} onChange={(e) => setSettings({ barrel: e.currentTarget.value as BarrelId })}>{BARRELS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}</Field>
           <Field label="Rest between sets">{(id) => <select id={id} value={String(s.restSec)} onChange={(e) => setSettings({ restSec: Number(e.currentTarget.value) })}>{[[0, 'No timer'], [60, '1 minute'], [90, '1:30'], [120, '2 minutes'], [150, '2:30'], [180, '3 minutes'], [240, '4 minutes'], [300, '5 minutes']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}</Field>
@@ -67,7 +69,7 @@ export function You() {
           <p class="hint">Version {pkg.version}. {storage.value === 'memory' ? 'This browser is not letting the app store anything, so entries vanish when you close it.' : ''}</p>
         </section>
       </div>
-      {open === 'backup' && <BackupSheet onClose={close} />}{open === 'move' && <MoveSheet onClose={close} onBackup={() => setOpen('backup')} />}{open === 'restore' && <RestoreSheet onClose={close} />}{open === 'calendar' && <CalendarSheet onClose={close} />}{open === 'import' && <ImportSheet onClose={close} />}
+      {open === 'arrange' && <ArrangeSheet onClose={close} />}{open === 'backup' && <BackupSheet onClose={close} />}{open === 'move' && <MoveSheet onClose={close} onBackup={() => setOpen('backup')} />}{open === 'restore' && <RestoreSheet onClose={close} />}{open === 'calendar' && <CalendarSheet onClose={close} />}{open === 'import' && <ImportSheet onClose={close} />}
     </main>
   );
 }

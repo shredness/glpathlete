@@ -140,6 +140,11 @@ My inference, from how many reviews are about lost history: the largest shot tra
 
 **Built as:** import of any list with a date, a name and an amount. The steps and the rhythm are read from what was taken, shown before anything is saved, and a rhythm that is not there is not made up. A number with no mg, mcg or IU is refused.
 
+### 15. Put the part I use first
+- "the ability to rearrange sections as desired" ([Shotsy review](https://apps.apple.com/us/app/shotsy-glp-1-tracker/id6499510249?see-all=reviews), 2025). "would like a drop down and hide feature so I can see the cycle higher up" ([Glapp, Trustpilot](https://www.trustpilot.com/review/glapp.io), Sep 2026). Two people, so it is kept small.
+
+**Built as:** the parts of Today can be moved and hidden, from the foot of the page or under You. The chart moves but does not hide, and warnings always show.
+
 ## Asked for, and deliberately left out
 - **Food and calorie logging** (Glapp, PepTracker reviewers). Done well by others, and it would swamp the daily routine. Protein is one number a day here.
 - **Interaction checking** (Dose, Apr 2026). Most of these compounds have no human interaction data. A clean result would be false comfort.
