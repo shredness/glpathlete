@@ -79,11 +79,11 @@ describe('a Deload phase in Agon', () => {
   const file = JSON.stringify({ format: 'agon-backup', version: 1, dose_times_are_local: true, settings: {}, tables: { daily_metrics: [], protocols: [], inventory_items: [], dose_events: [], phases: [phase('Recomp', '2026-11-23', null), phase('Deload', '2026-11-16', '2026-11-23'), phase('Cut', '2026-10-01', '2026-11-16')], sessions: ['2026-11-15', '2026-11-16', '2026-11-20', '2026-11-23'].map(at) } });
   const pack = readText(file), { res } = openPack(pack, { exercises: empty().exercises, protocols: [], doses: [], vials: [], today: '2026-12-20', stampMs: 5 }, 'lb');
   it('marks its workouts easy, and gives a shared day to the phase that begins on it', () => {
-    expect(res!.workouts.map((x) => x.easy)).toEqual([undefined, true, true, undefined]);
+    expect(res!.workouts.map((x) => [x.easy, x.deload])).toEqual([[undefined, undefined], [true, true], [true, true], [undefined, undefined]]);
     expect(pack.file!.notes.join(' ')).toContain('2 workouts fell in a Deload phase and are marked easy');
   });
   it('reaches workouts already here, but not one marked as not easy by hand', () => {
-    const old = res!.workouts.map(({ easy, ...x }) => x as Workout);
+    const old = res!.workouts.map(({ easy, deload, ...x }) => x as Workout);
     expect(filledIn(old, res!.workouts).map((x) => [x.start.slice(0, 10), x.easy])).toEqual([['2026-11-16', true], ['2026-11-20', true]]);
     expect(filledIn(old.map((x) => ({ ...x, easy: false })), res!.workouts)).toEqual([]);
   });

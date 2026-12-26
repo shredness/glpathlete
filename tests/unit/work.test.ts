@@ -31,7 +31,7 @@ describe('the work done on a lift', () => {
   });
   it('is not pulled down by a deload, time off, a gap in the log, warm-ups or a missing weight', () => {
     const now = [...flat(4, 8), 1, ...flat(4, 5)], steady = { word: 'same', now: 2000 };
-    let d = log(now); d.workouts[8].easy = true; expect(read(d)).toMatchObject(steady);
+    let d = log(now); Object.assign(d.workouts[8], { easy: true, deload: true }); expect(read(d)).toMatchObject({ ...steady, light: [{ day: day(8), v: 500, deload: true }] });
     d = log(flat(4, 14), 7, [{ id: 'b', updatedAt: 1, from: day(8), to: addDays(day(8), 4), why: 'trip' }]); expect(read(d)).toMatchObject(steady);
     expect(read(log([...flat(4, 8), -1, ...flat(4, 5)]))).toMatchObject(steady);
     d = log(now); d.workouts[8].entries[0].sets = [{ kg: 0, reps: 5, done: true }, { kg: 100, reps: 5, done: true }]; expect(read(d)).toMatchObject(steady);

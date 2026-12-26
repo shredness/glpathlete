@@ -62,7 +62,7 @@ export function fromAgon(file: Obj): OtherFile {
     if (!d) continue;
     const off = light(d);
     if (off && list(ex).length) easy.add(d);
-    for (const e of list(ex)) sets.push(...agonSets(d, n(w.bw), s(w.notes), e, parts.get(s(e.name))).map((x) => [...x, off ? 'yes' : '']));
+    for (const e of list(ex)) sets.push(...agonSets(d, n(w.bw), s(w.notes), e, parts.get(s(e.name))).map((x) => [...x, off ? 'deload' : '']));
     if (!body.get(d)?.[1]) for (const r of weightRow(d, n(w.bw), '')) body.set(d, [r[0], r[1], body.get(d)?.[2] ?? '']);
   }
 
@@ -85,7 +85,7 @@ export function fromAgonBook(book: Sheet[]): OtherFile | null {
     const d = dayOf(r['Date']), bw = n(r['Weight (lbs)']);
     if (!d || !s(r['Exercise'])) continue;
     const at = `${d}|${r['Exercise']}`, k = (count.get(at) ?? 0) + 1; count.set(at, k);
-    for (const x of agonSets(d, bw, s(r['Notes']), { name: r['Exercise'], tool: r['Tool'], mult: r['Multiplier'], sets: [{ rawLoad: r['Load (lbs)'], trueLbs: r['True (lbs)'], reps: r['Reps'], time: short.has(at) ? '' : r['Time (min)'] }] }, parts.get(s(r['Exercise'])))) { x[4] = k; if (light(d)) easy.add(d); sets.push([...x, light(d) ? 'yes' : '']); }
+    for (const x of agonSets(d, bw, s(r['Notes']), { name: r['Exercise'], tool: r['Tool'], mult: r['Multiplier'], sets: [{ rawLoad: r['Load (lbs)'], trueLbs: r['True (lbs)'], reps: r['Reps'], time: short.has(at) ? '' : r['Time (min)'] }] }, parts.get(s(r['Exercise'])))) { x[4] = k; if (light(d)) easy.add(d); sets.push([...x, light(d) ? 'deload' : '']); }
     if (!body.get(d)?.[1]) for (const x of weightRow(d, bw, '')) body.set(d, [x[0], x[1], body.get(d)?.[2] ?? '']);
   }
   if (easy.size) out.notes.push(DELOAD(easy.size));

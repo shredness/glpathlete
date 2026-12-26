@@ -129,6 +129,8 @@ export interface Workout extends Rec {
   end?: Stamp;
   /** a planned light day: kept in the log, left out of strength */
   easy?: boolean;
+  /** easy because it fell in a deload, said by the app it came from */
+  deload?: boolean;
   entries: Entry[];
   note?: string;
   source?: string;

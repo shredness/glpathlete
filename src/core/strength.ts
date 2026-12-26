@@ -61,7 +61,7 @@ export function loadOf(set: WorkSet, ex: Exercise, bw: number | null): number | 
 }
 
 export interface Best { day: Day; kind: Exercise['kind']; kg: number; reps: number; rir?: number; load: number; est: number; bw: number | null }
-export interface Session { day: Day; /** when it began, so two on one day keep their order */ at: string; workoutId: string; easy: boolean; /** in time off, which is why it counts as easy */ off?: boolean; plan?: string; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number; /** the most weight in any working set, whatever its reps */ heavy: number }
+export interface Session { day: Day; /** when it began, so two on one day keep their order */ at: string; workoutId: string; easy: boolean; /** in time off, which is why it counts as easy */ off?: boolean; /** in a deload, the same */ deload?: boolean; plan?: string; best: Best; /** the best set with reps in the tank ignored */ plain: Best; volume: number; /** the most weight in any working set, whatever its reps */ heavy: number }
 
 const eff = (b: Best) => b.reps + (b.rir ?? 0);
 const sameKg = (a: Best, b: Best) => Math.abs(a.kg - b.kg) < 0.01;
@@ -103,7 +103,7 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
         if (b && (!plain || beats(b, plain))) plain = b;
       }
     }
-    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy || !!offOn(breaks, day, ex.id), ...(offOn(breaks, day, ex.id) ? { off: true } : {}), best, plain: plain!, volume, heavy, plan: w.name });
+    if (best) out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy || !!offOn(breaks, day, ex.id), ...(offOn(breaks, day, ex.id) ? { off: true } : w.deload && w.easy ? { deload: true } : {}), best, plain: plain!, volume, heavy, plan: w.name });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }

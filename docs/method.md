@@ -121,7 +121,7 @@ For kettlebell swings, and any lift the person switches to it. Code: `src/core/t
 | Time | What the workout says for all its sets, or the usual time set on the lift. Otherwise unknown, and shown as nothing | A guessed time would make a guessed result |
 | Start and now | The start window, the four weeks and the even counting used for strength. If the way it is done changed since, it is measured from its first two sessions done this way, with the date | |
 | Agon | Only blocks over 3 minutes bring their time. Shorter ones do not | Agon fills in a length when none is typed |
-| Agon deloads | Workouts inside a Deload phase come in as easy sessions, so they are left out of strength, totals and volume. Importing again marks the ones already here, except where easy was taken off by hand | A planned light week is not a loss |
+| Agon deloads | Workouts inside a Deload phase come in as easy sessions named Deload. They stay on every chart as open dots and in every list, and are left out of the comparisons of strength, totals and volume. Importing again marks the ones already here, except where easy was taken off by hand | A planned light week is not a loss |
 
 
 ## Volume
@@ -135,7 +135,8 @@ Beside strength, never part of it. Code: `src/core/work.ts`.
 | Lift begun later | Against its own first six weeks | |
 | Level | Within 10% | Training differs that much on its own |
 | Uneven | A change of over 10% that is less than 1.64 standard errors of the two averages is called neither up nor down | With a heavy day and a light day in turn, a few sessions are a poor measure |
-| Left out | The days after an easy session, across three or more days off, across 10 days without any workout, or after a session with a weight missing. The days since the last session | A deload or a gap in the log is not less training |
+| Deloads and easy sessions | On the chart as open dots, each deload with its own weekly figure, and never in the average or the verdict | Someone who plans them wants to see how far each one dips |
+| Left out | Across three or more days off, 10 days without any workout, or after a session with a weight missing. The days since the last session | A deload or a gap in the log is not less training |
 | What is said | What happened to both, and that in studies more weekly sets went with somewhat larger strength gains on average ([Ralston and others, 2017](https://doi.org/10.1007/s40279-017-0762-7), found through PubMed: effect size 0.18 for high against low, nine studies, checked 26 December 2026) | It is no forecast for one person, and no advice to do more |
 
 ## Days after the shot
