@@ -27,6 +27,10 @@ test('the training week starts on the day you pick, and doses stay on theirs', a
   await expect(page.locator('.month small').first()).toHaveText('Sa');
   // the 1st of December 2026 is a Tuesday: three days come before it
   await expect(page.locator('.month > span')).toHaveCount(3 + 1);
+  // a trained day is laid out like any other: its number in the middle, level with the rest of its row
+  const mid = (day: RegExp) => page.locator('.month').getByRole('button', { name: day }).evaluate((b) => { const o = b.getBoundingClientRect(), n = b.querySelector('span')!.getBoundingClientRect(); return [Math.abs(Math.round(n.left + n.width / 2 - o.left - o.width / 2)), Math.round(o.top)]; });
+  const [trained, rested] = [await mid(/24 Dec/), await mid(/25 Dec/)];
+  expect(trained).toEqual(rested); expect(trained[0]).toBeLessThan(2);
   await sane(page);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-train-${test.info().project.name}.png`, fullPage: true });
   await tab(page, 'Progress');
