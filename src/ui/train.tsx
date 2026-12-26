@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, now, weekday } from '../core/dates';
+import { addDays, daysBetween, fmtDay, fmtTime, fmtWeekday, now } from '../core/dates';
+import { weekOf } from '../core/volume';
 import { trend, weighIns } from '../core/body';
 import { NEXT } from '../core/notices';
 import { STARTERS } from '../core/exercises';
@@ -35,10 +36,10 @@ export function Train() {
   // titles that came in with an import, or that keep coming back, and are not among your workouts yet
   const known = new Set(routines.map((r) => r.name.toLowerCase()));
   const titles = useMemo(() => { const m = new Map<string, Workout[]>(); for (const w of log) if (w.entries.length > 1 && w.start.slice(0, 10) > addDays(day.value, -120)) m.set(w.name, [...(m.get(w.name) ?? []), w]); /* oldest of the last round first, so the one after your last workout comes up next */ return [...m].filter(([n, ws]) => ws.length >= 3 && n !== 'Workout').slice(0, 8).reverse(); }, [log]).filter(([n]) => !known.has(n.toLowerCase()));
-  const t = day.value, monday = addDays(t, -((weekday(t) + 6) % 7));
-  const weekOf = (x: string) => { const a = addDays(x, -((weekday(x) + 6) % 7)); return a === monday ? 'This week' : a === addDays(monday, -7) ? 'Last week' : `Week of ${fmtDay(a, t)}`; };
+  const t = day.value, starts = settings.value.weekStart, week = weekOf(t, starts);
+  const sayWeek = (x: string) => { const a = weekOf(x, starts); return a === week ? 'This week' : a === addDays(week, -7) ? 'Last week' : `Week of ${fmtDay(a, t)}`; };
   const weeks: [string, Workout[]][] = [];
-  for (const w of log.slice(0, shown)) { const k = weekOf(w.start.slice(0, 10)); if (weeks.at(-1)?.[0] === k) weeks.at(-1)![1].push(w); else weeks.push([k, [w]]); }
+  for (const w of log.slice(0, shown)) { const k = sayWeek(w.start.slice(0, 10)); if (weeks.at(-1)?.[0] === k) weeks.at(-1)![1].push(w); else weeks.push([k, [w]]); }
   return (
     <main>
       <div class="pagetitle"><h1>Train</h1></div>

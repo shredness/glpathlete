@@ -23,7 +23,7 @@ export function Month() {
   return (<>
     <div class="mhead"><h3>{name} <small role="status">{some(n, 'workout')} on {some(all.filter((x) => x.workouts).length, 'day')}</small></h3><span class="wknav"><button type="button" class="icon" aria-label="The month before" disabled={first <= monthAt(oldest)} onClick={() => turn(-1)}><Icon n="back" size={20} /></button><button type="button" class="icon" aria-label="The month after" disabled={first >= monthAt(t)} onClick={() => turn(1)}><Icon n="next" size={20} /></button></span></div>
     <div class="month">
-      {[1, 2, 3, 4, 5, 6, 0].map((x) => <small key={x} aria-hidden="true">{WEEKDAYS[x].slice(0, 2)}</small>)}
+      {Array.from({ length: 7 }, (_, i) => (d.settings.weekStart + i) % 7).map((x) => <small key={x} aria-hidden="true">{WEEKDAYS[x].slice(0, 2)}</small>)}
       {weeks.flat().map((x, i) => (x ? <button type="button" key={x.day} class={`${x.workouts ? 'did' : ''}${x.off ? ' away' : ''}${x.day === t ? ' now' : ''}`} disabled={x.day > t} aria-pressed={x.day === on} aria-label={said(x, t)} onClick={() => setOn(x.day)}><span>{Number(x.day.slice(8))}</span>{x.doses > 0 && <i />}</button> : <span key={`e${i}`} />))}
     </div>
     <p class="hint key"><span class="kw" />Trained <span class="kd" />Dose{all.some((x) => x.off) && <><span class="ka" />Time off</>}</p>

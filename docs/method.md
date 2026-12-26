@@ -65,7 +65,7 @@ More weight for fewer reps than last time is not called a fall while the estimat
 because the reps are the price of the step and the formula is no finer than that. Past 8% it is "under last time".
 
 ### A look back at a week
-Monday to Sunday. Each lift's best of that week against its sessions of the four weeks before, at least two of them: within 3% is
+Seven days from the day the person's week starts on. Each lift's best of that week against its sessions of the four weeks before, at least two of them: within 3% is
 held, up to 8% under is "a little under", and more is lower. A personal best is a set over everything before it, after three earlier
 sessions. The weight change needs a weigh-in within four days of both ends. There is no score and no streak.
 
@@ -189,9 +189,9 @@ A vial, a pen, a pill bottle, a spray bottle or a jar, by how it is taken, fille
 and is then never asked to be mixed. Capsules are drawn in tenths, rounded up, so the bottle is only empty when it is. An outline with a broken line means nothing was added yet.
 
 ## Sets this week
-Working sets since Monday, by the part of the body each lift is filed under. A lift counts once, so a press is chest and not arms.
+Working sets since the day the week starts on, by the part of the body each lift is filed under. A lift counts once, so a press is chest and not arms.
 Warm-ups, misses and drop sets do not count, easy sessions do. The mark is the average of the last four full weeks, leaving out weeks with three days or more of time
-off and the week the log began in. It needs two such weeks. There is no target: how many sets are enough is not something a log can know.
+off and the week the log began in. The week starts on Monday unless the person picks another day under You; past weeks, the look back and the log follow it, and dose days never do. It needs two such weeks. There is no target: how many sets are enough is not something a log can know.
 
 A lift that came from another app is filed where the person puts it, else where that app says (Agon's first muscle), else where its name says. The name is read each time and not saved,
 so a better reading reaches lifts already in the log. A name that could mean two parts ("kettlebell press", "pullover", "squat to row") is left under Other and the person is asked.
