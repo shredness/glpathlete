@@ -173,6 +173,10 @@ export interface BodyDay extends Rec {
   effects?: Record<string, number>;
   /** resting, beats a minute */
   pulse?: number;
+  /** hours slept in the night that ended this day */
+  sleepH?: number;
+  /** overnight average, ms, as the watch gave it */
+  hrv?: number;
   /** times stood up from a chair in 30 seconds */
   chair?: number;
   /** best reading on a grip meter */

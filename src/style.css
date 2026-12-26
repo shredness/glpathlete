@@ -473,3 +473,4 @@ details + .btn.file { margin-top: 14px; }
 .wbrand { display: flex; align-items: center; gap: 14px; } .wbrand img { display: block; flex: none; } .wbrand p { display: grid; line-height: 1.2; } .wbrand .brand { font-size: 1.375rem; } .wbrand span { color: var(--aqua); font-weight: 550; }
 @media (max-height: 700px) { .wbrand img { width: 74px; height: auto; } }
 nav .brand img { display: block; margin-bottom: 8px; }
+.copytext{font-size:.85rem;line-height:1.45}

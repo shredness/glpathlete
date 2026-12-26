@@ -73,6 +73,19 @@ sessions. The weight change needs a weigh-in within four days of both ends. Ther
 Weight is the first reading of a day. Resting pulse is the last. Protein is added up within one app and never across two, and the
 larger total counts, because two apps often hold the same meals. A day that was typed by hand keeps what was typed.
 
+### From your own Garmin data
+Four numbers a day: weight, resting pulse, hours slept and overnight HRV. Weight is the first reading of a day. The pulse of today is left out
+until the day is over. With a nap and a night on one day, the longer one is the night. Days are the ones on your phone's clock.
+They only fill empty places: what was typed stays, and what was taken out by hand is not put back.
+It reads when the app is opened, every three hours at most. The first read reaches four weeks before your start, and two years at most.
+
+Sleep, pulse and HRV are averaged over each dose from five days or more, and sleep stands in the table beside a lift that dropped.
+They never change a strength result, and no value is called good or bad.
+
+### The summary for an AI
+The text is this app's own results in words, with four rules on top: use only this, timing is not cause, no doses, no flattery.
+An AI may still ignore them. Your notes are left out, and the whole text is on screen before it is copied.
+
 ### From other apps
 - **Project Phoenix** keeps each set on its own and gives the weight on one cable. Sets with 45 minutes or less between them are one
   workout, and the weight is multiplied by the cables used, two where the file does not say. Warm-up reps are left out. An Echo set
@@ -195,7 +208,7 @@ dismissed. At most three others show at once.
 - What you delete can be brought back for 30 days, on the device it was deleted on, from You, Recently deleted. A peptide comes back with the doses and vials that went with it, and not the ones deleted before.
 - A file is checked all the way down before anything is written. One bad record refuses the file, and nothing changes.
 - An import lists each row it could not use, asks when the unit is missing, and will not guess at 3/4/2026.
-- The built page carries a rule that makes the browser itself block requests to anywhere else.
+- The built page carries a rule that makes the browser itself block requests to anywhere else. Garmin data comes through the copy of the app you host yourself, at the same address, and there is no such link until you turn it on. The code and the key are kept on the phone and are never in a backup.
 - When two or more planned doses at least five days apart have no entry, the sheet for the next one says so before it is logged. Where the label itself mentions starting lower after a gap, that label is named; no amount is given.
 - "I was told units" turns units and the strength on the vial into an amount: units ÷ 100 × mg/mL. It is arithmetic on what the person was told, not a suggestion.
 - Sit to stand with hands counts half of bodyweight. Nobody can say how much the hands take, and it does not matter: a lift is only ever compared with itself.

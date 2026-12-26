@@ -193,13 +193,13 @@ export function LiftPage() {
 }
 /** The timing of a drop and what else the log shows around it. */
 function Turned({ x, name }: { x: Turn; name: string }) {
-  const t = day.value, p = mainProtocol(data.value), say = (s: Stretch) => [s.pctPerWeek === null ? '–' : `${s.pctPerWeek < 0 ? '−' : '+'}${num(Math.abs(s.pctPerWeek), 1)}%`, s.protein === null ? '–' : `${num(s.protein, 0)} g`, num(s.perWeek, 1), `${s.rough}`];
+  const t = day.value, p = mainProtocol(data.value), say = (s: Stretch) => [s.pctPerWeek === null ? '–' : `${s.pctPerWeek < 0 ? '−' : '+'}${num(Math.abs(s.pctPerWeek), 1)}%`, s.protein === null ? '–' : `${num(s.protein, 0)} g`, s.sleep === null ? '–' : `${num(s.sleep, 1)} h`, num(s.perWeek, 1), `${s.rough}`];
   const a = say(x.before), b = say(x.after);
   return (
     <section class="block"><h2>When it changed</h2>
       <p>{x.last ? <>Last in your holding range on <b>{fmtDay(x.last, t)}</b>. </> : ''}Under it since <b>{fmtDay(x.since, t)}</b>, {x.sessions} hard sessions in a row.{x.dose && p ? ` You went ${x.dose.up ? 'up' : 'down'} to ${showDose(x.dose.amount, p.unit)} on ${fmtDay(x.dose.from, t)}.` : ''}</p>
       <table class="ba"><thead><tr><th scope="col"><span class="sr">What</span></th><th scope="col">4 weeks before</th><th scope="col">{x.after.days < 28 ? `${x.after.days} days since` : '4 weeks after'}</th></tr></thead><tbody>
-        {['Bodyweight a week', 'Protein a day', `${name} sessions a week`, 'Days with stronger side effects'].map((l, i) => <tr key={l}><th scope="row">{l}</th><td>{a[i]}</td><td>{b[i]}</td></tr>)}</tbody></table>
+        {['Bodyweight a week', 'Protein a day', 'Sleep a night', `${name} sessions a week`, 'Days with stronger side effects'].map((l, i) => i === 2 && x.before.sleep === null && x.after.sleep === null ? null : <tr key={l}><th scope="row">{l}</th><td>{a[i]}</td><td>{b[i]}</td></tr>)}</tbody></table>
       <p class="hint">What was going on around then. It is timing, not proof of a cause.</p>
       <h3 class="sub">What to look at</h3><ul class="dots">{NEXT.map((l) => <li key={l}>{l}</li>)}</ul></section>
   );

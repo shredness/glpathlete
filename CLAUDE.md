@@ -6,7 +6,7 @@ glpathlete: a local-first strength tracker for people who lift and use peptides.
 - **Every feature answers a need in `docs/research.md`.** No need, no feature.
 - **It never recommends a dose**, never says a dose is safe, never says a dose caused a change. Unknown half-lives and missing label advice stay unknown.
 - **Medical and sport facts carry a source** in `src/core/compounds.ts` and a checked date (`CHECKED`). Re-verify before changing either.
-- **Nothing leaves the device.** No analytics, no third-party requests. The browser tests fail on any outside request.
+- **Nothing leaves the device.** No analytics, no third-party requests. The browser tests fail on any outside request. Garmin data is read only through `./garmin/` on the copy the person hosts (`deploy/garmin.sh`); that link takes no query from the page, and its code and key never go into `Settings` or a backup.
 - **Sample data is of an invented person.** No real person's protocol, body data or household in code, tests or docs.
 - No code from AGPL trackers.
 

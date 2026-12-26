@@ -15,6 +15,7 @@ import { Method, You } from './ui/you';
 import { wantCheck } from './ui/checkin';
 import { ImportSheet } from './ui/files';
 import { readWanted, shared, wanted } from './ui/install';
+import { catchUp } from './garmin';
 import { applyUpdate, waiting, watchForUpdates } from './update';
 
 const TABS = [['today', 'Today', 'today'], ['train', 'Train', 'train'], ['peptides', 'Peptides', 'vial'], ['progress', 'Progress', 'progress'], ['you', 'You', 'you']] as const;
@@ -62,7 +63,8 @@ function App() {
     </div>
   );
 }
-void boot().then(bootDraft).then(readWanted);
+void boot().then(bootDraft).then(readWanted).then(() => catchUp());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ready.value) void catchUp(); });
 const root = document.getElementById('app')!;
 root.replaceChildren();
 render(<App />, root);

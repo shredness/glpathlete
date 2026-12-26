@@ -16,7 +16,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const [d, setD] = useState<Day>(on ?? day.value);
   const cur = data.value.body.find((b) => b.id === d && !b.deleted);
   const lastScan = (not?: Day) => data.value.body.filter((x) => !x.deleted && x.scan && x.id !== not).sort((a, b) => a.id.localeCompare(b.id)).at(-1)?.scan ?? '';
-  const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? Number((s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm).toFixed(1)) : null, fat: b?.fatPct ?? null, lean: b?.leanKg ? Number(fromKg(b.leanKg, s.weightUnit).toFixed(1)) : null, scan: (b?.scan ?? (b?.fatPct || b?.leanKg ? '' : lastScan(b?.id))) as ScanBy | '', pulse: b?.pulse ?? null, chair: b?.chair ?? null, grip: b?.gripKg ? Number(fromKg(b.gripKg, s.weightUnit).toFixed(1)) : null, note: b?.note ?? '' });
+  const init = (b?: BodyDay) => ({ kg: b?.kg ? Number(fromKg(b.kg, s.weightUnit).toFixed(1)) : null, protein: b?.proteinG ?? null, energy: b?.energy ?? null, effects: { ...(b?.effects ?? {}) } as Record<string, number>, waist: b?.waistCm ? Number((s.lengthUnit === 'in' ? b.waistCm / CM_PER_IN : b.waistCm).toFixed(1)) : null, fat: b?.fatPct ?? null, lean: b?.leanKg ? Number(fromKg(b.leanKg, s.weightUnit).toFixed(1)) : null, scan: (b?.scan ?? (b?.fatPct || b?.leanKg ? '' : lastScan(b?.id))) as ScanBy | '', pulse: b?.pulse ?? null, sleep: b?.sleepH ? Number(b.sleepH.toFixed(1)) : null, hrv: b?.hrv ?? null, chair: b?.chair ?? null, grip: b?.gripKg ? Number(fromKg(b.gripKg, s.weightUnit).toFixed(1)) : null, note: b?.note ?? '' });
   const [f, setF] = useState(init(cur));
   const [from, setFrom] = useState(init(cur));
   const [goal, setGoal] = useState<number | null | undefined>(undefined);
@@ -33,7 +33,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   const odd = kg !== null && (kg < 30 || kg > 350);
   const near = weighIns(data.value.body).filter((p) => p.day !== d && Math.abs(daysBetween(p.day, d)) <= 90).sort((a, b) => Math.abs(daysBetween(a.day, d)) - Math.abs(daysBetween(b.day, d)))[0];
   const jump = kg !== null && near && Math.abs(kg / near.kg - 1) > (Math.abs(daysBetween(near.day, d)) <= 4 ? 0.04 : Math.abs(daysBetween(near.day, d)) <= 21 ? 0.08 : 0.18);
-  const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75), lean = f.lean ? toKg(f.lean, s.weightUnit) : null, badLean = lean !== null && (lean < 15 || lean > 150 || (!!(kg ?? near?.kg) && lean > (kg ?? near!.kg) * 1.02)), badPulse = f.pulse !== null && (f.pulse < 25 || f.pulse > 220), badChair = f.chair !== null && (f.chair < 0 || f.chair > 60), grip = f.grip ? toKg(f.grip, s.weightUnit) : null, badGrip = grip !== null && grip > 110;
+  const badFat = f.fat !== null && (f.fat < 2 || f.fat > 75), lean = f.lean ? toKg(f.lean, s.weightUnit) : null, badLean = lean !== null && (lean < 15 || lean > 150 || (!!(kg ?? near?.kg) && lean > (kg ?? near!.kg) * 1.02)), badPulse = f.pulse !== null && (f.pulse < 25 || f.pulse > 220), badSleep = f.sleep !== null && (f.sleep < 0.5 || f.sleep > 20), badHrv = f.hrv !== null && (f.hrv < 5 || f.hrv > 300), badChair = f.chair !== null && (f.chair < 0 || f.chair > 60), grip = f.grip ? toKg(f.grip, s.weightUnit) : null, badGrip = grip !== null && grip > 110;
   /** What a weigh-in means is said on the spot, against the start and against the smoothed line. */
   const said = (weighed: boolean) => {
     const o = view.value, u = s.weightUnit;
@@ -45,7 +45,7 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
   async function submit() {
     // one typed and not yet added counts: it is on the screen, so it is meant
     const effects = withOwn();
-    if (odd || (f.protein ?? 0) > 600 || badFat || badLean || badPulse || badChair || badGrip || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
+    if (odd || (f.protein ?? 0) > 600 || badFat || badLean || badPulse || badSleep || badHrv || badChair || badGrip || (jump && !sure) || (goal && (goal < 20 || goal > 400))) return;
     if (goal) await setSettings({ proteinGoal: goal });
     // only what was changed here is written, over the record as it is now: another tab may have added to it
     const same = (k: keyof typeof f) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
@@ -63,6 +63,8 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
     if (!same('lean')) write('leanKg', lean);
     if (!same('fat') || !same('lean') || !same('scan')) write('scan', (f.fat || f.lean ? f.scan : '') || null);
     if (!same('pulse')) write('pulse', f.pulse);
+    if (!same('sleep')) write('sleepH', f.sleep);
+    if (!same('hrv')) write('hrv', f.hrv);
     if (!same('chair')) write('chair', f.chair);
     if (!same('grip')) write('gripKg', grip);
     if (!same('note')) write('note', f.note.trim());
@@ -88,9 +90,11 @@ export function CheckIn({ onClose, on }: { onClose: () => void; on?: Day }) {
         {(f.effects.belly ?? 0) >= 3 && <p class="check stop" role="alert">Severe stomach pain that does not go away can be pancreatitis. Call your provider now, or get emergency care if you cannot reach them.</p>}
         {((f.effects.site ?? 0) >= 3 || (f.effects.skin ?? 0) >= 3) && <Allergy />}
       </fieldset>
-      <details open={!!(from.waist || from.fat || from.lean || from.note || from.pulse || from.chair !== null || from.grip)}><summary>Waist, scan, pulse, simple tests, note</summary>
+      <details open={!!(from.waist || from.fat || from.lean || from.note || from.pulse || from.sleep || from.hrv || from.chair !== null || from.grip)}><summary>Waist, scan, pulse, sleep, simple tests, note</summary>
         <div class="two"><Field label="Waist">{(id) => <Num id={id} value={f.waist} onChange={(v) => set({ waist: v })} unit={s.lengthUnit} />}</Field>
           <Field label="Resting pulse" error={badPulse ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={f.pulse} onChange={(v) => set({ pulse: v })} unit="a minute" />}</Field></div>
+        <div class="two"><Field label="Slept last night" error={badSleep ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.sleep} onChange={(v) => set({ sleep: v })} unit="hours" />}</Field>
+          <Field label="HRV overnight" error={badHrv ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} int value={f.hrv} onChange={(v) => set({ hrv: v })} unit="ms" />}</Field></div>
         <div class="two"><Field label="Body fat" error={badFat ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.fat} onChange={(v) => set({ fat: v })} unit="%" />}</Field>
           <Field label="Lean mass" error={badLean ? 'Check that number.' : null}>{(id, h) => <Num id={id} describedBy={h} value={f.lean} onChange={(v) => set({ lean: v })} unit={s.weightUnit} />}</Field></div>
         {(f.fat || f.lean) && <Field label="Measured with" hint="Only readings made the same way are set side by side.">{(id, h) => <select id={id} aria-describedby={h} value={f.scan} onChange={(e) => set({ scan: e.currentTarget.value as ScanBy })}><option value="">Not said</option>{SCANS.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}</select>}</Field>}
