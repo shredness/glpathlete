@@ -20,14 +20,15 @@ export const isRunning = (p: Protocol, day: Day) => !p.deleted && (!p.endDate ||
 /** Days on and off are counted from where this cycle began, so a dose change in the middle does not restart it. */
 function cycleStart(steps: Step[], i: number): Day {
   const c = steps[i].schedule.cycle;
-  while (c && i > 0 && !steps[i].newCycle && steps[i - 1].schedule.cycle?.on === c.on && steps[i - 1].schedule.cycle?.off === c.off) i--;
-  return steps[i].from;
+  while (c && !steps[i].schedule.cycle!.from && i > 0 && !steps[i].newCycle && steps[i - 1].schedule.cycle?.on === c.on && steps[i - 1].schedule.cycle?.off === c.off) i--;
+  return steps[i].schedule.cycle?.from ?? steps[i].from;
 }
+const mod = (a: number, b: number) => ((a % b) + b) % b;
 function onDay(s: Step, day: Day, cycleFrom: Day): boolean {
-  const n = daysBetween(s.from, day);
+  const n = daysBetween(s.schedule.from ?? s.from, day);
   const c = s.schedule.cycle;
-  if (c && c.on > 0 && c.off > 0 && daysBetween(cycleFrom, day) % (c.on + c.off) >= c.on) return false;
-  if (s.schedule.every === 'days') return n % Math.max(1, Math.round(s.schedule.n)) === 0;
+  if (c && c.on > 0 && c.off > 0 && mod(daysBetween(cycleFrom, day), c.on + c.off) >= c.on) return false;
+  if (s.schedule.every === 'days') return n >= 0 && n % Math.max(1, Math.round(s.schedule.n)) === 0;
   if (s.schedule.every === 'weekdays') return s.schedule.days.includes(weekday(day));
   return false;
 }
@@ -232,7 +233,7 @@ export function runDays(p: Protocol, from: Day, to: Day): number {
  */
 export function offRhythm(prev: Step | undefined, from: Day, next: Schedule): { was: Day; fits: Day } | null {
   if (!prev || prev.schedule.every !== 'days' || next.every !== 'days' || prev.schedule.n < 5 || prev.schedule.n !== next.n) return null;
-  const n = prev.schedule.n, r = daysBetween(prev.from, from) % n;
+  const n = prev.schedule.n, r = mod(daysBetween(prev.schedule.from ?? prev.from, from), n);
   return r === 0 ? null : { was: addDays(from, -r), fits: addDays(from, n - r) };
 }
 

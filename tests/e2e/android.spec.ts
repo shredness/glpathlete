@@ -119,3 +119,26 @@ test('Chrome finds nothing missing for an install, and every picture the manifes
     expect(`${i.src} ${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`).toBe(`${i.src} ${i.sizes}`);
   }
 });
+test('a second Agon backup corrects the plan and the vials of the first, and undo puts them back', async ({ page }) => {
+  const of = (remaining: number, weekdays: string) => JSON.stringify({ format: 'agon-backup', version: 1, tables: { sessions: [], daily_metrics: [],
+    protocols: [{ id: 1, name: 'Glimmer 60mg', category: 'peptide', dose_amount: 3, dose_unit: 'mg', weekdays, start_date: back(9), end_date: null, time_of_day: 'AM' }],
+    inventory_items: [{ id: 1, name: 'Glimmer', category: 'peptide', protocol_id: 1, item_type: 'vial', total_amount: 60, unit: 'mg', remaining, per_dose: 3, bac_water_ml: 3, status: 'active', opened_date: null, created_at: 'x' }],
+    dose_events: [9, 8, 7].map((n) => ({ protocol_id: 1, item_id: 1, taken_at: `${back(n)}T08:00:00`, amount: 3, unit: 'mg', compound: 'Glimmer' })) } });
+  const bring = async (text: string) => { await tab(page, 'You'); await page.getByRole('button', { name: /Import workouts/ }).click(); await pick(page, file('agon-backup.json', text)); };
+  const vials = () => page.getByRole('main').getByRole('button', { name: /^60 mg/ });
+  await start(page);
+  await bring(of(51, ''));
+  await page.getByRole('button', { name: /^Import (all|3)/ }).click();
+  await expect(page.getByRole('main')).toContainText('Every day');
+  await expect(vials()).toHaveCount(1);
+  await bring(of(171, '1,3,5'));
+  await expect(page.getByRole('dialog').getByText(/its plan|Corrected/)).toBeVisible();
+  await sane(page);
+  await page.getByRole('button', { name: /^Import/ }).last().click();
+  await expect(page.getByRole('main')).not.toContainText('Every day');
+  await expect(vials()).toHaveCount(3);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(vials()).toHaveCount(1);
+  await expect(page.getByRole('main')).toContainText('Every day');
+});

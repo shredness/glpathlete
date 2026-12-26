@@ -1,26 +1,22 @@
 import { parseCsv, toCsv } from './csv';
-import { addDays, daysBetween, stampOf } from './dates';
-import { compoundOf, importDoses, isDoseLog, type DoseImport } from './doselog';
+import { dayOf, mergeStack, n, readStack, s, type Merged, type Stack } from './agonstack';
+import { stampOf } from './dates';
+import { importDoses, isDoseLog } from './doselog';
 import { hash, importCsv, key, readWeight, type ImportResult } from './importers';
-import type { Day, Dose, DoseUnit, Exercise, Protocol, Route, Schedule, Step, Vial } from './types';
-import { convert, LB } from './units';
+import type { Day, Dose, DoseUnit, Exercise, Protocol, Vial } from './types';
+import { LB } from './units';
 import type { Sheet } from './xlsx';
 
 /**
  * Files from Agon and Project Phoenix, turned into the same lists the importer already reads, so names, doubles and
  * undo work as they do for any other file.
  */
-export interface Plan { name: string; amount: number; unit: DoseUnit; schedule: Schedule; /** where days on and off are counted from */ cycleFrom: Day | null; start: Day | null; end: Day | null; route: Route }
-export interface Stock { key: string; plan: string; amount: number; unit: DoseUnit; left: number; waterMl: number | null; opened: Day | null; cost?: number; form: 'vial' | 'pen' }
-export interface OtherFile { app: 'Agon' | 'Project Phoenix'; workouts?: string; body?: string; doses?: string; plans: Plan[]; stock: Stock[]; /** said to the person before anything is saved */ notes: string[] }
+export interface OtherFile { app: 'Agon' | 'Project Phoenix'; workouts?: string; body?: string; stack?: Stack; /** said to the person before anything is saved */ notes: string[] }
 
 const HEAD = ['date', 'time', 'workout', 'exercise', 'set', 'weight_kg', 'reps', 'workout_note', 'kind', 'share', 'reps_left'];
 type Cell = string | number | null | undefined;
 type Obj = Record<string, any>;
-const n = (v: unknown): number | null => { const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(x) ? x : null; };
-const s = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
-const dayOf = (v: unknown): Day | null => /^\d{4}-\d\d-\d\d/.exec(s(v))?.[0] ?? null;
 const many = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
 
 /* ---------------------------------------------------------------- Agon */
@@ -43,20 +39,8 @@ function agonSets(date: Day, bw: number | null, note: string, ex: Obj): Cell[][]
 }
 const weightRow = (date: Day | null, bw: number | null, note: string): Cell[][] => (date && (bw || note) ? [[date, bw ? load(bw) : '', note]] : []);
 
-const UNIT: Record<string, DoseUnit> = { mg: 'mg', mcg: 'mcg', ug: 'mcg', 'µg': 'mcg', iu: 'IU', ius: 'IU' };
-/** Two amounts in grams are the only ones that need turning into something this app keeps. */
-function amountOf(amount: number | null, unit: unknown): { v: number; unit: DoseUnit } | null {
-  const u = s(unit).toLowerCase();
-  if (amount === null || amount <= 0) return null;
-  return u === 'g' ? { v: amount * 1000, unit: 'mg' } : UNIT[u] ? { v: amount, unit: UNIT[u] } : null;
-}
-const routeOf = (text: string, c: ReturnType<typeof compoundOf>): Route => (/nasal|spray/i.test(text) ? 'nasal' : /capsule|tablet|oral|\bcap\b/i.test(text) ? 'oral' : /cream|topical|serum/i.test(text) ? 'topical' : c?.route ?? 'injection');
-const timesOf = (t: string) => (/am\s*(&|and|\/)\s*pm|twice/i.test(t) ? ['08:00', '20:00'] : /^\s*(\d{1,2}):(\d\d)\s*$/.test(t) ? [t.trim().padStart(5, '0')] : /pm|evening|night|bed/i.test(t) ? ['20:00'] : ['08:00']);
-
 export function fromAgon(file: Obj): OtherFile {
-  const t = file.tables as Obj, out: OtherFile = { app: 'Agon', plans: [], stock: [], notes: [] };
-  const protocols = list(t.protocols), items = list(t.inventory_items), pOf = (id: unknown) => protocols.find((p) => p.id === id), iOf = (id: unknown) => items.find((x) => x.id === id);
-  const extra = (x: Obj | undefined) => !!x && s(x.category).toLowerCase() !== '' && s(x.category).toLowerCase() !== 'peptide';
+  const t = file.tables as Obj, out: OtherFile = { app: 'Agon', notes: [] };
 
   const sets: Cell[][] = [], body = new Map<Day, Cell[]>();
   for (const w of list(t.daily_metrics)) { const d = dayOf(w.date); for (const r of weightRow(d, n(w.bw), s(w.notes))) body.set(d!, r); }
@@ -67,46 +51,15 @@ export function fromAgon(file: Obj): OtherFile {
     if (!body.get(d)?.[1]) for (const r of weightRow(d, n(w.bw), '')) body.set(d, [r[0], r[1], body.get(d)?.[2] ?? '']);
   }
 
-  const doses: Cell[][] = [];
-  let supplements = 0;
-  for (const x of list(t.dose_events)) {
-    const p = pOf(x.protocol_id), item = iOf(x.item_id), at = s(x.taken_at);
-    if (extra(p) || (!p && extra(item))) { supplements++; continue; }
-    // the substance as written, unless only the plan or the vial carries a name this app knows
-    const names = [s(x.compound), s(p?.name), s(item?.name)].filter(Boolean), name = names.find((y) => compoundOf(y)) ?? names[0] ?? '';
-    // a capsule is counted as one piece, and what is in it stands on the item
-    const each = item && !amountOf(1, x.unit) ? amountOf(n(item.dose_strength), item.dose_strength_unit) : null, a = each ? { v: each.v * (n(x.amount) ?? 1), unit: each.unit } : amountOf(n(x.amount), x.unit);
-    doses.push([at.slice(0, 10), at.slice(11, 16), name, 'taken', a ? Number(a.v.toPrecision(8)) : `${s(x.amount)} ${s(x.unit)}`.trim(), a?.unit ?? '', s(x.site), '', s(x.notes)]);
-  }
-  for (const p of protocols) {
-    if (extra(p)) continue;
-    const a = amountOf(n(p.dose_amount), p.dose_unit), name = s(p.name);
-    if (!a || !name) continue;
-    const every = n(p.interval_days) ?? 0, days = s(p.weekdays).split(',').filter((x) => /^\s*[0-6]\s*$/.test(x)).map(Number).sort(), on = n(p.cycle_on_days) ?? 0, off = n(p.cycle_off_days) ?? 0;
-    out.plans.push({
-      name, amount: Number(a.v.toPrecision(8)), unit: a.unit, start: dayOf(p.start_date), end: dayOf(p.end_date), route: routeOf(`${name} ${s(p.dose)}`, compoundOf(name)),
-      schedule: { ...(every >= 2 ? { every: 'days' as const, n: every, days: [] } : days.length && days.length < 7 ? { every: 'weekdays' as const, n: 1, days } : { every: 'days' as const, n: 1, days: [] }), times: timesOf(s(p.time_of_day)), ...(on > 0 && off > 0 ? { cycle: { on, off } } : {}) },
-      cycleFrom: on > 0 && off > 0 ? dayOf(p.cycle_anchor_date) ?? dayOf(p.start_date) : every >= 2 ? dayOf(p.interval_anchor_date) ?? dayOf(p.start_date) : null,
-    });
-  }
-  let i = 0;
-  for (const x of items) {
-    i++;
-    const p = pOf(x.protocol_id), a = amountOf(n(x.total_amount), x.unit), rest = n(x.remaining), type = s(x.item_type).toLowerCase();
-    if (extra(x) || !p || !a || s(x.status) === 'empty' || rest === 0 || !/vial|pen/.test(type || 'vial')) continue;
-    const scale = a.v / n(x.total_amount)!;
-    out.stock.push({ key: `${i}|${s(x.name)}|${s(x.created_at)}`, plan: s(p.name), amount: a.v, unit: a.unit, left: Math.min(a.v, (rest ?? n(x.total_amount)!) * scale), waterMl: n(x.bac_water_ml), opened: s(x.status) === 'sealed' ? null : dayOf(x.opened_date), form: /pen/.test(type) ? 'pen' : 'vial', ...(n(x.cost) ? { cost: n(x.cost)! } : {}) });
-  }
-  if (supplements) out.notes.push(`${many(supplements, 'supplement dose')} stay behind: this app keeps peptides and medicines.`);
-  return lists(out, sets, [...body.values()], doses);
+  return lists(out, sets, [...body.values()], readStack(list(t.protocols), list(t.inventory_items), list(t.dose_events)));
 }
 
-/** The workbook Agon exports. It holds the plans as words, so a rhythm is read from the doses. */
+/** The workbook Agon exports. It holds the days as words, and the plans and items by name. */
 export function fromAgonBook(book: Sheet[]): OtherFile | null {
   const rows = (name: string): Obj[] => { const x = book.find((y) => y.name === name)?.rows ?? [], h = x[0] ?? []; return x.slice(1).map((r) => Object.fromEntries(h.map((k, i) => [k.trim(), r[i] ?? '']))); };
   const log = book.find((y) => y.name === 'Log')?.rows[0] ?? [];
   if (!log.includes('True (lbs)') || !log.includes('Exercise')) return null;
-  const out: OtherFile = { app: 'Agon', plans: [], stock: [], notes: [] }, sets: Cell[][] = [], body = new Map<Day, Cell[]>(), doses: Cell[][] = [];
+  const out: OtherFile = { app: 'Agon', notes: [] }, sets: Cell[][] = [], body = new Map<Day, Cell[]>();
   for (const r of rows('Daily')) { const d = dayOf(r['Date']); for (const x of weightRow(d, n(r['Bodyweight (lbs)']), s(r['Notes']))) body.set(d!, x); }
   const count = new Map<string, number>();
   for (const r of rows('Log')) {
@@ -116,71 +69,18 @@ export function fromAgonBook(book: Sheet[]): OtherFile | null {
     for (const x of agonSets(d, bw, s(r['Notes']), { name: r['Exercise'], tool: r['Tool'], mult: r['Multiplier'], sets: [{ rawLoad: r['Load (lbs)'], trueLbs: r['True (lbs)'], reps: r['Reps'] }] })) { x[4] = k; sets.push(x); }
     if (!body.get(d)?.[1]) for (const x of weightRow(d, bw, '')) body.set(d, [x[0], x[1], body.get(d)?.[2] ?? '']);
   }
-  const kind = new Map<string, string>([...rows('Inventory').map((r) => [s(r['Name']), s(r['Category'])] as const), ...rows('Protocols').map((r) => [s(r['Protocol Name']), s(r['Category'])] as const)].map(([a, b]) => [a, b.toLowerCase()]));
-  let supplements = 0;
-  for (const r of rows('Doses')) {
-    if (!dayOf(r['Taken At'])) continue;
-    const c = kind.get(s(r['Protocol'])) || kind.get(s(r['Item']));
-    if (c && c !== 'peptide') { supplements++; continue; }
-    const names = [s(r['Compound']), s(r['Protocol']), s(r['Item'])].filter(Boolean), a = amountOf(n(r['Amount']), r['Unit']);
-    doses.push([s(r['Taken At']).slice(0, 10), s(r['Taken At']).slice(11, 16), names.find((y) => compoundOf(y)) ?? names[0] ?? '', 'taken', a ? a.v : `${s(r['Amount'])} ${s(r['Unit'])}`.trim(), a?.unit ?? '', '', '', s(r['Notes'])]);
-  }
-  if (supplements) out.notes.push(`${many(supplements, 'supplement dose')} stay behind: this app keeps peptides and medicines.`);
-  out.notes.push('Agon’s full backup holds more than its workbook: the plans with their days on and off, and the open vials.');
-  return lists(out, sets, [...body.values()], doses);
+  const plans = rows('Protocols').filter((r) => s(r['Protocol Name'])).map((r, i) => { const m = /^\s*([\d.]+)\s*([a-zµ]+)/i.exec(s(r['Dose'])); return { id: i + 1, name: r['Protocol Name'], category: r['Category'], dose: r['Dose'], dose_amount: m?.[1], dose_unit: m?.[2], frequency: r['Frequency'], start_date: r['Start Date'], end_date: r['End Date'], cycle_on_days: r['Cycle On (days)'], cycle_off_days: r['Cycle Off (days)'], cycle_anchor_date: r['Cycle Anchor'], interval_days: r['Every N Days'], interval_anchor_date: r['Interval Anchor'] }; });
+  // several rows can share a name, so the one that ran that day is meant
+  const planId = (name: unknown, day: Day | null) => { const xs = plans.filter((p) => s(p.name) === s(name)); return (xs.find((p) => !!day && (!s(p.start_date) || s(p.start_date) <= day) && (!s(p.end_date) || s(p.end_date) > day)) ?? xs[0])?.id ?? null; };
+  const items = rows('Inventory').filter((r) => s(r['Name'])).map((r, i) => ({ id: i + 1, name: r['Name'], item_type: r['Type'], category: r['Category'], protocol_id: planId(r['Linked Protocol'], '9999-01-01'), total_amount: r['Total'], remaining: r['Remaining'], per_dose: r['Per Dose'], unit: r['Unit'], dose_strength: r['Dose Strength'], dose_strength_unit: r['Dose Strength Unit'], status: r['Status'] }));
+  const events = rows('Doses').filter((r) => dayOf(r['Taken At'])).map((r) => ({ taken_at: r['Taken At'], protocol_id: planId(r['Protocol'], dayOf(r['Taken At'])), item_id: items.find((x) => s(x.name) === s(r['Item']))?.id ?? null, compound: r['Compound'], amount: r['Amount'], unit: r['Unit'], notes: r['Notes'] }));
+  out.notes.push('Agon’s full backup holds a little more than its workbook: injection sites, water in each vial and which rows are one peptide.');
+  return lists(out, sets, [...body.values()], readStack(plans, items, events));
 }
-function lists(out: OtherFile, sets: Cell[][], body: Cell[][], doses: Cell[][]): OtherFile {
+function lists(out: OtherFile, sets: Cell[][], body: Cell[][], stack: Stack): OtherFile {
   if (sets.length) out.workouts = toCsv([HEAD, ...sets]);
   if (body.length) out.body = toCsv([['date', 'weight_kg', 'note'], ...body.sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
-  if (doses.length) out.doses = toCsv([['date', 'time', 'peptide', 'status', 'amount', 'unit', 'site', 'reason', 'note'], ...doses]);
-  return out;
-}
-
-/** The latest start of the days on, on or before this day. */
-const lastStart = (from: Day, len: number, by: Day) => (from >= by ? from : addDays(from, Math.floor(daysBetween(from, by) / len) * len));
-/**
- * A plan written down beats one worked out from the doses. New peptides take the schedule from the file, and one with a plan and
- * no doses yet starts today, so nothing before it counts as missed. What is already here is left as it is.
- */
-export function withPlans(imp: DoseImport, file: Pick<OtherFile, 'plans' | 'stock'>, have: Protocol[], vials: Vial[], today: Day, stampMs: number): DoseImport & { vials: Vial[]; planned: string[] } {
-  const same = (a: { name: string; compoundId: string | null }, name: string) => { const c = compoundOf(name); return c ? a.compoundId === c.id : key(a.name) === key(name); };
-  const here = have.filter((p) => !p.deleted), planned: string[] = [], added: Protocol[] = [];
-  const running = (x: Plan) => (!x.end || x.end >= today) && (!x.start || x.start <= today);
-  /** one name can have several rows, one for each dose it went through; the one that runs now, or the last, is the plan */
-  const best = [...file.plans].sort((a, b) => Number(running(b)) - Number(running(a)) || (b.start ?? '').localeCompare(a.start ?? '')).filter((x, i, all) => all.findIndex((y) => key(compoundOf(y.name)?.id ?? y.name) === key(compoundOf(x.name)?.id ?? x.name)) === i);
-  const fit = (steps: Step[], x: Plan, unit: DoseUnit): Step[] => {
-    const last = steps.at(-1)!, prev = steps.at(-2), len = x.schedule.cycle ? x.schedule.cycle.on + x.schedule.cycle.off : x.schedule.every === 'days' ? x.schedule.n : 1, amount = convert(x.amount, x.unit, unit) ?? last.amount;
-    const now: Step = { ...last, schedule: x.schedule };
-    if (!x.cycleFrom || len < 2) return [...steps.slice(0, -1), now];
-    // counting starts at a beginning: the last one before this dose, or the first after it where another dose came before
-    let from = lastStart(x.cycleFrom, len, last.from);
-    if (prev && from <= prev.from) from = addDays(from, len);
-    if (from > today) return [...steps.slice(0, -1), { ...now, schedule: { ...x.schedule, cycle: undefined } }];
-    return from <= last.from ? [...steps.slice(0, -1), { ...now, from, newCycle: true }] : [...steps, { ...now, id: `${last.id}c`, from, amount, newCycle: true }];
-  };
-  const protocols = imp.protocols.map((p) => {
-    if (here.some((q) => q.id === p.id)) return p;
-    const x = best.find((y) => same(p, y.name));
-    if (!x) return p;
-    planned.push(p.name);
-    const steps = running(x) ? fit(p.steps, x, p.unit) : p.steps;
-    return { ...p, steps, route: x.route, endDate: x.end && x.end < today ? (p.endDate && p.endDate > x.end ? p.endDate : x.end) : running(x) ? null : p.endDate };
-  });
-  for (const x of best) {
-    if (!running(x) || protocols.some((p) => same(p, x.name)) || here.some((p) => same(p, x.name)) || imp.joined.some((j) => same({ name: j, compoundId: compoundOf(j)?.id ?? null }, x.name))) continue;
-    const c = compoundOf(x.name), id = `imp-${hash(c?.id ?? key(x.name))}`, step: Step = { id: `s${hash(id)}`, from: today, amount: x.amount, schedule: x.schedule };
-    const len = x.schedule.cycle ? x.schedule.cycle.on + x.schedule.cycle.off : x.schedule.every === 'days' ? x.schedule.n : 1;
-    // the count of days goes on from where it was, and a pause up to yesterday keeps the time before today out of it
-    const from = x.cycleFrom && len > 1 && x.cycleFrom < today ? lastStart(x.cycleFrom, len, today) : today;
-    added.push({ id, updatedAt: stampMs, name: c?.name ?? x.name.slice(0, 80), compoundId: c?.id ?? null, route: x.route, unit: x.unit, steps: [{ ...step, from }], endDate: x.end, color: (here.length + protocols.length + added.length) % 6, ...(from < today ? { pauses: [{ from, to: addDays(today, -1) }] } : {}) });
-  }
-  const all = [...here, ...protocols, ...added], stock: Vial[] = [];
-  for (const x of file.stock) {
-    const p = all.find((q) => same(q, x.plan)), id = `imp-${hash(x.key)}`;
-    if (!p || vials.some((v) => v.id === id) || convert(1, x.unit, p.unit) === null) continue;
-    stock.push({ id, updatedAt: stampMs, protocolId: p.id, amount: x.amount, unit: x.unit, waterMl: x.opened && x.waterMl ? x.waterMl : null, mixedOn: x.opened, useWithinDays: null, lost: Number((x.amount - x.left).toPrecision(8)), addedOn: today, ...(x.cost ? { cost: x.cost } : {}), ...(x.form === 'pen' ? { pen: 'dial' as const } : {}) });
-  }
-  return { ...imp, protocols: [...protocols, ...added], vials: stock, planned };
+  return { ...out, stack, notes: [...stack.notes, ...out.notes] };
 }
 
 /* ---------------------------------------------------------------- Project Phoenix */
@@ -214,7 +114,7 @@ export function fromPhoenix(file: Obj): OtherFile {
   }
   const rows: Cell[][] = [];
   for (const w of sessionsOf(sets)) { const at = stampOf(new Date(w.start)); w.sets.forEach((x, i) => rows.push([at.slice(0, 10), at.slice(11), w.name, x.name, i + 1, x.kg, x.reps, '', 'weight', '', x.rpe === null ? '' : 10 - x.rpe])); }
-  const out: OtherFile = { app: 'Project Phoenix', plans: [], stock: [], notes: ['Weights are both cables together. Warm-up reps are left out.'] };
+  const out: OtherFile = { app: 'Project Phoenix', notes: ['Weights are both cables together. Warm-up reps are left out.'] };
   if (echo) out.notes.push(ECHO);
   if (unmeasured) out.notes.push(`${many(unmeasured, 'Echo set')} had no load measured, so there is nothing to bring.`);
   if (rows.length) out.workouts = toCsv([HEAD, ...rows]);
@@ -227,7 +127,7 @@ const local = (d: string) => { const m = /^(\d{4}-\d\d-\d\d)[T ]?(\d\d:\d\d)?(:\
 export function fromPhoenixCsv(text: string): OtherFile | null {
   const rows = parseCsv(text), h = (rows[0] ?? []).map(key), at = (x: string) => h.indexOf(x);
   if (rows.length < 2) return null;
-  const out: OtherFile = { app: 'Project Phoenix', plans: [], stock: [], notes: [] };
+  const out: OtherFile = { app: 'Project Phoenix', notes: [] };
   const wCol = h.findIndex((x) => /^weight(_|$)/.test(x));
   if (at('date') >= 0 && at('exercise') >= 0 && at('mode') >= 0 && at('progression') >= 0 && wCol >= 0) {
     const get = (r: string[], c: string) => (at(c) >= 0 ? r[at(c)] ?? '' : ''), headUnit = /kg/.test(h[wCol]) ? 'kg' : /lb/.test(h[wCol]) ? 'lb' : '';
@@ -276,7 +176,7 @@ function fromHead(rows: string[][]): string[][] {
 }
 /** What one file holds, as lists. `loose` is a list whose columns say nothing this app knows, for the person to point at. */
 export interface Pack { file: OtherFile | null; /** a backup of this app, which has a door of its own */ mine?: boolean; workouts?: string; body?: string; doses?: string; loose?: string[][] }
-const packOf = (file: OtherFile): Pack => ({ file, workouts: file.workouts, body: file.body, doses: file.doses });
+const packOf = (file: OtherFile): Pack => ({ file, workouts: file.workouts, body: file.body, doses: file.stack?.doses });
 export function readText(text: string): Pack {
   if (/^\uFEFF?\s*[{[]/.test(text.slice(0, 200))) { const f = readOther(text); return f ? packOf(f) : { file: null, mine: /"app"\s*:\s*"glpathlete/.test(text.slice(0, 200)) }; }
   const p = fromPhoenixCsv(text);
@@ -306,13 +206,12 @@ export function guessColumns(rows: string[][]): Columns {
 export const withColumns = (rows: string[][], c: Columns) => toCsv([['date', 'time', 'peptide', 'dose', 'unit'], ...rows.slice(1).map((r) => [c.date, c.time, c.name, c.amount, c.unit].map((i, k) => (i >= 0 ? r[i] ?? '' : k === 4 ? c.all : '')))]);
 
 export interface Here { exercises: Exercise[]; protocols: Protocol[]; doses: Dose[]; vials: Vial[]; today: Day; stampMs: number }
-export type Shots = DoseImport & { vials: Vial[]; planned: string[] };
+export type Shots = Merged;
 export function openPack(p: Pack, here: Here, unit: 'lb' | 'kg', order?: 'dmy' | 'mdy'): { res: ImportResult | null; shots: Shots | null } {
   let res = p.workouts ? importCsv(p.workouts, unit, here.exercises, here.stampMs) : null;
   if (p.body) { const b = importCsv(p.body, unit, here.exercises, here.stampMs); res = res ? { ...res, body: b.body, skipped: [...res.skipped, ...b.skipped], needsUnit: res.needsUnit || b.needsUnit } : b; }
   if (res && p.file) for (const w of res.workouts) { w.source = p.file.app; if (p.file.app === 'Project Phoenix') w.id = phoenixId(w.start); }
-  const plans = !!p.file && p.file.plans.length + p.file.stock.length > 0;
-  if (!p.doses && !plans) return { res, shots: null };
-  const got: DoseImport = p.doses ? importDoses(p.doses, here.protocols, here.doses, here.today, here.stampMs, order) : { protocols: [], doses: [], joined: [], odd: [], skipped: [] };
-  return { res, shots: withPlans(got, p.file ?? { plans: [], stock: [] }, here.protocols, here.vials, here.today, here.stampMs) };
+  const stack = p.file?.stack;
+  if (stack && stack.tracks.length + stack.stock.length + (stack.doses ? 1 : 0)) return { res, shots: mergeStack(stack, here.protocols, here.doses, here.vials, here.today, here.stampMs, order) };
+  return { res, shots: p.doses ? { ...importDoses(p.doses, here.protocols, here.doses, here.today, here.stampMs, order), vials: [], fixed: [], kept: [], astray: [], drop: { protocols: [], doses: [], vials: [] } } : null };
 }

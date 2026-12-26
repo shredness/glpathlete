@@ -28,6 +28,11 @@ export function validSchedule(s: Schedule): string | null {
   if (new Set(s.times).size !== s.times.length) return 'Two of the times are the same.';
   return null;
 }
+/** An imported plan can be counted from a day before its step. A new rhythm, or a step that begins on another day, counts from its own start. */
+function counted(s: Schedule, was: Schedule | null, before: Schedule | null): Schedule {
+  const same = [was, before].some((x) => x?.cycle?.on === s.cycle?.on && x?.cycle?.off === s.cycle?.off), { from, ...rest } = s;
+  return { ...rest, ...(from && was?.n === s.n && was.every === s.every ? { from } : {}), ...(s.cycle ? { cycle: same ? s.cycle : { on: s.cycle.on, off: s.cycle.off } } : {}) };
+}
 function ScheduleFields({ s, set }: { s: Schedule; set: (s: Schedule) => void }) {
   const mode = s.every === 'asNeeded' ? 'asNeeded' : s.every === 'weekdays' ? 'weekdays' : s.n === 1 ? 'daily' : s.n === 7 ? 'weekly' : 'n';
   const [custom, setCustom] = useState(mode === 'n');
@@ -172,7 +177,7 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const start = fork ? open!.day : from;
   const clash = p.steps.some((s) => s.id !== step?.id && s.from === start) || (fork && start === step!.from);
   const prev = fork ? step! : sortedSteps(p).filter((s) => s.id !== step?.id && s.from < start).at(-1);
-  const next: Step = { id: step && !fork ? step.id : newId, from: start, amount: amount ?? 0, schedule: sch, ...(step?.newCycle && !fork ? { newCycle: true } : {}) };
+  const next: Step = { id: step && !fork ? step.id : newId, from: start, amount: amount ?? 0, schedule: counted(sch, step && !fork && start === step.from ? step.schedule : null, prev?.schedule ?? null), ...(step?.newCycle && !fork ? { newCycle: true } : {}) };
   const off = offRhythm(prev, start, sch);
   const later = sortedSteps(p).filter((s) => s.from > start && s.id !== next.id).map((s) => ({ s, o: offRhythm(next, s.from, s.schedule) })).filter((x) => x.o).map(({ s, o }) => ({ s, to: daysBetween(o!.was, s.from) <= daysBetween(s.from, o!.fits) && o!.was > start ? o!.was : o!.fits }));
   const moved = shift ? new Map(later.map((x) => [x.s.id, x.to])) : new Map<string, Day>();
@@ -243,7 +248,7 @@ function RestartSheet({ p, onClose }: { p: Protocol; onClose: () => void }) {
   const [on, setOn] = useState<'usual' | 'today'>(early ? 'usual' : 'today');
   const first = on === 'usual' ? usual : t;
   async function go2() {
-    const steps = [...sortedSteps(p).filter((x) => x.from <= p.endDate! && x.from !== first), { ...s, id: uid(), from: first, ...(s.schedule.cycle && cycle === 'new' ? { newCycle: true } : { newCycle: undefined }) }, ...(keep ? ahead.map((x) => ({ ...x, from: to(x) })) : [])];
+    const steps = [...sortedSteps(p).filter((x) => x.from <= p.endDate! && x.from !== first), { ...s, id: uid(), from: first, schedule: { ...s.schedule, from: undefined, ...(s.schedule.cycle && cycle === 'new' ? { cycle: { on: s.schedule.cycle.on, off: s.schedule.cycle.off } } : {}) }, ...(s.schedule.cycle && cycle === 'new' ? { newCycle: true } : { newCycle: undefined }) }, ...(keep ? ahead.map((x) => ({ ...x, from: to(x) })) : [])];
     if (await put('protocols', { ...p, endDate: null, pauses: [...(p.pauses ?? []), ...(addDays(p.endDate!, 1) <= addDays(first, -1) ? [{ from: addDays(p.endDate!, 1), to: addDays(first, -1) }] : [])], steps })) { onClose(); toast(`${p.name} restarted`, () => put('protocols', p)); }
   }
   return (
