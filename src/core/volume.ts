@@ -1,7 +1,8 @@
 import { addDays, weekday } from './dates';
 import { AREAS } from './exercises';
+import { partOf, unfiled } from './parts';
 import { isWork } from './strength';
-import type { Break, Data, Day } from './types';
+import type { Break, Data, Day, Exercise } from './types';
 
 /** How many earlier weeks make the usual one. */
 export const USUAL_WEEKS = 4;
@@ -15,7 +16,7 @@ const mostlyOff = (bs: Break[], monday: Day, inArea: (id: string) => boolean) =>
  * under. Warm-ups, misses and drops do not count. A week that was mostly time off is not a usual one.
  */
 export function weekSets(d: Data, today: Day): { rows: AreaSets[]; workouts: number; of: number } | null {
-  const area = new Map(d.exercises.map((e) => [e.id, e.area])), monday = mondayOf(today);
+  const area = new Map(d.exercises.map((e) => [e.id, partOf(e)])), monday = mondayOf(today);
   const by = new Map<Day, Map<string, number>>(), count = new Map<Day, number>();
   let first: Day | null = null;
   for (const w of d.workouts) {
@@ -42,4 +43,11 @@ export function weekSets(d: Data, today: Day): { rows: AreaSets[]; workouts: num
     return now || usual ? [{ area: a, now, usual }] : [];
   });
   return rows.length ? { rows, workouts: count.get(monday) ?? 0, of } : null;
+}
+
+/** Lifts in the log that nothing files under a part of the body, the most done lately first. */
+export function strays(d: Data, today: Day): { e: Exercise; sets: number }[] {
+  const from = addDays(mondayOf(today), -7 * USUAL_WEEKS), n = new Map<string, number>();
+  for (const w of d.workouts) if (!w.deleted) for (const e of w.entries) n.set(e.exerciseId, (n.get(e.exerciseId) ?? 0) + (w.start.slice(0, 10) >= from ? e.sets.filter((s) => isWork(s) && !s.drop).length : 0));
+  return d.exercises.filter((e) => !e.deleted && n.has(e.id) && unfiled(e)).map((e) => ({ e, sets: n.get(e.id)! })).sort((a, b) => b.sets - a.sets || a.e.name.localeCompare(b.e.name));
 }

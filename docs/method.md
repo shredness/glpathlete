@@ -189,6 +189,10 @@ Working sets since Monday, by the part of the body each lift is filed under. A l
 Warm-ups, misses and drop sets do not count, easy sessions do. The mark is the average of the last four full weeks, leaving out weeks with three days or more of time
 off and the week the log began in. It needs two such weeks. There is no target: how many sets are enough is not something a log can know.
 
+A lift that came from another app is filed where the person puts it, else where that app says (Agon's first muscle), else where its name says. The name is read each time and not saved,
+so a better reading reaches lifts already in the log. A name that could mean two parts ("kettlebell press", "pullover", "squat to row") is left under Other and the person is asked.
+Where a lift is filed never touches strength.
+
 ## Which workout is next
 The one after the last, going round. If the same one was done on this weekday every time in the last four weeks, at least twice, it is that one, so
 a missed workout does not shift the week.

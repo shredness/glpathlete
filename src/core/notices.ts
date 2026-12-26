@@ -5,7 +5,7 @@ import { byDose, doseCheck, fell, mainProtocol, overview, thenAndNow, type Overv
 import { adherence, isRunning, kin, stepOn, gapDays } from './schedule';
 import { headline, recap, weeksOf } from './recap';
 import { sayWhy, unsettled } from './breaks';
-import { BIG } from './exercises';
+import { isBig } from './exercises';
 import { dropped, lighterBody, matched, reading, reportLift, sliding, slipping, verdictOf, type Best, type LiftReport } from './strength';
 import type { Data, Day, Protocol, Settings, Vial } from './types';
 import { holder, holders, needsMix } from './portion';
@@ -93,8 +93,8 @@ export function notices(d: Data, today: Day, given?: Overview | null): Notice[] 
       });
     } else {
       // one main lift walking down week after week is no wobble, and the best of 28 days would hide it for a month
-      const slid = o.strength.lifts.filter((l) => BIG.has(l.exercise.id) && !calm(l)).map((l) => ({ l, s: sliding(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
-      const step = slid ? undefined : o.strength.lifts.filter((l) => BIG.has(l.exercise.id) && l.verdict !== 'below' && !calm(l)).map((l) => ({ l, s: dropped(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
+      const slid = o.strength.lifts.filter((l) => isBig(l.exercise) && !calm(l)).map((l) => ({ l, s: sliding(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
+      const step = slid ? undefined : o.strength.lifts.filter((l) => isBig(l.exercise) && l.verdict !== 'below' && !calm(l)).map((l) => ({ l, s: dropped(o.map.get(l.exercise.id) ?? [], today) })).filter((x) => x.s).sort((a, b) => b.s!.drop - a.s!.drop)[0];
       if (step) {
         const { sessions: ss, before, drop } = step.s!, best = ss.reduce((a, b) => (b.best.est > a.best.est ? b : a));
         low.add(step.l.exercise.id);

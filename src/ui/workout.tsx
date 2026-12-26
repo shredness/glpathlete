@@ -6,6 +6,7 @@ import { backFrom, days, offOn, sayWhy, SETTLE } from '../core/breaks';
 import { endBreak } from './away';
 import { nextAim } from '../core/aim';
 import { AREAS, otherNames } from '../core/exercises';
+import { partFromName, partOf } from '../core/parts';
 import { barKg, barOf, BARS, loadBar } from '../core/plates';
 import { effectName, trend, weighIns } from '../core/body';
 import { e1rm, isWork, lastLike, reading, records, sessionMap, weightOn } from '../core/strength';
@@ -121,13 +122,13 @@ export function ExercisePicker({ onPick, onClose, skip = [], title = 'Add exerci
   const [neu, setNeu] = useState<{ name: string; area: string; kind: LiftKind } | null>(null);
   const used = useMemo(() => { const m = new Map<string, number>(); for (const w of data.value.workouts) if (!w.deleted) for (const e of w.entries) m.set(e.exerciseId, (m.get(e.exerciseId) ?? 0) + 1); return m; }, []);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = data.value.exercises.filter((e) => !e.deleted && !skip.includes(e.id) && words.every((w) => `${e.name} ${e.area} ${otherNames(e.id)}`.toLowerCase().includes(w))).sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || a.name.localeCompare(b.name));
+  const hits = data.value.exercises.filter((e) => !e.deleted && !skip.includes(e.id) && words.every((w) => `${e.name} ${partOf(e)} ${otherNames(e.id)}`.toLowerCase().includes(w))).sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   if (neu) {
     const dup = data.value.exercises.some((e) => !e.deleted && e.name.trim().toLowerCase() === neu.name.trim().toLowerCase());
     return (
-      <Sheet title="New exercise" onClose={onClose} foot={<button type="button" class="btn" disabled={!neu.name.trim() || dup} onClick={async () => { const e: Exercise = { id: uid(), updatedAt: 0, name: neu.name.trim(), area: neu.area, kind: neu.kind, ...(neu.kind === 'bodyweight' || neu.kind === 'assisted' ? { share: 1 } : {}) }; if (await put('exercises', e)) onPick(e.id); }}>Add exercise</button>}>
+      <Sheet title="New exercise" onClose={onClose} foot={<button type="button" class="btn" disabled={!neu.name.trim() || dup} onClick={async () => { const e: Exercise = { id: uid(), updatedAt: 0, name: neu.name.trim(), area: neu.area || partFromName(neu.name) || 'Other', ...(neu.area ? { filed: true } : {}), kind: neu.kind, ...(neu.kind === 'bodyweight' || neu.kind === 'assisted' ? { share: 1 } : {}) }; if (await put('exercises', e)) onPick(e.id); }}>Add exercise</button>}>
         <Field label="Name" error={dup ? 'You already have one with that name.' : null}>{(id, h) => <input id={id} aria-describedby={h} value={neu.name} onInput={(e) => setNeu({ ...neu, name: e.currentTarget.value })} />}</Field>
-        <Field label="Area">{(id) => <select id={id} value={neu.area} onChange={(e) => setNeu({ ...neu, area: e.currentTarget.value })}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select>}</Field>
+        <Field label="Area">{(id) => <select id={id} value={neu.area || partFromName(neu.name) || 'Other'} onChange={(e) => setNeu({ ...neu, area: e.currentTarget.value })}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select>}</Field>
         <Seg label="What moves" value={neu.kind} onChange={(k) => setNeu({ ...neu, kind: k })} options={[{ v: 'weight', l: 'A weight' }, { v: 'bodyweight', l: 'Your body' }, { v: 'assisted', l: 'With help' }, { v: 'time', l: 'A hold' }]} />
         <p class="hint">{neu.kind === 'time' ? 'Counted in seconds. A hold has no one-rep max, so it stays in your log and out of your strength line.' : neu.kind === 'weight' ? 'A bar, dumbbells, a machine or a cable.' : 'Your weight that day counts as part of the load.'}</p>
       </Sheet>
@@ -136,9 +137,9 @@ export function ExercisePicker({ onPick, onClose, skip = [], title = 'Add exerci
   return (
     <Sheet title={title} onClose={onClose}>
       <input class="search" type="search" placeholder="Search" aria-label="Search exercises" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-      <ul class="rows pick">{hits.slice(0, 80).map((e) => <li key={e.id}><button type="button" class="line" onClick={() => onPick(e.id)}><Body area={e.area} /><span class="grow"><b>{e.name}</b><small>{e.area}{used.get(e.id) ? `, ${used.get(e.id)} ${used.get(e.id) === 1 ? 'session' : 'sessions'}` : ''}</small></span><Icon n="plus" size={18} /></button></li>)}</ul>
+      <ul class="rows pick">{hits.slice(0, 80).map((e) => <li key={e.id}><button type="button" class="line" onClick={() => onPick(e.id)}><Body area={partOf(e)} /><span class="grow"><b>{e.name}</b><small>{partOf(e)}{used.get(e.id) ? `, ${used.get(e.id)} ${used.get(e.id) === 1 ? 'session' : 'sessions'}` : ''}</small></span><Icon n="plus" size={18} /></button></li>)}</ul>
       {!hits.length && <p class="empty">Nothing called “{q}”.</p>}
-      <button type="button" class="btn ghost wide" onClick={() => setNeu({ name: q, area: 'Other', kind: 'weight' })}>Make a new exercise</button>
+      <button type="button" class="btn ghost wide" onClick={() => setNeu({ name: q, area: '', kind: 'weight' })}>Make a new exercise</button>
     </Sheet>
   );
 }

@@ -180,3 +180,6 @@ My inference, from how many reviews are about lost history: the largest shot tra
 - **Less at once on a phone** (first user, 26 December 2026): the desktop page is liked as it is, the phone page is "a bit too much".
 
 **Built as:** on a phone, ticked doses, the longer reading of the chart and the cards under "Worth knowing" fold to one line each. Warnings stay open.
+- **Sets under the right part of the body** (first user, 26 December 2026): a log brought from another app had 84 of 100 weekly sets under "Other".
+
+**Built as:** the part is read from the lift's name or from the app it came from, and what is still unclear is listed for the person to choose, never guessed.
