@@ -26,6 +26,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
+        # each build would leave a debugging file in Actions storage for 90 days, and nobody reads them
+        env: { DOCKER_BUILD_RECORD_UPLOAD: false }
         with:
           context: .
           push: true
