@@ -58,3 +58,6 @@ Then in the app: You, Garmin. Without InfluxDB, make a Personal API key in Garmi
 
 The link never takes a query from the phone. It holds one question and is told a database and a day, because InfluxDB 1.x
 carries out a `DROP` even when it comes as a read. Anyone with the code can read those four numbers, so treat it like a password.
+
+The link itself does not limit guesses. If your copy can be reached from the internet, use a long random code, never a word, and limit
+requests to `/garmin/` in the proxy in front of it.

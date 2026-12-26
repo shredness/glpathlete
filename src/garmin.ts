@@ -24,7 +24,7 @@ export const WHY: Record<string, string> = {
   answer: 'InfluxDB answered with an error, so nothing was read.',
   influx: 'The link works, but InfluxDB cannot be reached from it.',
   key: 'Garmin did not accept the key. They run out after a year at most. Make a new one in Garmin Connect.',
-  busy: 'Garmin asked for a pause. Try again later.',
+  busy: 'Too many requests in a short time. Try again in a few minutes.',
   garmin: 'Garmin did not answer as expected. Try again later.',
   offline: 'The app could not be reached. Are you online?',
 };
@@ -34,6 +34,8 @@ async function ask(path: string, code: string, init: RequestInit = {}): Promise<
   try { r = await fetch(`./garmin/${path}`, { ...init, cache: 'no-store', headers: { ...init.headers, 'X-Code': code }, signal: AbortSignal.timeout(30_000) }); } catch { throw no('offline'); }
   // only the link itself puts this on a refusal; Garmin's own ones look different
   if (r.status === 403 && r.headers.get('X-Link') === 'code') throw no('code');
+  // from Garmin, or from a proxy that slows down guesses at the code
+  if (r.status === 429) throw no('busy');
   return r;
 }
 /** What the link offers, or an error that says why not. */
@@ -50,7 +52,6 @@ async function garmin(l: Link, path: string): Promise<any> {
     if (token?.key !== l.key || go) {
       const r = await ask('token', l.code, { method: 'POST', headers: { Authorization: `ApiKey ${l.key}` } });
       if ([400, 401, 403].includes(r.status)) throw no('key');
-      if (r.status === 429) throw no('busy');
       const t = r.ok ? (await r.text()).trim() : '';
       if (!t || /\s|</.test(t)) throw no('garmin');
       token = { key: l.key!, t };
@@ -58,7 +59,6 @@ async function garmin(l: Link, path: string): Promise<any> {
     const r = await ask(`api/${path}`, l.code, { headers: { Authorization: `Bearer ${token!.t}` } });
     if (r.status === 401) continue;
     if (r.status === 204 || r.status === 404) return null;
-    if (r.status === 429) throw no('busy');
     if (!r.ok) throw no('garmin');
     const t = await r.text();
     try { return t ? JSON.parse(t) : null; } catch { throw no('garmin'); }

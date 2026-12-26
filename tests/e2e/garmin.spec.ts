@@ -76,6 +76,13 @@ test('a Garmin key is turned into a token, and one that ran out says so', async 
   await again.getByRole('button', { name: 'See what is there' }).click();
   await expect(again.getByText('Garmin did not accept the key.')).toBeVisible();
 });
+test('a link that is asked too often says so, whatever it was asked', async ({ page, context }) => {
+  await context.route('**/garmin/**', link((r) => r.fulfill({ status: 429, body: 'slow down' })));
+  await seed(page, '2026-12-13T09:00', base);
+  const s = await open(page); await s.getByLabel('Link code').fill(CODE); await s.getByRole('button', { name: 'Check the code' }).click();
+  await s.getByRole('button', { name: 'See what is there' }).click();
+  await expect(s.getByText('Too many requests in a short time.')).toBeVisible();
+});
 test('a copy without the link says so', async ({ page, context }) => {
   await context.route('**/garmin/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await seed(page, '2026-12-13T09:00', base);
