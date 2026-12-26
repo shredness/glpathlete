@@ -1,7 +1,8 @@
 import { render, type ComponentChildren } from 'preact';
-import { useEffect, useErrorBoundary, useRef } from 'preact/hooks';
+import { useEffect, useErrorBoundary, useRef, useState } from 'preact/hooks';
 import './style.css';
-import { boot, data, day, eraseAll, ready, setSettings, settings, storage } from './store';
+import type { Data } from './core/types';
+import { boot, data, day, eraseAll, ready, rescue, setSettings, settings, storage, trouble } from './store';
 import { barHeight, ask, AskSheet, clearToasts, download, focusHead, Icon, KEPT, LOST, toast, Toasts } from './ui/bits';
 import { Peptides, ProtocolPage } from './ui/protocol';
 import { Progress } from './ui/progress';
@@ -24,11 +25,34 @@ const TABS = [['today', 'Today', 'today'], ['train', 'Train', 'train'], ['peptid
 const HOME: Record<string, string> = { workout: 'train', log: 'train', lift: 'progress', protocol: 'peptides', report: 'progress', method: 'you' };
 
 const NOSTORE = 'This browser is not letting the app store anything. Entries vanish when you close it. A private window often does this.';
+const rescueFile = (d: Data) => download(`glpathlete-rescue-${day.value}.json`, JSON.stringify({ app: 'glpathlete', format: 1, exportedAt: new Date().toISOString(), data: d }), 'application/json');
 /** If a screen cannot be drawn, the data is still there: say so and hand it over. */
 function Guard({ children }: { children: ComponentChildren }) {
   const [err, reset] = useErrorBoundary((e) => console.error(e));
   if (!err) return <>{children}</>;
-  return <main><div class="pagetitle"><h1>This screen could not open</h1></div><p>Your log is still on this device. Save a copy of it, then try another screen.</p><div class="stack"><button type="button" class="btn" onClick={() => download(`glpathlete-rescue-${day.value}.json`, JSON.stringify({ app: 'glpathlete', format: 1, exportedAt: new Date().toISOString(), data: data.value }), 'application/json')}>Save a copy</button><button type="button" class="btn ghost" onClick={() => reset()}>Try again</button></div></main>;
+  return <main><div class="pagetitle"><h1>This screen could not open</h1></div><p>Your log is still on this device. Save a copy of it, then try another screen.</p><div class="stack"><button type="button" class="btn" onClick={() => rescueFile(data.value)}>Save a copy</button><button type="button" class="btn ghost" onClick={() => reset()}>Try again</button></div></main>;
+}
+
+/** The log is there and cannot be read yet. It goes on trying by itself, and hands over a copy of what it can read. */
+function Unopened() {
+  const x = trouble.value, [said, say] = useState(''), [busy, setBusy] = useState(false);
+  const copy = async () => {
+    setBusy(true); say('Reading what is stored');
+    try {
+      const r = await rescue();
+      rescueFile(r.data);
+      say(r.lost ? `Saved, without ${r.lost} ${r.lost === 1 ? 'entry' : 'entries'} that could not be read. Keep the file.` : 'Saved, with everything that is stored here. Keep the file.');
+    } catch (e) { say(`No copy could be made. ${(e as Error).message}`); }
+    setBusy(false);
+  };
+  return <main><div class="pagetitle"><h1>{x?.waiting ? 'Still opening your log' : 'Your log did not open'}</h1></div>
+    <p>It is still on this device, and nothing has been changed. {x?.waiting ? 'The browser is slow to hand it over, which can happen right after an update. It opens here by itself.' : 'The app keeps trying, and opens it here as soon as it can.'}</p>
+    {!x?.waiting && <p>Close every other tab and window of this app, then close the browser fully and open it again. Do not clear its storage or uninstall the app: that would delete the log.</p>}
+    <div class="stack"><button type="button" class="btn" onClick={() => location.reload()}>Try again</button><button type="button" class="btn ghost" disabled={busy} onClick={copy}>Save a copy</button></div>
+    {waiting.value && <p>A new version is ready, and it may open the log. <button type="button" class="link" onClick={applyUpdate}>Update</button></p>}
+    <p role="status">{said}</p>
+    {x?.why && <p class="hint">What the browser said: {x.why}</p>}
+  </main>;
 }
 
 function App() {
@@ -47,7 +71,7 @@ function App() {
   useEffect(() => { if (!s.onboarded || !wanted.value) return; if (wanted.value === 'dose') return go('today'); if (wanted.value === 'check') wantCheck.value = true; go(wanted.value === 'train' ? 'train' : 'today'); wanted.value = null; }, [wanted.value, ready.value, s.onboarded]);
   useEffect(() => { if (news.value) { toast(news.value); news.value = null; } }, [news.value]);
   if (!ready.value) return <div class="loading" />;
-  if (storage.value === 'unread') return <main><div class="pagetitle"><h1>Your log did not open</h1></div><p>It is still on this device, and nothing has been changed. Close any other tab of this app, then try again. If that does not help, restart the browser.</p><button type="button" class="btn" onClick={() => location.reload()}>Try again</button></main>;
+  if (storage.value === 'unread') return <Unopened />;
   const incoming = shared.value && <ImportSheet file={shared.value} onClose={() => { shared.value = null; }} onDone={s.onboarded ? undefined : () => void setSettings({ onboarded: true })} />;
   const joining = asked.value && <SyncSheet code={asked.value} onClose={() => { asked.value = null; }} />;
   if (!s.onboarded) return <>{storage.value === 'memory' && <div class="strip bad" role="alert"><span>{NOSTORE}</span></div>}<Welcome />{incoming}{joining}<Toasts /></>;
