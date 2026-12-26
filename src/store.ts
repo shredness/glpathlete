@@ -62,12 +62,16 @@ async function tx(names: string[], mode: IDBTransactionMode): Promise<IDBTransac
 const fill = (t: IDBTransaction, d: Data) => { for (const c of COLLECTIONS) for (const r of d[c] as Rec[]) if (c !== 'exercises' || r.updatedAt) t.objectStore(c).put(r); t.objectStore('settings').put(d.settings); };
 const done = (t: IDBTransaction) => new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onerror = () => no(t.error); t.onabort = () => no(t.error); });
 
+const answer = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function readAll(): Promise<Data> {
-  const d = empty();
   if (!db) return data.value;
   const t = db.transaction(STORES as unknown as string[]);
-  const all = (s: string) => new Promise<any[]>((ok, no) => { const r = t.objectStore(s).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const all = (s: string) => answer<any[]>(t.objectStore(s).getAll());
   const got = await Promise.all(COLLECTIONS.map(all));
+  return asData(got, (await all('settings'))[0]);
+}
+function asData(got: any[][], s?: Settings): Data {
+  const d = empty();
   COLLECTIONS.forEach((c, i) => {
     if (c === 'exercises') {
       // the built-in list, with any stored edits and additions laid over it
@@ -76,7 +80,6 @@ async function readAll(): Promise<Data> {
       d.exercises = [...m.values()];
     } else (d as any)[c] = got[i];
   });
-  const s = (await all('settings'))[0];
   d.settings = { ...settings0(), ...(s ?? {}) };
   return d;
 }
@@ -85,21 +88,83 @@ async function readAll(): Promise<Data> {
 let saves = 0;
 async function reread() { for (let i = 0; i < 5; i++) { const n = saves, d = await readAll(); if (n === saves) { data.value = d; return; } } }
 
+/** Why the log is not open yet, in the browser's own words, and whether it is still being tried for the first time. */
+export const trouble = signal<{ waiting: boolean; why: string } | null>(null);
+class Silence extends Error { name = 'No answer'; }
+/** A database can go quiet without ever failing: another window holds it, or the phone is busy clearing up after an update. */
+const within = <T>(p: Promise<T>, ms: number, what: string) => new Promise<T>((ok, no) => {
+  const t = setTimeout(() => no(new Silence(`${what} took more than ${Math.round(ms / 1000)} seconds`)), ms);
+  p.then((x) => { clearTimeout(t); ok(x); }, (e) => { clearTimeout(t); no(e); });
+});
+/** A connection of its own. One that comes after we stopped waiting is closed, so it cannot hold up the next. */
+async function connect(ms: number): Promise<IDBDatabase> {
+  const p = open();
+  try { return await within(p, ms, 'Opening the storage'); } catch (e) { p.then((x) => x.close(), () => {}); throw e; }
+}
+/** One record at a time, for a store that will not be read in one go. Counts what will not come at all. */
+async function piecemeal(from: IDBDatabase, ms: number): Promise<{ data: Data; lost: number; why: string }> {
+  let lost = 0, why = '', any = false;
+  const read = async (s: string): Promise<any[]> => {
+    const at = () => from.transaction(s).objectStore(s);
+    try { const all = await within(answer<any[]>(at().getAll()), ms, `Reading ${s}`); any = true; return all; } catch (e) { why ||= sayError(e); if (e instanceof Silence) throw e; }
+    const out: any[] = [];
+    for (const k of await within(answer(at().getAllKeys()), ms, `Reading ${s}`)) try { out.push(await within(answer(at().get(k)), ms, `Reading ${s}`)); any = true; } catch (e) { if (e instanceof Silence) throw e; lost++; }
+    return out;
+  };
+  const got: any[][] = [];
+  for (const c of COLLECTIONS) got.push(await read(c));
+  const s = (await read('settings'))[0];
+  if (!any && lost) throw new Error(why);
+  return { data: asData(got, s), lost, why };
+}
+const sayError = (e: unknown) => { const x = e as Error | null; return x?.message ? `${x.name}: ${x.message}` : x?.name ?? 'The browser gave no reason'; };
+/** Whatever can still be read of a log that will not open, for a file to keep. Reads only. */
+export async function rescue(): Promise<{ data: Data; lost: number }> {
+  const own = await connect(10_000);
+  try { return await piecemeal(own, 10_000); } finally { own.close(); }
+}
+/** This browser has held a log before, so a storage that will not open is not a new start. */
+const BEEN = 'glpathlete-here';
+const been = () => { try { return !!localStorage.getItem(BEEN) || !!localStorage.getItem('glpathlete-sync'); } catch { return false; } };
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+/** Tries until the log is read. False when this browser stores nothing at all, and there is no log to wait for. */
+async function load(): Promise<boolean> {
+  for (let n = 0; ; n++) {
+    const ms = [10_000, 20_000][n] ?? 30_000;
+    let mine: IDBDatabase | null = null;
+    try {
+      mine = db = await connect(ms);
+      try { data.value = await within(readAll(), ms, 'Reading the log'); } catch (e) {
+        if (e instanceof Silence) throw e;
+        const r = await piecemeal(mine, ms);
+        if (r.lost) throw new Error(`${r.lost} ${r.lost === 1 ? 'entry' : 'entries'} could not be read. ${r.why}`);
+        data.value = r.data;
+      }
+      // closed under us by another window in the middle of it: what was read may be the empty log this began with
+      if (!db) throw new Error('The storage was closed while it was being read');
+      try { localStorage.setItem(BEEN, '1'); } catch { /* only a hint */ }
+      return true;
+    } catch (e) {
+      console.error('Could not read the log', e);
+      mine?.close(); db = null;
+      if (!had && !(e instanceof Silence) && !been()) return false;
+      // the log is still in there, so nothing may be written over it
+      storage.value = 'unread'; trouble.value = { waiting: false, why: sayError(e) }; ready.value = true;
+      await pause(n ? 10_000 : 300);
+    }
+  }
+}
+
 export async function boot() {
   // a database that never answers must not leave an empty screen, nor look like a new start
-  const slow = setTimeout(() => { storage.value = 'unread'; ready.value = true; }, 5000);
-  try {
-    db = await open();
-    try { data.value = await readAll(); } catch { data.value = await readAll(); }
-    storage.value = 'ok';
-    const ahead = settle(data.value) as Write[];
-    if (ahead.length) { data.value = lay(data.value, ahead); await commit(ahead).catch(() => {}); }
-  } catch (e) {
-    // opened but not readable: the log is still in there, so nothing may be written over it
-    storage.value = had ? 'unread' : 'memory';
-    console.error('Could not read the log', e);
-  }
+  const slow = setTimeout(() => { if (storage.value === 'unread') return; storage.value = 'unread'; trouble.value = { waiting: true, why: '' }; ready.value = true; }, 5000);
+  const got = await load();
   clearTimeout(slow);
+  storage.value = got ? 'ok' : 'memory'; trouble.value = null;
+  if (got) try {
+    const ahead = settle(data.value) as Write[];
+    if (ahead.length) { data.value = lay(data.value, ahead); await commit(ahead); }
+  } catch (e) { console.warn('Could not set back a fast clock', e); }
   void askToKeep();
   ready.value = true;
   channel?.addEventListener('message', async (e) => { if (e.data?.draft !== undefined) onDraft(e.data.draft); else if (had) { if (!db) db = await open(); await reread(); } });

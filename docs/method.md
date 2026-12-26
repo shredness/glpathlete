@@ -188,6 +188,11 @@ range is left out and the weight is kept.
 A vial, a pen, a pill bottle, a spray bottle or a jar, by how it is taken, filled to what is left. Something counted in capsules is a pill bottle even when an import left its plan on injection,
 and is then never asked to be mixed. Capsules are drawn in tenths, rounded up, so the bottle is only empty when it is. An outline with a broken line means nothing was added yet.
 
+## When the log will not open
+A log that cannot be read is never taken for an empty one, and nothing is written until it has been read. After five seconds the app says it is still opening. It drops a
+connection that stays silent, tries again on a new one, reads entry by entry where a whole store will not come, and opens by itself when it can. The screen gives the browser's own reason
+and offers a copy of all that can be read.
+
 ## Sets this week
 Working sets since the day the week starts on, by the part of the body each lift is filed under. A lift counts once, so a press is chest and not arms.
 Warm-ups, misses and drop sets do not count, easy sessions do. The mark is the average of the last four full weeks, leaving out weeks with three days or more of time
