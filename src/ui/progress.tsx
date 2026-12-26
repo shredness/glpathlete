@@ -17,7 +17,8 @@ import { data, day, setSettings, settings, view } from '../store';
 import { Body, Icon, Seg } from './bits';
 import { GapChart, LineChart } from './charts';
 import { arg, go } from './route';
-import { explain, tone, VERDICT, verdictText } from './train';
+import { workOf, type Work } from '../core/work';
+import { workText, explain, tone, VERDICT, verdictText } from './train';
 import { WeekBack } from './week';
 import { doseBands, drawable, Hero } from './today';
 import { moreText, sayTotal, setText } from './workout';
@@ -72,7 +73,9 @@ export function Progress() {
   const choices = inOrder(d.protocols, d.doses, t).map((x) => x.p);
   const lifts = lo?.strength.lifts ?? [];
   const tallied = useMemo(() => d.exercises.filter((e) => !e.deleted && byTotal(e)).flatMap((ex) => { const r = reportTotal(ex, totalsOf(ex, d.workouts, d.breaks), o?.start ?? null, t); return r && r.last.day > addDays(t, -91) ? [r] : []; }), [d, o, t]);
+  const work = useMemo(() => new Map(lo ? lo.strength.lifts.flatMap((l) => { const w = workOf(d, l.exercise, lo.start, lo.asOf); return w ? [[l.exercise.id, w] as [string, Work]] : []; }) : []), [d, lo]);
   const known = lifts.filter((l) => l.verdict !== 'unclear').sort((a, b) => a.ratio! - b.ratio!), unknown = lifts.filter((l) => l.verdict === 'unclear');
+  const vol = (['up', 'same', 'down', 'loose'] as const).map((k) => [k, known.filter((l) => work.get(l.exercise.id)?.word === k).length] as const).filter(([, n]) => n);
   /** the best of 28 days can hide the last one: say so when that was a long way under */
   const lately = (l: LiftReport) => { const all = lo!.map.get(l.exercise.id) ?? [], fell_ = l.verdict !== 'below' && !unsettled(d.breaks, t, l.exercise.id) ? dropped(all, lo!.asOf) : null; if (fell_) return `. Lower for ${fell_.sessions.length} sessions now, ${num(fell_.drop * 100, 0)}% under the weeks before`; const last = all.filter((s) => !s.easy && s.day <= lo!.asOf).at(-1), r = last && l.verdict !== 'below' ? reading(last, all, lo!.start) : null; return r?.under && r.under >= 0.05 ? `. Last session ${setText(last!.best, l.exercise, true)}, ${num(r.under * 100, 0)}% under` : ''; };
   const aside = (l: LiftReport) => { const b = offOn(d.breaks, t, l.exercise.id); return b?.lifts?.length ? `. Set aside since ${fmtDay(b.from, t)}` : ''; };
@@ -90,7 +93,8 @@ export function Progress() {
           {rested && <p class="hint">The last session that counts. This is where they stood then, and it moves again after two sessions.</p>}
           <ul class="lifts">{shown.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><Body area={partOf(l.exercise)} /><span class="lname"><b>{l.exercise.name}</b><small>{explain(l, true)}{lately(l)}{aside(l)}</small></span>
             <span class={`dev ${tone(l)}`} aria-hidden="true">{Math.round((l.ratio! - 1) * 100) !== 0 && <i style={l.ratio! >= 1 ? { left: '50%', width: `${((l.ratio! - 1) / maxDev) * 50}%` } : { right: '50%', width: `${((1 - l.ratio!) / maxDev) * 50}%` }} />}</span>
-            <span class={`lv ${tone(l)}`}><b>{lighterBody(l) ? (l.light === 'near' ? 'About even' : repsUp(l) > 0 ? `+${repsUp(l)} ${repsUp(l) === 1 ? 'rep' : 'reps'}` : 'Same reps') : pct(l.ratio!)}</b><small>{lighterBody(l) ? 'with less of you' : from && l.verdict === 'below' ? 'Lower' : verdictText(l)}</small></span></button></li>)}</ul>
+            <span class={`lv ${tone(l)}`}><b>{lighterBody(l) ? (l.light === 'near' ? 'About even' : repsUp(l) > 0 ? `+${repsUp(l)} ${repsUp(l) === 1 ? 'rep' : 'reps'}` : 'Same reps') : pct(l.ratio!)}</b><small>{lighterBody(l) ? 'with less of you' : from && l.verdict === 'below' ? 'Lower' : verdictText(l)}</small>{work.get(l.exercise.id) && work.get(l.exercise.id)!.word !== 'loose' && <small class="vol">{workText(work.get(l.exercise.id)!)}</small>}</span></button></li>)}</ul>
+          {vol.length > 0 && <p class="hint" id="vol">Volume a week: {vol.map(([k, n]) => `${{ up: 'up', same: 'level', down: 'down', loose: 'too uneven to say' }[k]} on ${n}`).join(', ')}. It is beside your strength, not part of it.</p>}
           {still.length > 3 && <button type="button" class="link" onClick={() => setStill(!still_)} aria-expanded={still_}>{still_ ? 'Show only what moved' : `${shown.length ? '' : 'All '}${still.length} holding`}</button>}{' '}
           {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><Body area={partOf(l.exercise)} /><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}
           {known.length > 0 && <p class="hint">Your best of {rested ? `the ${RECENT_DAYS} days before that` : `the last ${RECENT_DAYS} days`} against {from ? `the four weeks around ${fmtDay(from, t)}` : 'your first weeks'}. Lowest first.</p>}

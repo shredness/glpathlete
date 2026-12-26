@@ -20,6 +20,7 @@ import { partOf } from '../core/parts';
 import { PartField, Week } from './week';
 import { Month } from './month';
 import { backFrom, days, offOn, sayWhy } from '../core/breaks';
+import { workOf, WORK_HOLD, type Work } from '../core/work';
 import { arg, go } from './route';
 import { draft, exById, moreText, sayTotal, TotalField, ExercisePicker, justDone, roughDay, nextRoutine, RuleField, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
@@ -192,6 +193,7 @@ export function LiftPage() {
           <details><summary>How to read this</summary><p class="hint">One-rep max your best set of the day points to{ex.kind !== 'weight' ? ', bodyweight included' : ''}. The dashed line is where you started, and inside the band round it counts as holding.{doseBands(d, day.value)?.length ? ' Along the top: the dose you were on.' : ''}{line.some((s) => s.easy) ? ' Open dots are easy sessions and time off.' : ''}</p></details></section>
         {r && <section class="block"><h2>{verdictText(r)}</h2><p>{explain(r).replace(/\.$/, '')}.</p>{r.perKg && r.verdict !== 'unclear' ? <p>For your size, that is {num(r.perKg * 100, 0)}% of your start.</p> : null}<p class="hint">Your best of the last {RECENT_DAYS} days against your first weeks. Within {HOLD * 100}% counts as holding.</p></section>}
         {turn && <Turned x={turn} name={ex.name} />}
+        {o && r && <WorkBlock ex={ex} r={r} start={o.start} />}
         <section class="block"><RuleField ex={ex} key={ex.id} /></section>
         <section class="block"><h2>Sessions</h2><ul class="rows">{[...line].reverse().slice(0, 60).map((s) => <li key={s.workoutId}><button type="button" class="line" onClick={() => go(`log/${s.workoutId}`)}><span class="when"><b>{fmtDay(s.day)}</b><small>{daysBetween(s.day, day.value) > 300 ? s.day.slice(0, 4) : fmtWeekday(s.day)}</small></span><span class="grow"><b>{setText(s.best, ex, true)}</b><small>points to {withKg(s.best.est, u, 0)}</small></span>{s.off ? <span class="tag">Time off</span> : s.easy ? <span class="tag">Easy</span> : base.has(s.workoutId) ? <span class="tag">Start</span> : null}</button></li>)}</ul></section>
       </>)}
@@ -211,6 +213,26 @@ function Turned({ x, name }: { x: Turn; name: string }) {
         {['Bodyweight a week', 'Protein a day', 'Sleep a night', `${name} sessions a week`, 'Days with stronger side effects'].map((l, i) => i === 2 && x.before.sleep === null && x.after.sleep === null ? null : <tr key={l}><th scope="row">{l}</th><td>{a[i]}</td><td>{b[i]}</td></tr>)}</tbody></table>
       <p class="hint">What was going on around then. It is timing, not proof of a cause.</p>
       <h3 class="sub">What to look at</h3><ul class="dots">{NEXT.map((l) => <li key={l}>{l}</li>)}</ul></section>
+  );
+}
+/** "Volume +18%" */
+export const workText = (w: Work) => { const n = Math.round((w.ratio - 1) * 100); return w.word === 'same' ? 'Volume level' : w.word === 'loose' ? 'Volume uneven' : `Volume ${n > 0 ? '+' : '−'}${Math.abs(n)}%`; };
+/** Strength and work side by side, in the words of what happened. What one does to the other is not claimed. */
+function beside(l: LiftReport, w: Work): string {
+  if (w.word === 'loose') return 'Your sessions of it differ too much to call it more or less work.';
+  const v = w.word === 'up' ? 'more work' : w.word === 'down' ? 'less work' : 'about the same work';
+  if (l.verdict === 'unclear') return `You do ${v} on it than at your start.`.replace('about the same work on it than', 'about as much of it as');
+  const t = tone(l);
+  return t === 'up' ? `Stronger, on ${v}.` : t === 'holding' ? `Strength held, on ${v}.` : `Under your start, on ${v}.`;
+}
+function WorkBlock({ ex, r, start }: { ex: Exercise; r: LiftReport; start: string }) {
+  const d = data.value, t = day.value, u = settings.value.weightUnit, w = useMemo(() => workOf(d, ex, start, t), [d, ex, start, t]);
+  if (!w) return null;
+  const v = (n: number) => (w.unit === 'reps' ? n : Number(showKg(n * hands(ex.name), u, 0).replace(/,/g, ''))), say = (n: number) => `${Math.round(v(n)).toLocaleString('en-US')} ${w.unit === 'reps' ? 'reps' : u}`;
+  return (
+    <section class="block" id="volume"><h2>{workText(w)}</h2><p>{beside(r, w)} {say(w.now)} a week lately, {say(w.was)} {w.since ? `in the first six weeks from ${fmtDay(w.since, t)}` : 'around your start'}.</p>
+      <LineChart label={`Volume of ${ex.name} each week`} height={150} zero fmt={(n) => Math.round(n).toLocaleString('en-US')} pts={w.line.map((x) => ({ day: x.day, v: v(x.v) }))} mark={{ v: v(w.was), label: 'Start' }} />
+      <details><summary>What volume says</summary><p class="hint">{w.unit === 'reps' ? 'All working reps. The body is the load here, so reps are counted and not weight: a lighter body is not less work.' : 'Weight times reps of all working sets.'} It is the average over six weeks, lately against around your start, and within {WORK_HOLD * 100}% counts as level. When single sessions differ more than that, a change is only called once it stands out from them. Easy sessions, time off, sets with no weight and stretches with nothing logged are left out.</p><p class="hint">It is shown beside your strength and never counted in it. In studies, more sets a week went with somewhat larger strength gains on average. That is about groups of people, and it does not say what your next weeks will bring.</p></details></section>
   );
 }
 /** A lift scored by its sessions: every total, and what the latest is set against. */
