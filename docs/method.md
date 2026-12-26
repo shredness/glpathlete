@@ -206,6 +206,7 @@ dismissed. At most three others show at once.
 - When two copies meet, the later edit of each record wins. A day's check-in is joined answer by answer, each as it was last
   changed, and side effect by side effect. What was cleared last stays cleared. A time more than a day ahead does not count.
   Body fat, lean mass and what measured them move together. What came from an import is older than anything typed.
+- With sync on, which only a copy you host yourself can offer, each device leaves its whole log on that server, locked with a key that only your devices have, and reads what the others left. They meet by the same rule as two backups: the later edit of each record wins, and a deletion counts as an edit. It goes by each device's own clock. The same planned dose ticked on two devices before they met counts once, and the later tick stays. A dose logged outside the plan on both is two doses. A workout in progress stays on its device until it is finished.
 - With the app open twice, each window reads what the other saved before it writes, and an edit only changes the fields you changed.
 - An import adds to a day and never replaces what you typed there.
 - What you delete can be brought back for 30 days, on the device it was deleted on, from You, Recently deleted. A peptide comes back with the doses and vials that went with it, and not the ones deleted before.

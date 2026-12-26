@@ -1,5 +1,5 @@
-# glpathlete: a static, installable web app. No database, no volume:
-# every log stays on the device it was typed into.
+# glpathlete: a static, installable web app with no database. Every log stays on the device it was typed
+# into. The volume is only used with sync on, and holds copies that this server cannot read.
 services:
   glpathlete:
     image: ghcr.io/shredness/glpathlete:latest
@@ -10,8 +10,8 @@ services:
     security_opt:
       - ${SECURITYOPT:-no-new-privileges:true}
     tmpfs:
-      - /tmp:size=16m
-    mem_limit: 128m
+      - /tmp:size=64m   # uploads of up to 8 MB wait here
+    mem_limit: 192m
     environment:
       TZ: ${TZ:-UTC}
       # Optional: the owner's own Garmin data. Empty is off. Real values go in the env file on the server only.
@@ -19,6 +19,10 @@ services:
       INFLUX_URL: ${INFLUX_URL:-}
       INFLUX_USER: ${INFLUX_USER:-}
       INFLUX_PASSWORD: ${INFLUX_PASSWORD:-}
+      # Optional: one log on several devices. Empty is off.
+      SYNC_CODE: ${SYNC_CODE:-}
+    volumes:
+      - glpathlete-data:/data
     ports:
       - "${GLPATHLETE_PORT:-3802}:8080"
     healthcheck:
@@ -26,3 +30,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+volumes:
+  glpathlete-data:
+    name: glpathlete-data

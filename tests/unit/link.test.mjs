@@ -18,3 +18,15 @@ it('every address asks for the code, and InfluxDB only ever gets the one questio
   expect(influx).toContain('set $influx http://10.0.0.5:8086;'); expect(influx).not.toContain('$args');
   expect(conf({ GARMIN_CODE })).not.toContain('/garmin/influx');
 });
+
+const sync = (env) => { const d = mkdtempSync(`${tmpdir()}/sync-`), f = `${d}/sync.conf`; execFileSync('sh', ['deploy/sync.sh'], { env: { PATH: process.env.PATH, SYNC_CONF: f, SYNC_DIR: d, ...env }, stdio: 'pipe' }); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
+it('sync stores nothing until there is a code and a folder to write to', () => {
+  expect(sync({})).toBeNull();
+  for (const x of [{ SYNC_CODE: 'short' }, { SYNC_CODE: 'has "quotes" and more in it' }, { SYNC_CODE: GARMIN_CODE, SYNC_DIR: 'data' }, { SYNC_CODE: GARMIN_CODE, SYNC_DIR: '/dev/null' }]) expect(sync(x)).toBeNull();
+});
+it('every sync address asks for the code, and only a file can be written or deleted', () => {
+  const places = sync({ SYNC_CODE: GARMIN_CODE }).split(/^location /m).slice(1);
+  expect(places).toHaveLength(3);
+  for (const p of places) expect(p).toContain(`if ($http_x_code != "${GARMIN_CODE}") { return 403; }`);
+  expect(places.filter((p) => p.includes('dav_methods'))).toHaveLength(1);
+});

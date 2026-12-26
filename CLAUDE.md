@@ -1,12 +1,13 @@
 # CLAUDE.md
 
-glpathlete: a local-first strength tracker for people who lift and use peptides. Public product, no server.
+glpathlete: a local-first strength tracker for people who lift and use peptides. Public product, no server of ours.
 
 ## Rules that do not bend
 - **Every feature answers a need in `docs/research.md`.** No need, no feature.
 - **It never recommends a dose**, never says a dose is safe, never says a dose caused a change. Unknown half-lives and missing label advice stay unknown.
 - **Medical and sport facts carry a source** in `src/core/compounds.ts` and a checked date (`CHECKED`). Re-verify before changing either.
 - **Nothing leaves the device.** No analytics, no third-party requests. The browser tests fail on any outside request. Garmin data is read only through `./garmin/` on the copy the person hosts (`deploy/garmin.sh`); that link takes no query from the page, and its code and key never go into `Settings` or a backup.
+- **Sync is the one exception, and it is the person's own server.** Off by default, `./sync/` on the copy they host (`deploy/sync.sh`), files sealed in `src/core/sync.ts` before they leave. The server must never be able to read one. `src/sync.ts` keeps the pairing in localStorage, never in `Settings` or a backup.
 - **Sample data is of an invented person.** No real person's protocol, body data or household in code, tests or docs.
 - No code from AGPL trackers.
 

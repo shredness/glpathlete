@@ -5,8 +5,9 @@
 A strength tracker for people who lift and use peptides. It answers one question:
 **your weight is changing, is your strength staying?**
 
-Everything you enter stays on your device. There is no account, no server and no tracking. It installs from
-the browser on a phone or computer and works offline.
+Everything you enter stays on your device. There is no account and no tracking. It installs from
+the browser on a phone or computer and works offline. If you host your own copy, it can also keep your own phone and
+computer on one log, sealed so that the server cannot read it.
 
 glpathlete records what you do. It does not recommend doses, and it is not medical advice.
 
@@ -23,6 +24,8 @@ glpathlete records what you do. It does not recommend doses, and it is not medic
 - **At home on Android.** Installs from Chrome with its own icon, long-press shortcuts, and other apps can share a file straight to it.
 - **Weight, pulse, protein and waist from an Apple Health export**, read on the device.
 - **Weight, resting pulse, sleep and HRV from your own Garmin data**, if you host the app yourself (below).
+- **One log on your phone and your computer**, if you host the app yourself (below).
+- **Workouts at a desk.** Enter goes from weight to reps, ticks the set and moves to the next one. Up and down move between sets.
 - **A summary to paste into an AI**, if you use one. The app has none in it and sends nothing.
 - **Your own rule for adding weight**, lift by lift, offered when you meet it, and a look back at each week without scores or streaks.
 - **A one-page report** for whoever prescribes for you, calendar reminders, CSV exports, and a backup file you can lock.
@@ -50,7 +53,28 @@ publishes `ghcr.io/shredness/glpathlete:latest`. To build it on the server inste
 docker build -t ghcr.io/shredness/glpathlete:latest .
 docker compose up -d
 ```
-There is nothing to back up on the server, because nobody's log is on it.
+There is nothing to back up on the server: every log is on its owner's device, and sync below only keeps sealed copies.
+
+## One log on your phone and your computer
+Off unless you turn it on, and only for a copy you host. One copy serves one household: whoever has the code can store files on it.
+`deploy/sync.sh` gives the web server a folder where your devices leave sealed copies of the log for each other. There is no
+database and no sign-in. The log is locked on the device before it is sent, and the server never gets the key.
+
+| Setting | What it is |
+|---|---|
+| `SYNC_CODE` | Turns it on. At least 16 letters, digits, `-` or `_`. `openssl rand -hex 16` makes one |
+| `SYNC_DIR` | Where the files go, `/data` unless you say otherwise. Mount a folder or a volume there that the web server can write to |
+
+1. Set `SYNC_CODE`, mount the folder, and start the app again. Its log says `sync is on`, or what is missing.
+2. On the first device: You, Sync my devices, type the `SYNC_CODE`, Turn it on. It shows a QR code and the same thing as text.
+3. On the second: scan the QR code with the phone's camera, or paste the text under You, Sync my devices.
+
+Use HTTPS: browsers do not allow the locking without it. If a proxy sits in front, it has to let `PUT` and `DELETE` through to `/sync/`,
+allow bodies of 8 MB, pass the `X-Code` and `X-Link` headers and not cache. If your copy can be reached from the internet, limit
+requests to `/sync/` there too.
+
+Each device keeps the whole log and works without the server. Lose the server, and the next device to open fills a new one. Lose every device,
+and nobody can open what is on the server, so keep a backup file as well. The QR code opens your log: treat it like a password.
 
 ## Your own Garmin data
 Off unless you turn it on, and only for a copy you host. `deploy/garmin.sh` adds a small read-only link to the web server

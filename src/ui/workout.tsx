@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { addDays, addHours, fmtDay, hoursBetween, fmtTime, now, relDay } from '../core/dates';
@@ -24,6 +25,9 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Brings a set to the middle of the screen, clear of the bars at the bottom. */
 const show = (i: number, j: number) => requestAnimationFrame(() => document.querySelector(`[data-set='${i}-${j}']`)?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' }));
 /** Keyboard and screen reader carry on from the tick of a set, once what they were on has gone. */
+/** a mouse and most likely a keyboard: focus may go to a field without a screen keyboard jumping up */
+const atDesk = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+const field = (i: number, j: number, n: number) => document.querySelectorAll<HTMLElement>(`[data-set='${i}-${j}'] input`)[n];
 const toTick = (i: number, j: number) => requestAnimationFrame(() => { if (!document.querySelector('dialog[open]')) document.querySelector<HTMLElement>(`[data-set='${i}-${j}'] .tickbox`)?.focus({ preventScroll: true }); });
 let timer: ReturnType<typeof setTimeout> | undefined;
 let unsaved = false;
@@ -140,6 +144,12 @@ export function ExercisePicker({ onPick, onClose, skip = [], title = 'Add exerci
   );
 }
 
+/** One box per lift, or per superset, so lifts done together stay together when they sit in two columns. */
+const inGroups = (es: Entry[], draw: (e: Entry, i: number) => ComponentChildren) => {
+  const boxes: { key: string; in: ComponentChildren[] }[] = [];
+  es.forEach((e, i) => { if (!i || !es[i - 1].link) boxes.push({ key: `${e.exerciseId}-${i}`, in: [] }); boxes.at(-1)!.in.push(draw(e, i)); });
+  return boxes.map((b) => <div key={b.key}>{b.in}</div>);
+};
 /** The set to do after this one: the other half of a superset first, then the same lift, then the next with sets left. */
 export function upNext(es: Entry[], on: number | null): [number, number] | null {
   // a warm-up left unticked is behind you once a working set of that lift is done
@@ -273,6 +283,21 @@ export function WorkoutPage() {
     const sec = w.past ? 0 : ex.restSec ?? settings.value.restSec;
     if (sec > 0 && !partner && upNext(w.entries.map((e, k) => (k === i ? { ...e, sets } : e)), i) && !(sets[j + 1]?.drop && !sets[j + 1].done)) { wakeSound(); rest.value = { until: Date.now() + sec * 1000, total: sec }; }
   };
+  /** Enter goes weight, reps, done, and on to the next set. On a phone it stops at the tick, so no keyboard opens by itself. */
+  const enter = (i: number, j: number) => {
+    if (!w.entries[i].sets[j].done) tickSet(i, j);
+    const es = draft.value?.entries ?? [];
+    if (!atDesk() || !es[i]?.sets[j]?.done) { toTick(i, j); return; }
+    const next = upNext(es, i);
+    requestAnimationFrame(() => { if (document.querySelector('dialog[open]')) return; const to = next ? field(...next, exById(es[next[0]].exerciseId).kind === 'weight' ? 0 : 1) : document.querySelector<HTMLElement>('.finish'); to?.focus(); });
+  };
+  /** Up and down go to the same field of the set above or below, across lifts */
+  const arrows = (e: KeyboardEvent) => {
+    const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0, me = e.target as HTMLElement, row = me.closest<HTMLElement>('[data-set]');
+    if (!by || !row || e.altKey || e.ctrlKey || e.metaKey || !(me instanceof HTMLInputElement || me.matches('.tickbox'))) return;
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-set]')], like = (r: HTMLElement) => [...r.querySelectorAll<HTMLElement>('input, .tickbox')], n = like(row).indexOf(me), to = rows[rows.indexOf(row) + by];
+    if (to) { e.preventDefault(); like(to)[n]?.focus(); }
+  };
   const move = (i: number, by: number) => {
     const old = w.entries, [a, b] = group(old, i), k = i + by, es = old.map((e) => ({ ...e }));
     if (k >= a && k <= b) {
@@ -297,10 +322,10 @@ export function WorkoutPage() {
   /** a workout from the past has had its summary: a corrected number goes straight in, unless some sets were left unticked */
   const finish = () => { if (saved && doneN && !unticked(w)) void keep(tidy(w, saved, !!w.easy), w, saved); else setWrap(true); };
   return (
-    <main class="lifting">
+    <main class={`lifting${w.entries.length > 1 ? ' many' : ''}`} onKeyDown={arrows}>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved || w.past ? fmtDay(w.start, day.value) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
       {w.easy && <p class="note">Easy session. It stays in your log and is left out of your strength line.</p>}
-      {w.entries.map((e, i) => {
+      <div class="wgrid">{inGroups(w.entries, (e, i) => {
         const ex = exById(e.exerciseId), last = lastTime(e.exerciseId, w.start, w.name), timed = ex.kind === 'time';
         const bar = barOf(ex, u), at = e.sets.reduce((m, s, k) => (s.done ? k : m), -1), nextSet = e.sets.find((s, k) => k > at && !s.done && s.kg > 0) ?? (e.sets.some((s) => !s.done && !s.warm) ? e.sets.find((s) => !s.done && !s.warm && s.kg > 0) : undefined), load = bar !== null && nextSet ? loadBar(Number(fromKg(nextSet.kg, u).toFixed(2)), bar, u) : null;
         const joined = i > 0 && !!w.entries[i - 1].link;
@@ -316,8 +341,8 @@ export function WorkoutPage() {
               {e.sets.map((s, j) => { const n = s.missed ? 'X' : s.warm ? 'W' : s.drop ? 'D' : String(++k); const nm = `${ex.name} ${s.warm ? 'warm-up' : s.drop ? 'drop set' : 'set'} ${s.warm ? e.sets.slice(0, j + 1).filter((x) => x.warm).length : s.drop ? e.sets.slice(0, j + 1).filter((x) => x.drop).length : n}`; return (
                 <div class={`set${s.done ? ' done' : ''}${s.warm ? ' warm' : ''}${s.drop ? ' drop' : ''}`} key={j} data-set={`${i}-${j}`}>
                   <button type="button" class="setno" aria-label={`${nm}, change kind or remove`} onClick={() => setSetAt([i, j])}>{n}</button>
-                  <Num label={`${nm} weight`} value={s.kg ? Number(fromKg(s.kg, u).toFixed(2)) : ex.kind === 'weight' ? null : 0} keep onChange={(v) => updSet(i, j, { kg: toKg(v ?? 0, u) })} />
-                  <Num label={`${nm} ${timed ? 'seconds' : 'reps'}`} onEnter={() => { if (!s.done) tickSet(i, j); toTick(i, j); }} int value={s.reps || null} keep onChange={(v) => updSet(i, j, { reps: v ?? 0 })} />
+                  <Num label={`${nm} weight`} onEnter={() => field(i, j, 1)?.focus()} value={s.kg ? Number(fromKg(s.kg, u).toFixed(2)) : ex.kind === 'weight' ? null : 0} keep onChange={(v) => updSet(i, j, { kg: toKg(v ?? 0, u) })} />
+                  <Num label={`${nm} ${timed ? 'seconds' : 'reps'}`} onEnter={() => enter(i, j)} int value={s.reps || null} keep onChange={(v) => updSet(i, j, { reps: v ?? 0 })} />
                   {!timed && <select aria-label={`${nm} spare reps`} value={s.rir === undefined ? '' : String(Math.min(5, Math.round(s.rir)))} onChange={(ev) => updSet(i, j, { rir: ev.currentTarget.value === '' ? undefined : Number(ev.currentTarget.value) })}>{RIR.map((r) => <option key={r.v} value={r.v}>{r.l}</option>)}</select>}
                   <button type="button" class="tickbox" aria-pressed={s.done} aria-label={`${nm} done`} onClick={() => tickSet(i, j)}><Icon n="check" size={20} /></button>
                 </div>); })}
@@ -331,9 +356,10 @@ export function WorkoutPage() {
             <button type="button" class="link" onClick={() => { const p = e.sets.at(-1); updEntry(i, { ...e, sets: [...e.sets, { kg: p?.kg ?? 0, reps: p?.reps ?? 5, done: false }] }); }}>Add set<span class="sr"> to {ex.name}</span></button>
           </section>
         );
-      })}
+      })}</div>
+      {w.entries.length > 0 && <p class="hint keys">By keyboard: Enter goes from weight to reps, ticks the set and moves to the next one. Up and down move between sets.</p>}
       {!w.entries.length && <div class="empty"><p>Add your first exercise. Next time, this workout remembers your numbers.</p></div>}
-      <div class="stack"><button type="button" class="btn ghost wide" onClick={() => setAdding(true)}><Icon n="plus" size={18} />Add exercise</button><button type="button" class="btn wide" disabled={!some} onClick={finish}>{saved ? 'Save changes' : 'Finish workout'}</button></div>
+      <div class="stack"><button type="button" class="btn ghost wide" onClick={() => setAdding(true)}><Icon n="plus" size={18} />Add exercise</button><button type="button" class="btn wide finish" disabled={!some} onClick={finish}>{saved ? 'Save changes' : 'Finish workout'}</button></div>
       <RestBar w={w} onFinish={finish} />
       {!rest.value && !saved && doneN > 0 && !upNext(w.entries, lastOn.value) && <div ref={barHeight} class="restbar up"><span>All sets done</span><button type="button" onClick={finish}>Finish up</button></div>}
       {adding && <ExercisePicker onClose={() => setAdding(false)} onPick={(id) => { upd({ entries: [...w.entries, entryFor(id, w.name)] }); setAdding(false); }} />}

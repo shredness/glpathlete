@@ -97,7 +97,7 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   return (
     <span class={`num${big ? ' big' : ''}${bad ? ' bad' : ''}`}>
       <input id={id} aria-label={label} aria-invalid={bad || wrong || undefined} aria-describedby={[unit && `${uid}-u`, describedBy, bad && `${uid}-e`].filter(Boolean).join(' ') || undefined} type="text" inputMode={int ? 'numeric' : 'decimal'} autocomplete="off" enterkeyhint="done" placeholder={placeholder} value={text}
-        onFocus={(e) => e.currentTarget.select()} onBlur={onBlur} onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); e.currentTarget.blur(); onEnter(); } }}
+        onFocus={(e) => e.currentTarget.select()} onBlur={onBlur} onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); e.currentTarget.blur(); if (!e.repeat) onEnter(); } }}
         onInput={(e) => { const t = e.currentTarget.value; setText(t); const n = read(t); if (keep && n === null && t.trim()) return; own.current = n; onChange(n); }} />
       {unit && <span class="unit" id={`${uid}-u`}>{unit}</span>}
       {bad && !either && <span class="err" id={`${uid}-e`} role="alert">{part ? 'Whole numbers only' : 'Not a number'}</span>}

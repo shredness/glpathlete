@@ -165,7 +165,7 @@ export function stampDay(was: BodyDay | undefined, now: BodyDay): BodyDay {
 export interface MergeCount { added: number; updated: number }
 const sorted = (x: any): any => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x);
 /** Newer copy of each record wins. Nothing on this device is lost unless the file holds a later edit of it. */
-export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>>; count: MergeCount } {
+export function merge(mine: Data, theirs: Data, at = Date.now(), /** between two devices, a tie has to end the same way on both */ even = false): { data: Data; changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>>; count: MergeCount } {
   const data = { ...mine };
   const changed: Partial<Record<(typeof COLLECTIONS)[number], Rec[]>> = {};
   const count = { added: 0, updated: 0 };
@@ -177,7 +177,7 @@ export function merge(mine: Data, theirs: Data, at = Date.now()): { data: Data; 
     for (const got of theirs[c] as Rec[]) {
       const r = back(got, at);
       const cur = m.get(r.id);
-      const newer = !cur || age(got) > age(cur);
+      const newer = !cur || age(got) > age(cur) || (even && age(cur) > 0 && age(got) === age(cur) && JSON.stringify(sorted(got)) > JSON.stringify(sorted(cur)));
       if (c === 'body' && cur && !cur.deleted && !r.deleted) {
         if (JSON.stringify(sorted(got)) === JSON.stringify(sorted(cur))) continue;
         const both = joinDays(cur as BodyDay, got as BodyDay, at);
