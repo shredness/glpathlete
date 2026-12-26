@@ -184,6 +184,11 @@ same way, because two machines can differ by more than a body has changed. Lean 
 these touch the strength line. A reading over 150 kg, or over your bodyweight, is refused. From a CSV a value outside a human
 range is left out and the weight is kept.
 
+## The order of peptides
+What is running comes first, by its next dose. Then what is upcoming, by the day it starts or resumes: a plan that has not begun, and one in its days off when those are seven or more.
+Shorter time off, such as weekends, is part of a running plan. What is over comes last, the latest first. The same order is used on Peptides, where a peptide is picked on Progress, in the report and in
+the summary for an AI. Today goes by the hour a dose is due.
+
 ## The picture beside a peptide
 A vial, a pen, a pill bottle, a spray bottle or a jar, by how it is taken, filled to what is left. Something counted in capsules is a pill bottle even when an import left its plan on injection,
 and is then never asked to be mixed. Capsules are drawn in tenths, rounded up, so the bottle is only empty when it is. An outline with a broken line means nothing was added yet.

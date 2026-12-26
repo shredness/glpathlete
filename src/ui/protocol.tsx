@@ -4,7 +4,7 @@ import { hoursBetween, addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday
 import { partsOf, APPROVAL_WORD, CHECKED, compound, PILLS, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
-import { adherence, answered, FILLED, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, stepNear, stepOn } from '../core/schedule';
+import { adherence, answered, FILLED, inOrder, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, type Standing, stepNear, stepOn } from '../core/schedule';
 import { lookOf, holder, holders, needsMix, plan, portion, vialName } from '../core/portion';
 import { reactions, siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
@@ -581,20 +581,22 @@ export function Peptides() {
   const d = data.value, t = day.value;
   const [add, setAdd] = useState(false);
   const [mix, setMix] = useState(false);
-  const all = d.protocols.filter((p) => !p.deleted), live = all.filter((p) => isRunning(p, t)), ended = all.filter((p) => !isRunning(p, t));
+  const all = useMemo(() => inOrder(d.protocols, d.doses, t), [d.protocols, d.doses, t]), is = (s: Standing['state']) => all.filter((x) => x.state === s), live = is('running'), ahead = is('upcoming'), ended = is('stopped').map((x) => x.p);
+  const when = (x: Standing) => (x.state === 'running' ? x.next && (relDay(x.next.day, t) === 'today' ? 'Due today' : `Next ${relDay(x.next.day, t)}`) : x.next ? `${x.again ? 'Resumes' : 'Starts'} ${relDay(x.next.day, t)}` : `Starts ${relDay(sortedSteps(x.p)[0].from, t)}`);
+  const shelf = (xs: Standing[]) => <ul class="shelf">{xs.map((x) => {
+    const p = x.p, s = x.state === 'upcoming' && x.next ? x.next.step : stepNear(p, t), v = shownVial(p, d.vials, d.doses), l = v ? left(v, d.doses) : 0, sup = supply(p, d.vials, d.doses, t);
+    return <li key={p.id}><button type="button" onClick={() => go(`protocol/${p.id}`)}>
+      <Art v={v} p={p} l={l} w={42} />
+      <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{[when(x), v && vialState(v) === 'sealed' ? 'not opened yet' : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : !sup.doses ? 'not enough for it' : `lasts until ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
+  })}</ul>;
   return (
     <main>
       <div class="pagetitle"><h1>Peptides</h1><button type="button" class="btn small" onClick={() => setAdd(true)}><Icon n="plus" size={18} />Add</button></div>
-      {!live.length && <div class="empty"><p>Nothing in your plan yet. Add what you take, how much and how often.</p><p class="hint">Pick from {COMPOUNDS.length}, or type any name.</p></div>}
-      <ul class="shelf">{live.map((p) => {
-        const s = stepNear(p, t), v = shownVial(p, d.vials, d.doses), l = v ? left(v, d.doses) : 0, sup = supply(p, d.vials, d.doses, t);
-        const n = nextSlot(p, t, new Set(answered(p, d.doses, t, addDays(t, 60)).keys()));
-        return <li key={p.id}><button type="button" onClick={() => go(`protocol/${p.id}`)}>
-          <Art v={v} p={p} l={l} w={42} />
-          <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{[n ? (relDay(n.day, t) === 'today' ? 'Due today' : `Next ${relDay(n.day, t)}`) : null, v && vialState(v) === 'sealed' ? 'not opened yet' : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : !sup.doses ? 'not enough for it' : `lasts until ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
-      })}</ul>
+      {!live.length && !ahead.length && <div class="empty"><p>Nothing in your plan yet. Add what you take, how much and how often.</p><p class="hint">Pick from {COMPOUNDS.length}, or type any name.</p></div>}
+      {live.length > 0 && (ahead.length > 0 ? <section class="block"><h2>Running</h2>{shelf(live)}</section> : shelf(live))}
+      {ahead.length > 0 && <section class="block"><h2>Upcoming</h2>{shelf(ahead)}</section>}
       <button type="button" class="line boxed" onClick={() => setMix(true)}><Icon n="vial" /><span class="grow"><b>Mix and draw</b><small>Work out units for any vial, without saving anything</small></span><Icon n="next" size={18} /></button>
-      {ended.length > 0 && <section class="block"><h2>Stopped</h2><ul class="rows">{ended.map((p) => <li key={p.id}><button type="button" class="line" onClick={() => go(`protocol/${p.id}`)}><Cap c={p.color} /><span class="grow"><b>{p.name}</b><small>Ended {fmtDay(p.endDate!, t)}</small></span><Icon n="next" size={18} /></button></li>)}</ul></section>}
+      {ended.length > 0 && <section class="block"><h2>Stopped</h2><ul class="rows">{ended.map((p) => <li key={p.id}><button type="button" class="line" onClick={() => go(`protocol/${p.id}`)}><Cap c={p.color} /><span class="grow"><b>{p.name}</b><small>{p.endDate && p.endDate < t ? `Ended ${fmtDay(p.endDate, t)}` : 'No more doses planned'}</small></span><Icon n="next" size={18} /></button></li>)}</ul></section>}
       {add && <ProtocolEditor onClose={() => setAdd(false)} />}
       {mix && <MixSheet onClose={() => setMix(false)} />}
     </main>

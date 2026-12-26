@@ -259,7 +259,7 @@ dialog::backdrop { background: rgb(4 24 30 / .62); }
 /* peptides */
 .shelf { display: grid; gap: 10px; margin-top: 6px; } .shelf li { background: var(--surface); border-radius: var(--r); }
 .shelf button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px; } .shelf svg { flex: none; } .shelf b { display: block; font-size: 1.125rem; font-stretch: 106%; } .shelf .grow > span, .shelf small { display: block; }
-.shelf + .line.boxed { margin-top: 16px; }
+.shelf + .line.boxed, .block + .line.boxed { margin-top: 16px; }
 .glass { fill: none; stroke: var(--edge); stroke-width: 1.5; } .liq { fill: var(--aqua); } .powder { fill: var(--edge); opacity: .6; }
 .vial { display: flex; align-items: center; gap: 13px; padding: 10px 14px; } .vial > svg { flex: none; } .vial.finished > svg { opacity: .6; } .vial.finished b { color: var(--soft); }
 .steps { background: var(--surface); border-radius: var(--r); } .steps li { position: relative; padding-left: 22px; } .steps li::before { content: ''; position: absolute; left: 17px; top: 0; bottom: 0; width: 3px; background: var(--line); } .steps li:first-child::before { top: 28px; } .steps li:last-child::before { bottom: calc(100% - 28px); }

@@ -64,6 +64,27 @@ export function nextSlot(p: Protocol, after: Day, answered: Set<string>): Slot |
   return null;
 }
 
+/** Shorter time off than this, such as weekends, is part of a running plan. */
+const OFF_DAYS = 7;
+export interface Standing { p: Protocol; state: 'running' | 'upcoming' | 'stopped'; /** the next planned dose nobody has answered */ next: Slot | null; /** it was taken before, so it resumes and does not start */ again: boolean }
+/** Where a plan stands today: running, still to begin or in its weeks off, or over. */
+export function standing(p: Protocol, doses: Dose[], day: Day): Standing {
+  const steps = sortedSteps(p);
+  if (!isRunning(p, day) || !steps.length) return { p, state: 'stopped', next: null, again: false };
+  const next = nextSlot(p, day, new Set(answered(p, doses, day, addDays(day, 60)).keys()));
+  const again = steps[0].from <= day;
+  if (!again) return { p, state: 'upcoming', next, again };
+  const i = steps.findLastIndex((s) => s.from <= day), c = steps[i].schedule.cycle;
+  const off = !!c && c.on > 0 && c.off >= OFF_DAYS && steps[i].schedule.every !== 'asNeeded' && mod(daysBetween(cycleStart(steps, i), day), c.on + c.off) >= c.on;
+  const paused = !!p.pauses?.some((x) => day >= x.from && day <= x.to && daysBetween(x.from, x.to) + 1 >= OFF_DAYS);
+  return { p, state: !off && !paused ? 'running' : next ? 'upcoming' : 'stopped', next, again };
+}
+/** Running first by the next dose, then what is to come by its day, then what is over, the latest first. */
+export function inOrder(ps: Protocol[], doses: Dose[], day: Day): Standing[] {
+  const rank = { running: 0, upcoming: 1, stopped: 2 }, at = (x: Standing) => (x.next ? `${x.next.day}T${x.next.time}` : '9');
+  return ps.filter((p) => !p.deleted).map((p) => standing(p, doses, day)).sort((a, b) => rank[a.state] - rank[b.state] || (a.state === 'stopped' ? (b.p.endDate ?? '').localeCompare(a.p.endDate ?? '') : at(a).localeCompare(at(b))) || a.p.name.localeCompare(b.p.name));
+}
+
 /** Days between doses on this step, on average. */
 export function gapDays(s: Schedule): number {
   if (s.every === 'days') return Math.max(1, s.n);

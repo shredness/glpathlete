@@ -5,7 +5,7 @@ import { compound } from '../core/compounds';
 import { byDose, mainProtocol } from '../core/insight';
 import { reactions, siteName } from '../core/sites';
 import { verdictOf } from '../core/strength';
-import { adherence, isRunning, saySchedule, sortedSteps } from '../core/schedule';
+import { adherence, inOrder, isRunning, saySchedule, sortedSteps } from '../core/schedule';
 import { CM_PER_IN, fromKg, num, showDose, withKg } from '../core/units';
 import { data, day, settings, view } from '../store';
 import { Field, Icon, Seg, Switch } from './bits';
@@ -25,7 +25,7 @@ export function Report() {
   const want = span === 'all' ? o?.start ?? t : addDays(t, -Number(span)), from = want < firstDay ? firstDay : want;
   // the weight is said since the start, so a drug that did part of that belongs here even when it ended before the period
   const since = o && o.start < from ? o.start : from;
-  const ps = d.protocols.filter((p) => !p.deleted && p.steps.length && (!p.endDate || p.endDate >= (compound(p.compoundId)?.incretin ? since : from)));
+  const ps = inOrder(d.protocols, d.doses, t).map((x) => x.p).filter((p) => p.steps.length && (!p.endDate || p.endDate >= (compound(p.compoundId)?.incretin ? since : from)));
   const pts = weighIns(d.body), tr = trend(pts), a = trendOn(tr, from) ?? tr.find((x) => x.day >= from)?.kg ?? null, b = tr.at(-1)?.kg ?? null, r = rate(pts, t);
   const body = d.body.filter((x) => !x.deleted && x.id >= from && x.id <= t);
   const eff = new Map<string, [number, number, number]>();
