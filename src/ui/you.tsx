@@ -5,7 +5,7 @@ import { startDay } from '../core/insight';
 import { BARRELS } from '../core/mix';
 import { BASE_AFTER, BASE_BEFORE, HOLD, MAX_REPS, RECENT_DAYS } from '../core/strength';
 import { CHECKED, USADA } from '../core/compounds';
-import type { BarrelId, Data, Protocol } from '../core/types';
+import type { BarrelId, Data, Logging, Protocol } from '../core/types';
 import { showDose } from '../core/units';
 import { data, day, eraseAll, loadSample, save, setSettings, settings, storage, type Write } from '../store';
 import { ask, Field, Icon, Link, Num, Seg, Switch, toast , KEPT } from './bits';
@@ -15,6 +15,7 @@ import { sayBreak } from './away';
 import { setLink } from '../garmin';
 import { leave, linked } from '../sync';
 import { SyncSheet, syncSub } from './sync';
+import { LOGGING } from './welcome';
 import { garminSub, GarminSheet } from './garmin';
 import { SummarySheet } from './summary';
 import { InstallRow, KeepNote } from './keep';
@@ -56,6 +57,7 @@ export function You() {
         </section>
         <section class="block"><h2>Preferences</h2>
           <Seg show label="Weights in" value={s.weightUnit} onChange={(v) => setSettings({ weightUnit: v, lengthUnit: v === 'lb' ? 'in' : 'cm' })} options={[{ v: 'lb', l: 'Pounds' }, { v: 'kg', l: 'Kilos' }]} />
+          <Field label="Where you log workouts" hint={LOGGING.find((x) => x.v === s.logging)?.sub}>{(id, h) => <select id={id} aria-describedby={h} value={s.logging} onChange={(e) => setSettings({ logging: e.currentTarget.value as Logging })}>{LOGGING.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}</select>}</Field>
           <Field label="Protein target" hint={<>Yours to set. A 2026 review for people on these drugs suggests 1.2 to 1.6 g per kg of bodyweight a day, unless you have kidney disease. <Link href="https://doi.org/10.1016/j.clnesp.2026.103305">Source</Link></>}>{(id, h) => <Num id={id} describedBy={h} int keep value={s.proteinGoal} onChange={(v) => { if (v === null || (v >= 20 && v <= 400)) void setSettings({ proteinGoal: v }); }} unit="g" />}</Field>
           <Switch label="I compete in a drug-tested sport" hint="Marks prohibited compounds in red. Their status is always listed." on={s.tested} onChange={(v) => setSettings({ tested: v })} />
           <Seg show label="Appearance" value={s.theme} onChange={(v) => setSettings({ theme: v })} options={[{ v: 'auto', l: 'As device' }, { v: 'light', l: 'Light' }, { v: 'dark', l: 'Dark' }]} />

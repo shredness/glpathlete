@@ -18,7 +18,7 @@ import { Week } from './week';
 import { Month } from './month';
 import { backFrom, days, offOn, sayWhy } from '../core/breaks';
 import { arg, go } from './route';
-import { draft, exById, ExercisePicker, justDone, roughDay, nextRoutine, pastWorkout, RuleField, repeatWorkout, setDraft, setText, startWorkout } from './workout';
+import { draft, exById, ExercisePicker, justDone, roughDay, nextRoutine, RuleField, repeatWorkout, setDraft, setText, startWorkout } from './workout';
 
 export function Train() {
   const d = data.value;
@@ -28,7 +28,7 @@ export function Train() {
   const routines = d.routines.filter((r) => !r.deleted).sort((a, b) => a.order - b.order);
   const log = useMemo(() => d.workouts.filter((w) => !w.deleted).sort((a, b) => b.start.localeCompare(a.start)), [d.workouts]);
   const next = nextRoutine()?.id, last = !draft.value && log.length && !routines.some((r) => r.name === log[0].name) ? log[0] : null;
-  const [past, setPast] = useState(false);
+  const [past, setPast] = useState(false), mode = settings.value.logging, verb = mode === 'after' ? 'Log' : 'Start';
   const [how, setHow] = useState<'list' | 'month'>('list');
   const stars = useMemo(() => new Map(view.value ? log.slice(0, shown).filter((w) => !w.easy && !offOn(d.breaks, w.start.slice(0, 10))).map((w) => [w.id, records(w, d.exercises, view.value!.map).filter((r) => r.kind !== 'pound for pound').map((r) => r.exercise.id)]) : []), [log, shown]);
   // titles that came in with an import, or that keep coming back, and are not among your workouts yet
@@ -42,13 +42,14 @@ export function Train() {
     <main>
       <div class="pagetitle"><h1>Train</h1></div>
       {draft.value && <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button>}
+      {mode === 'app' && log.length > 0 && <div class="fromapp"><button type="button" class={`btn${draft.value ? ' ghost' : ''}`} onClick={() => setImp(true)}>Import new workouts</button><p class="hint">Bring the whole file each time. What is already here is not added twice.</p></div>}
       <div class="cols">
         <div><section class="block"><div class="bh"><h2>Your workouts</h2><button type="button" class="link" onClick={() => setEdit('new')}>New</button></div>
-          {routines.length > 0 && <ul class="rows">{routines.map((r) => <li key={r.id} class="line"><button type="button" class="grow plain" onClick={() => setEdit(r)}><b>{r.name}</b><small>{r.items.map((i) => exById(i.exerciseId).name).join(', ')}</small></button><button type="button" class={`btn small${r.id === next ? '' : ' ghost'}`} onClick={() => startWorkout(r)}>Start<span class="sr"> {r.name}</span></button></li>)}</ul>}
-          {last && <button type="button" class="btn wide" onClick={() => repeatWorkout(last)}>Repeat last: {liftNames(last)}</button>}
+          {routines.length > 0 && <ul class="rows">{routines.map((r) => <li key={r.id} class="line"><button type="button" class="grow plain" onClick={() => setEdit(r)}><b>{r.name}</b><small>{r.items.map((i) => exById(i.exerciseId).name).join(', ')}</small></button><button type="button" class={`btn small${r.id === next && mode !== 'app' ? '' : ' ghost'}`} onClick={() => startWorkout(r)}>{verb}<span class="sr"> {r.name}</span></button></li>)}</ul>}
+          {last && <button type="button" class={`btn wide${mode === 'app' ? ' ghost' : ''}`} onClick={() => repeatWorkout(last)}>{mode === 'after' ? 'Log again' : 'Repeat last'}: {liftNames(last)}</button>}
           {!routines.length && <Starters shut={log.length > 0}>{STARTERS.map((s) => <button type="button" key={s.name} class="line boxed" onClick={async () => { if (await save(s.routines.map((r, i) => ({ c: 'routines' as const, r: { ...r, id: uid(), order: i, updatedAt: 0 } })))) toast(`${s.name} added`); }}><span class="grow"><b>{s.name}</b><small>{s.blurb}. {s.routines.map((r) => r.name).join(', ')}.</small></span><Icon n="plus" size={18} /></button>)}</Starters>}
           {titles.length > 0 && <div class="note"><p>From your log: {titles.map(([n]) => n).join(', ')}. Keep {titles.length === 1 ? 'it' : 'them'} here to start with your last numbers filled in.</p><button type="button" class="link" onClick={async () => { const rs = titles.map(([, ws], i) => routineFrom(ws[0], routines.length + i)); if (await save(rs.map((r) => ({ c: 'routines' as const, r })))) toast(`${rs.length} ${rs.length === 1 ? 'workout' : 'workouts'} added`, () => save(rs.map((r) => ({ c: 'routines' as const, r: { ...r, deleted: true } })))); }}>Add {titles.length === 1 ? 'it' : `all ${titles.length}`}</button></div>}
-          <button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button>
+          <button type="button" class="btn ghost wide" onClick={() => startWorkout()}>{mode === 'after' ? 'Log something else' : 'Start an empty workout'}</button>
         </section><Week /><Away /></div>
         <section class="block"><div class="bh"><h2>Log</h2>{log.length > 0 && <button type="button" class="link" onClick={() => setImp(true)}>Import</button>}</div>
           <button type="button" class="link" onClick={() => setPast(true)}>Add a past workout</button>
@@ -70,8 +71,8 @@ const Starters = ({ shut, children }: { shut: boolean; children: ComponentChildr
 /** What a workout was, said by its lifts. */
 export const liftNames = (w: Workout) => { const xs = [...new Set(w.entries.map((e) => exById(e.exerciseId).name))]; return `${xs.slice(0, 2).join(', ')}${xs.length > 2 ? ` and ${xs.length - 2} more` : ''}`; };
 function PastSheet({ onClose }: { onClose: () => void }) {
-  const [at, setAt] = useState(`${addDays(day.value, -1)}T18:00`), ok = !!at && at <= now() && at >= '1990';
-  return <Sheet title="Add a past workout" onClose={onClose} foot={<button type="button" class="btn" disabled={!ok} onClick={() => { onClose(); pastWorkout(at); }}>Choose the lifts</button>}><p>Pick when it was, then add the lifts and sets you remember. The rest timer stays off.</p><Field label="When" error={at && at > now() ? 'That is still to come.' : null}>{(id) => <input id={id} type="datetime-local" max={now()} value={at} onChange={(e) => setAt(e.currentTarget.value.slice(0, 16))} />}</Field></Sheet>;
+  const [at, setAt] = useState(`${addDays(day.value, -1)}T18:00`), [which, setWhich] = useState(''), ok = !!at && at <= now() && at >= '1990', rs = data.value.routines.filter((r) => !r.deleted).sort((a, b) => a.order - b.order), r = rs.find((x) => x.id === which);
+  return <Sheet title="Add a past workout" onClose={onClose} foot={<button type="button" class="btn" disabled={!ok} onClick={() => { onClose(); startWorkout(r, at); }}>{r ? 'Fill in the sets' : 'Choose the lifts'}</button>}><p>Pick when it was, then add the lifts and sets you remember. The rest timer stays off.</p><Field label="When" error={at && at > now() ? 'That is still to come.' : null}>{(id) => <input id={id} type="datetime-local" max={now()} value={at} onChange={(e) => setAt(e.currentTarget.value.slice(0, 16))} />}</Field>{rs.length > 0 && <Field label="Which workout">{(id) => <select id={id} value={which} onChange={(e) => setWhich(e.currentTarget.value)}><option value="">Another one</option>{rs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}</Field>}</Sheet>;
 }
 /** The heaviest set by what it points to; plain order for lifts without a one-rep max. */
 export const topSet = (e: Entry): WorkSet | null => e.sets.filter(isWork).reduce<WorkSet | null>((m, s) => (!m || s.kg * (1 + s.reps / 30) > m.kg * (1 + m.reps / 30) || (s.kg === m.kg && s.reps > m.reps) ? s : m), null);

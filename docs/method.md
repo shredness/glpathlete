@@ -193,6 +193,13 @@ off and the week the log began in. It needs two such weeks. There is no target: 
 The one after the last, going round. If the same one was done on this weekday every time in the last four weeks, at least twice, it is that one, so
 a missed workout does not shift the week.
 
+## Where workouts are written down
+Asked once, before the log begins, and changed under You. It decides what comes first and never what is there.
+- **In another app:** importing leads on Today and under Training. Bring the whole file each time: a workout already here is not added twice.
+- **While training:** set by set, with the rest timer.
+- **Afterwards:** a workout opens with last time's numbers and no timer. "I did all" ticks every set that is filled in, warm-ups apart, and it can be undone.
+  Nothing counts until it is ticked. No length is recorded, because how long the typing took says nothing. A log begun before the question was asked works as "while training".
+
 ## Rest timer
 The screen stays on while a rest counts down, where the browser allows it, and is let go when it ends. A web app cannot ring on a locked phone,
 and the setting says so. If a rest ran out while you were away, the bar says how long ago.

@@ -26,6 +26,7 @@ import { go } from './route';
 import { liftNames, topSet } from './train';
 import { ArrangeSheet } from './arrange';
 import { endBreak, OffNote, sayBreak } from './away';
+import { ImportSheet } from './files';
 import { draft, exById, nextRoutine, repeatWorkout, setText, startWorkout } from './workout';
 
 /** The drugs behind the strip, in order, when there was more than one. */
@@ -91,10 +92,11 @@ export function Hero({ tall, onWeigh = () => go('today'), onAdd = () => go('pept
   if (!o || !drawable(o, g)) {
     const most = [...(o?.strength.lifts ?? [])].sort((a, b) => b.totalSessions - a.totalSessions)[0], n = most?.totalSessions ?? 0, kgs = d.body.some((b) => !b.deleted && b.kg), dosed = d.doses.some((x) => !x.deleted), plan = d.protocols.some((p) => !p.deleted);
     const win = o && firstWin(o), u2 = settings.value.weightUnit;
+    const app = settings.value.logging === 'app';
     const todo: [boolean, string, string, () => void][] = [
       [kgs, kgs ? 'Weighed in' : 'Weigh in', kgs ? 'Weigh in most days if you can: the line smooths the ups and downs' : 'Today’s weight becomes 100%', () => onWeigh?.()],
       [dosed, dosed ? 'First dose logged' : plan ? 'Log your first dose' : 'Add what you take', plan ? 'It is waiting under Doses' : 'Doses then show up on their day', () => (plan ? go('peptides') : onAdd?.())],
-      [n >= 4, n ? 'Do each lift on four days' : 'Do your first workout', `${n ? `${most!.exercise.name}: ${n} of 4 so far. ${n >= 2 ? 'Your starting point is set' : 'The next one sets your starting point'}` : 'Pick a ready-made one or bring your log from Hevy or Strong'}. After four, you see your strength line`, () => go('train')],
+      [n >= 4, n ? 'Do each lift on four days' : app ? 'Import your workouts' : settings.value.logging === 'after' ? 'Log your first workout' : 'Do your first workout', `${n ? `${most!.exercise.name}: ${n} of 4 so far. ${n >= 2 ? 'Your starting point is set' : 'The next one sets your starting point'}` : app ? 'From Hevy, Strong, Phoenix or a spreadsheet' : 'Pick a ready-made one or bring your log from Hevy or Strong'}. After four, you see your strength line`, () => go('train')],
     ];
     // a history longer than the first dose: the start is known, and only what comes after it is missing
     const set = todo.every(([ok]) => ok);
@@ -161,6 +163,7 @@ export function Today() {
   const [checkOn, setCheckOn] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [arrange, setArrange] = useState(false);
+  const [imp, setImp] = useState(false);
   const [more, setMore] = useState(false);
   const due = useMemo(() => dueOn(d.protocols, d.doses, t, clock.value), [d, t, clock.value]);
   const open = due.filter((x) => !x.dose && !x.missed);
@@ -215,7 +218,7 @@ export function Today() {
           {draft.value ? <p class="empty">{draft.value.name} is open. It waits in the bar below until you finish it.</p> : (<>
             {doneToday.map((w) => <button type="button" key={w.id} class="line" onClick={() => go(`log/${w.id}`)}><Icon n="check" /><span class="grow"><b>{w.name}</b><small>Done today: {w.entries.slice(0, 3).map((e) => { const s = topSet(e); return `${exById(e.exerciseId).name}${s ? ` ${setText(s, exById(e.exerciseId))}` : ''}`; }).join(', ')}</small></span><Icon n="next" size={18} /></button>)}
             {off && <OffNote b={off} />}{aside.map((b) => <p key={b.id} class="hint">{sayBreak(b, t)}. <button type="button" class="link" onClick={() => endBreak(b)}>Count {b.lifts!.length === 1 ? 'it' : 'them'} again</button></p>)}
-            {off ? <button type="button" class="btn ghost wide" onClick={() => go('train')}>Train anyway</button> : nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>Start {nextR.name}</button> : lastDone.length ? <><button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => repeatWorkout(lastDone[0])}>Repeat {liftNames(lastDone[0])}</button><button type="button" class="btn ghost wide" onClick={() => startWorkout()}>Start an empty workout</button></> : <button type="button" class="btn wide" onClick={() => go('train')}>Set up your training</button>}{usual && <p class="hint">{usual}</p>}{back && <p class="hint">You were off for {days(back, t)} days. Warnings about a drop wait until {fmtDay(addDays(back.to!, SETTLE), t)}, so a few lower sessions raise no alarm.</p>}{!off && !back && away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
+            {off ? <button type="button" class="btn ghost wide" onClick={() => go('train')}>Train anyway</button> : s.logging === 'app' ? <><button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => setImp(true)}>Import new workouts</button><button type="button" class="link" onClick={() => go('train')}>Log one here instead</button></> : nextR ? <button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => startWorkout(nextR)}>{s.logging === 'after' ? 'Log' : 'Start'} {nextR.name}</button> : lastDone.length ? <><button type="button" class={`btn wide${doneToday.length ? ' ghost' : ''}`} onClick={() => repeatWorkout(lastDone[0])}>{s.logging === 'after' ? 'Log' : 'Repeat'} {liftNames(lastDone[0])}</button><button type="button" class="btn ghost wide" onClick={() => startWorkout()}>{s.logging === 'after' ? 'Log something else' : 'Start an empty workout'}</button></> : <button type="button" class="btn wide" onClick={() => go('train')}>Set up your training</button>}{usual && <p class="hint">{usual}</p>}{back && <p class="hint">You were off for {days(back, t)} days. Warnings about a drop wait until {fmtDay(addDays(back.to!, SETTLE), t)}, so a few lower sessions raise no alarm.</p>}{!off && !back && away >= 21 && <p class="hint">{away} days since your last workout. Your numbers from then are filled in. If you start lighter on purpose, mark the workout easy and it stays out of your line.</p>}</>)}
         </section>;
   const checkin = (line || weighed) && <section class="block"><div class="bh"><h2>Check-in</h2></div>
           <button type="button" class="tiles" onClick={() => setCheck(true)}>
@@ -242,6 +245,7 @@ export function Today() {
         {rest.length > 0 && <section class="block span"><div class="bh"><h2>Worth knowing</h2></div>{rest.map((n) => <NoticeCard key={n.id} n={n} />)}{others.length > 2 && !more && <button type="button" class="btn ghost wide" onClick={() => setMore(true)}>Show {others.length - 2} more</button>}</section>}
       </div>
       {line && <p class="hint tail"><button type="button" class="link" onClick={() => setArrange(true)}>Arrange this page</button></p>}
+      {imp && <ImportSheet onClose={() => setImp(false)} />}
       {arrange && <ArrangeSheet onClose={() => setArrange(false)} />}
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
       {fill && <GapsSheet of={often} from={left} asked onClose={() => setFill(false)} />}

@@ -25,6 +25,7 @@ glpathlete records what you do. It does not recommend doses, and it is not medic
 - **Weight, pulse, protein and waist from an Apple Health export**, read on the device.
 - **Weight, resting pulse, sleep and HRV from your own Garmin data**, if you host the app yourself (below).
 - **One log on your phone and your computer**, if you host the app yourself (below).
+- **Fits where you log.** Say once whether you write workouts down in another app, here while you train, or here afterwards. That comes first, and the rest stays available.
 - **Workouts at a desk.** Enter goes from weight to reps, ticks the set and moves to the next one. Up and down move between sets.
 - **A summary to paste into an AI**, if you use one. The app has none in it and sends nothing.
 - **Your own rule for adding weight**, lift by lift, offered when you meet it, and a look back at each week without scores or streaks.
