@@ -20,8 +20,10 @@ export interface Schedule {
   /** 0 = Sunday */
   days: number[];
   times: string[];
-  /** days on, then days off, counted from the step's start */
-  cycle?: { on: number; off: number };
+  /** days on, then days off, counted from the step's start, or from a day of its own */
+  cycle?: { on: number; off: number; from?: Day };
+  /** where every n days is counted from, when that is not the step's start */
+  from?: Day;
 }
 
 /** A dose and schedule from a date. A dose change is a new step, so the past is never rewritten. */

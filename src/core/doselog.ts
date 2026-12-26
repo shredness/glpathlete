@@ -119,13 +119,14 @@ function doseCol(raw: string[]) {
 /** Longer than this without a dose, and a list is of something stopped. */
 const longGap = (p: Pick<Protocol, 'steps'>) => { const s = p.steps.at(-1)!.schedule; return Math.max(14, s.every === 'days' ? s.n * 2 : 0); };
 const first = (p: Protocol) => p.steps.reduce((a, s) => (s.from < a ? s.from : a), p.steps[0].from);
-export function importDoses(text: string, have: Protocol[], old: Dose[], today: Day, stampMs: number, order?: 'dmy' | 'mdy'): DoseImport {
+export function importDoses(text: string, have: Protocol[], old: Dose[], today: Day, stampMs: number, order?: 'dmy' | 'mdy', /** plans the file itself names in a column, and which ones here they are */ to?: Map<string, string[]>): DoseImport {
   const out: DoseImport = { protocols: [], doses: [], joined: [], odd: [], skipped: [] };
   const rows = parseCsv(text);
   if (rows.length < 2 || !isDoseLog(rows)) return out;
   const h = rows[0].map(key), find = (re: RegExp) => h.findIndex((x) => re.test(x));
   const dCol = [/^(date|day|datetime|timestamp)/, /date/, /^(taken|injected|administered|logged)/, /^time/].map(find).find((i) => i >= 0)!, tCol = h.findIndex((x, i) => i !== dCol && /^(time|clock)/.test(x));
   const aCol = doseCol(rows[0]), uCol = find(/^(unit|units|dose_unit|amount_unit)$/), nCol = [/^(peptide|medication|medicine|drug|compound|product|substance)/, /^(name|med|brand)/, /^(protocol|item|stack)(_name)?$/].map(find).find((i) => i >= 0) ?? -1, sCol = find(/site|location|where/), oCol = find(/^note|comment/), stCol = h.findIndex((x, i) => i !== dCol && /^(status|outcome|state|taken|skipped)$/.test(x)), rCol = find(/^reason/), hitCol = find(/^spot_reacted$/);
+  const pCol = to ? h.indexOf('plan') : -1;
   const ord = order ?? slashOrder(rows.slice(1).map((r) => r[dCol] ?? ''));
   const by = new Map<string, { name: string; list: Got[] }>();
   rows.slice(1).forEach((r, i) => {
@@ -138,14 +139,14 @@ export function importDoses(text: string, have: Protocol[], old: Dose[], today: 
     const name = (nCol >= 0 ? r[nCol] ?? '' : '').trim() || 'Imported doses', cell = r[aCol] ?? '';
     const got = readAmount(cell, rows[0][aCol] ?? '', uCol >= 0 ? r[uCol] ?? '' : '');
     if (!got) return bad(!cell.trim() ? 'No dose' : ambiguous(cell.replace(/[^\d.,]/g, '')) ? `${cell.trim()} is read differently from country to country` : 'No mg, mcg or IU with the dose');
-    const k = compoundOf(name)?.id ?? key(name), g = by.get(k) ?? { name, list: [] };
+    const k = (pCol >= 0 && r[pCol]) || (compoundOf(name)?.id ?? key(name)), g = by.get(k) ?? { name, list: [] };
     const cut = (c: number) => (c >= 0 ? (r[c] ?? '').trim().slice(0, 2000) || undefined : undefined);
     g.list.push({ at, v: got.v, unit: got.unit, site: sCol >= 0 ? siteOf(r[sCol] ?? '') : undefined, note: cut(oCol), reason: cut(rCol), skipped: h[stCol] === 'skipped' ? yes : no || /skip|miss|\bnot\b/.test(st), reacted: hitCol >= 0 && /^y/i.test(r[hitCol] ?? ''), row });
     by.set(k, g);
   });
   for (const [k, g] of by) {
     const c = compoundOf(g.name), id = `imp-${hash(k)}`;
-    const mine = have.filter((p) => !p.deleted && p.steps.length && (p.id === id || (c ? p.compoundId === c.id || compoundOf(p.name)?.id === c.id : key(p.name) === k))).sort((a, b) => first(a).localeCompare(first(b)));
+    const named = to?.get(k), mine = have.filter((p) => !p.deleted && p.steps.length && (named ? named.includes(p.id) : p.id === id || (c ? p.compoundId === c.id || compoundOf(p.name)?.id === c.id : key(p.name) === k))).sort((a, b) => first(a).localeCompare(first(b)));
     g.list.sort((a, b) => a.at.localeCompare(b.at));
     const there = old.filter((x) => !x.deleted && mine.some((m) => m.id === x.protocolId));
     /** the plan in force that day, a running one first; else the next one to begin; else none, and it becomes a plan of its own */

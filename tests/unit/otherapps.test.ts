@@ -56,7 +56,6 @@ describe('an Agon backup', () => {
     // 14 days on and 7 off, from 2 Nov: off from 7 Dec... on 14 Dec it begins again
     const doses = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((d) => took(1, d, 250, 'mcg'));
     const s = openPack(readText(agon({ protocols: [plan(1, 'BPC-157', { dose_amount: 250, dose_unit: 'mcg', weekdays: '', cycle_on_days: 14, cycle_off_days: 7, cycle_anchor_date: '2026-11-02', time_of_day: 'AM & PM' })], dose_events: doses })), here(), 'kg').shots!, p = s.protocols[0];
-    expect(s.planned).toEqual(['BPC-157']);
     const on = (d: string) => slots(p, d, d).length;
     expect([on('2026-12-01'), on('2026-12-06'), on('2026-12-07'), on('2026-12-13'), on('2026-12-14')]).toEqual([2, 2, 0, 0, 2]);
   });

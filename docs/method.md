@@ -92,9 +92,12 @@ An AI may still ignore them. Your notes are left out, and the whole text is on s
   has no set weight, only the highest force measured, so it goes under a lift of its own ("Bench press (Echo)") and is never compared with the other kind.
 - **Agon** stores the whole load. A bar comes in whole, a pair of dumbbells as one of them, and a bodyweight lift as what was added to the
   body or taken off it. Supplements stay behind.
+- **Agon's plans** (`src/core/agonstack.ts`) are due here on the days Agon has them due; a test compares the two rules over 400 invented plans. Days on and off, and every so many days, are counted from Agon's own dates (`cycle.from` and `from` in a schedule). An end date there is the first day without a dose. Rows of one family or one name are steps of one plan, with a pause between runs; rows that run at the same time stay separate plans, unless they only share out the days of the week. Within a row, a dose logged twice in a row that is over 5% from the planned one is a step of its own. Nothing before the first logged dose counts as missed.
+- **Agon's stock**: what is left over the size of one is the number of vials, and the remainder is the open one, opened on the day the doses logged from it add up to what is gone. Capsules use the strength on the item, and sprays the planned dose over the sprays it takes. An item in mg whose dose is 500 times the plan is read as mcg, and the person is told. An item with no plan is kept as something taken when needed.
+- **Importing an Agon backup again** replaces what the last import brought and nobody has changed since (it still has that import's time on it). A plan, dose or vial changed or used here stays.
 - A plan written down in the file beats one worked out from the doses. A plan with no doses starts today, in step with its days on and off, so
   nothing before it counts as missed. A vial comes with what is left in it and no use-within date, because the file has none.
-- What is already here is never changed by any of this, and the same file twice adds nothing.
+- Apart from an Agon backup that corrects an earlier one, what is already here is never changed by any of this, and the same file twice adds nothing.
 
 A lift with more on the bar than ever before that week is shown as that, whatever the estimate says.
 
