@@ -8,7 +8,7 @@ import { isRunning } from '../core/schedule';
 import { dropped, lighterBody, reading, RECENT_DAYS, verdictOf, type LiftReport } from '../core/strength';
 import { CM_PER_IN, fromKg, num, showDose, withKg } from '../core/units';
 import { data, day, setSettings, settings, view } from '../store';
-import { Icon } from './bits';
+import { Body, Icon } from './bits';
 import { LineChart } from './charts';
 import { arg, go } from './route';
 import { explain, tone, verdictText } from './train';
@@ -66,11 +66,11 @@ export function Progress() {
       {begun ? <Hero tall /> : <section class="hero start"><svg class="dream" viewBox="0 0 340 74" aria-hidden="true"><path d="M0 22C60 20 90 26 150 21S270 17 340 14L340 62C280 58 220 48 150 38S50 26 0 22Z" /><path class="a" d="M0 22C60 20 90 26 150 21S270 17 340 14" /><path class="b" d="M0 22C50 26 80 28 150 38S280 58 340 62" /></svg><p>Your strength and your weight will be drawn here, from the same start. Under them: each lift against its first weeks, what happened on each dose, and a look back at every week.</p><button type="button" class="btn" onClick={() => go('today')}>See what is next on Today</button></section>}
         {lifts.length > 0 && <section class="block" id="lifts"><div class="bh"><h2>{rested ? `Your lifts on ${fmtDay(rested.asOf, t)}` : 'Your lifts'}</h2></div>
           {rested && <p class="hint">The last session that counts. This is where they stood then, and it moves again after two sessions.</p>}
-          <ul class="lifts">{shown.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><span class="lname"><b>{l.exercise.name}</b><small>{explain(l, true)}{lately(l)}{aside(l)}</small></span>
+          <ul class="lifts">{shown.map((l) => <li key={l.exercise.id}><button type="button" onClick={() => go(`lift/${l.exercise.id}`)}><Body area={l.exercise.area} /><span class="lname"><b>{l.exercise.name}</b><small>{explain(l, true)}{lately(l)}{aside(l)}</small></span>
             <span class={`dev ${tone(l)}`} aria-hidden="true">{Math.round((l.ratio! - 1) * 100) !== 0 && <i style={l.ratio! >= 1 ? { left: '50%', width: `${((l.ratio! - 1) / maxDev) * 50}%` } : { right: '50%', width: `${((1 - l.ratio!) / maxDev) * 50}%` }} />}</span>
             <span class={`lv ${tone(l)}`}><b>{lighterBody(l) ? (l.light === 'near' ? 'About even' : repsUp(l) > 0 ? `+${repsUp(l)} ${repsUp(l) === 1 ? 'rep' : 'reps'}` : 'Same reps') : pct(l.ratio!)}</b><small>{lighterBody(l) ? 'with less of you' : verdictText(l)}</small></span></button></li>)}</ul>
           {still.length > 3 && <button type="button" class="link" onClick={() => setStill(!still_)} aria-expanded={still_}>{still_ ? 'Show only what moved' : `${shown.length ? '' : 'All '}${still.length} holding`}</button>}{' '}
-          {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}
+          {unknown.length > 0 && <><button type="button" class="link" onClick={() => setAll(!allLifts)} aria-expanded={allLifts}>{allLifts ? 'Hide' : 'Show'} {unknown.length} without a result</button>{allLifts && <ul class="rows">{unknown.map((l) => <li key={l.exercise.id}><button type="button" class="line" onClick={() => go(`lift/${l.exercise.id}`)}><Body area={l.exercise.area} /><span class="grow"><b>{l.exercise.name}</b><small>{l.why}</small></span><Icon n="next" size={18} /></button></li>)}</ul>}</>}
           {known.length > 0 && <p class="hint">Your best of {rested ? `the ${RECENT_DAYS} days before that` : `the last ${RECENT_DAYS} days`} against your first weeks. Lowest first.</p>}
         </section>}
       {(begun || rows.length > 0) && <section class="block"><div class="bh"><h2>While on each dose</h2>{choices.length > 1 && <select aria-label="Compare by" class="small" value={p?.id} onChange={(e) => setSettings({ mainProtocolId: e.currentTarget.value })}>{choices.map((c) => <option key={c.id} value={c.id}>{c.name}{isRunning(c, t) ? '' : ' (stopped)'}</option>)}</select>}</div>

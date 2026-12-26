@@ -5,19 +5,9 @@ import { storage } from '../store';
 import { openSheet } from './route';
 import { ambiguous, parseNum } from '../core/units';
 
-const PATHS: Record<string, string> = {
-  today: 'M4 6.5h16M4 12h10M4 17.5h7M16 16.5l2 2 3.5-4',
-  train: 'M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12',
-  vial: 'M8 3h8M9 3v4.5L7.5 10v9A2 2 0 0 0 9.5 21h5a2 2 0 0 0 2-2v-9L15 7.500V3M7.5 14h9',
-  progress: 'M4 5c5 0 7 1 16 0M4 5c5 3 8 8 16 13M20 5v13',
-  you: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.500c.8-4 3.8-6 7.5-6s6.7 2 7.5 6',
-  plus: 'M12 5v14M5 12h14', check: 'M5 12.500l4.5 4.500L19 7.5', x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
-  more: 'M5 12h.01M12 12h.01M19 12h.01', alert: 'M12 8v5M12 16.500v.01M12 3l9.5 17h-19Z', star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.500L4 9.700l5.6-.700Z',
-  clock: 'M12 7v5l3.5 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13', up: 'M12 19V5M6 11l6-6 6 6', edit: 'M4 20l1-4L16.5 4.500l3 3L8 19Z',
-};
-export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => (
-  <svg class="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'more' ? 3 : 1.9} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
-);
+import { Icon } from './icons';
+
+export { Body, Icon } from './icons';
 
 /** Moves a screen reader and the keyboard to the top of the screen that is now showing. */
 export const focusHead = () => { const h = document.querySelector<HTMLElement>('main h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
@@ -116,13 +106,13 @@ export function Num({ value, onChange, id, label, unit, placeholder, describedBy
   );
 }
 
-export function Seg<T extends string>({ value, options, onChange, label, show }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void; label: string; /** print the label above, where the options alone do not explain themselves */ show?: boolean }) {
+export function Seg<T extends string>({ value, options, onChange, label, show }: { value: T; options: { v: T; l: string; i?: string }[]; onChange: (v: T) => void; label: string; /** print the label above, where the options alone do not explain themselves */ show?: boolean }) {
   const name = useId();
   return (<>
     {show && <p class="seglabel" aria-hidden="true">{label}</p>}
     <div class="seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <label key={o.v} class={o.v === value ? 'on' : ''}><input type="radio" name={name} checked={o.v === value} onChange={() => onChange(o.v)} /><span>{o.l}</span></label>
+        <label key={o.v} class={o.v === value ? 'on' : ''}><input type="radio" name={name} checked={o.v === value} onChange={() => onChange(o.v)} />{o.i && <Icon n={o.i} size={20} />}<span>{o.l}</span></label>
       ))}
     </div>
   </>);

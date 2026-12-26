@@ -106,7 +106,7 @@ function when(s: string, ord: 'dmy' | 'mdy' | null) {
 /** Is this a list of doses? It needs a date, and an amount under a name that means one. */
 export function isDoseLog(rows: string[][]): boolean {
   const h = (rows[0] ?? []).map(key);
-  return h.some((x) => /^(date|day|time|timestamp|datetime|taken|injected|administered)/.test(x)) && doseCol(rows[0] ?? []) >= 0 && !h.some((x) => /^(reps|exercise)/.test(x));
+  return h.some((x) => /^(date|day|time|timestamp|datetime|taken|injected|administered|logged)/.test(x)) && doseCol(rows[0] ?? []) >= 0 && !h.some((x) => /^(reps|exercise)/.test(x));
 }
 function doseCol(raw: string[]) {
   const h = raw.map(key);
@@ -124,8 +124,8 @@ export function importDoses(text: string, have: Protocol[], old: Dose[], today: 
   const rows = parseCsv(text);
   if (rows.length < 2 || !isDoseLog(rows)) return out;
   const h = rows[0].map(key), find = (re: RegExp) => h.findIndex((x) => re.test(x));
-  const dCol = [/^(date|day|datetime|timestamp)/, /date/, /^(taken|injected|administered)/, /^time/].map(find).find((i) => i >= 0)!, tCol = h.findIndex((x, i) => i !== dCol && /^(time|clock)/.test(x));
-  const aCol = doseCol(rows[0]), uCol = find(/^(unit|units|dose_unit|amount_unit)$/), nCol = find(/^(peptide|medication|medicine|drug|compound|product|name|med|substance|brand)/), sCol = find(/site|location|where/), oCol = find(/^note|comment/), stCol = h.findIndex((x, i) => i !== dCol && /^(status|outcome|state|taken|skipped)$/.test(x)), rCol = find(/^reason/), hitCol = find(/^spot_reacted$/);
+  const dCol = [/^(date|day|datetime|timestamp)/, /date/, /^(taken|injected|administered|logged)/, /^time/].map(find).find((i) => i >= 0)!, tCol = h.findIndex((x, i) => i !== dCol && /^(time|clock)/.test(x));
+  const aCol = doseCol(rows[0]), uCol = find(/^(unit|units|dose_unit|amount_unit)$/), nCol = [/^(peptide|medication|medicine|drug|compound|product|substance)/, /^(name|med|brand)/, /^(protocol|item|stack)(_name)?$/].map(find).find((i) => i >= 0) ?? -1, sCol = find(/site|location|where/), oCol = find(/^note|comment/), stCol = h.findIndex((x, i) => i !== dCol && /^(status|outcome|state|taken|skipped)$/.test(x)), rCol = find(/^reason/), hitCol = find(/^spot_reacted$/);
   const ord = order ?? slashOrder(rows.slice(1).map((r) => r[dCol] ?? ''));
   const by = new Map<string, { name: string; list: Got[] }>();
   rows.slice(1).forEach((r, i) => {

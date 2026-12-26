@@ -1,3 +1,5 @@
+<img src="public/icon-192.png" width="96" height="96" alt="Two runners over a shield">
+
 # glpathlete
 
 A strength tracker for people who lift and use peptides. It answers one question:
@@ -12,11 +14,13 @@ glpathlete records what you do. It does not recommend doses, and it is not medic
 - **The gap.** Strength and bodyweight on one chart, both as a share of where you started, with your doses underneath.
 - **Dose by dose.** What every lift, your weight, protein and side effects did on each dose, and a check two weeks after a change.
 - **Then and now.** Sets you matched or beat with less of you to do it.
-- **Training.** Last time's numbers filled in, supersets, drop sets, holds, plates for each side, notes, rest timer with a sound, reps left in the tank, easy sessions. Imports Hevy and Strong.
+- **Training.** Last time's numbers filled in, supersets, drop sets, holds, plates for each side, notes, rest timer with a sound, reps left in the tank, easy sessions. Imports Hevy, Strong and Project Phoenix.
 - **Doses.** Dated dose changes, late and skipped doses, cycles, site rotation, estimated level for compounds with a published human half-life.
 - **Mixing.** Units to draw on a drawn syringe, worked forwards or backwards, with a stop when a dose is far from your last one.
 - **Vials.** Count down as you log, with a run-out date.
 - **Days after your shot.** Which days your sessions run flat, when your log can support an answer.
+- **Moving in.** Workouts, weigh-ins, doses, plans and vials from an Agon backup; doses from PepPedia or any other CSV or Excel list, asking which column is which when it has to.
+- **At home on Android.** Installs from Chrome with its own icon, long-press shortcuts, and other apps can share a file straight to it.
 - **Weight, pulse, protein and waist from an Apple Health export**, read on the device.
 - **Your own rule for adding weight**, lift by lift, offered when you meet it, and a look back at each week without scores or streaks.
 - **A one-page report** for whoever prescribes for you, calendar reminders, CSV exports, and a backup file you can lock.
@@ -31,6 +35,7 @@ npm run dev        # http://localhost:5173
 npm run check      # types, unit tests, copy rules
 npm run build      # static files in dist/
 npm run e2e        # browser tests against dist/
+node scripts/icons.mjs   # redraws the icons from art/emblem.png, after a build
 ```
 `dist/` is plain static files with relative paths, so any static host over HTTPS will do. The browser needs
 HTTPS (or localhost) for the offline copy and for locked backups.

@@ -1,7 +1,7 @@
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useErrorBoundary, useRef } from 'preact/hooks';
 import './style.css';
-import { boot, data, day, eraseAll, ready, settings, storage } from './store';
+import { boot, data, day, eraseAll, ready, setSettings, settings, storage } from './store';
 import { barHeight, ask, AskSheet, clearToasts, download, focusHead, Icon, KEPT, LOST, toast, Toasts } from './ui/bits';
 import { Peptides, ProtocolPage } from './ui/protocol';
 import { Progress } from './ui/progress';
@@ -12,6 +12,9 @@ import { LiftPage, LogPage, Train } from './ui/train';
 import { Welcome } from './ui/welcome';
 import { bootDraft, draft, retrySave, WorkoutPage } from './ui/workout';
 import { Method, You } from './ui/you';
+import { wantCheck } from './ui/checkin';
+import { ImportSheet } from './ui/files';
+import { readWanted, shared, wanted } from './ui/install';
 import { applyUpdate, waiting, watchForUpdates } from './update';
 
 const TABS = [['today', 'Today', 'today'], ['train', 'Train', 'train'], ['peptides', 'Peptides', 'vial'], ['progress', 'Progress', 'progress'], ['you', 'You', 'you']] as const;
@@ -38,14 +41,16 @@ function App() {
     clearToasts();
     if (!document.querySelector('dialog[open]')) focusHead();
   }, [at, ready.value, s.onboarded]);
+  useEffect(() => { if (!s.onboarded || !wanted.value) return; if (wanted.value === 'dose') return go('today'); if (wanted.value === 'check') wantCheck.value = true; go(wanted.value === 'train' ? 'train' : 'today'); wanted.value = null; }, [wanted.value, ready.value, s.onboarded]);
   if (!ready.value) return <div class="loading" />;
   if (storage.value === 'unread') return <main><div class="pagetitle"><h1>Your log did not open</h1></div><p>It is still on this device, and nothing has been changed. Close any other tab of this app, then try again. If that does not help, restart the browser.</p><button type="button" class="btn" onClick={() => location.reload()}>Try again</button></main>;
-  if (!s.onboarded) return <>{storage.value === 'memory' && <div class="strip bad" role="alert"><span>{NOSTORE}</span></div>}<Welcome /><Toasts /></>;
+  const incoming = shared.value && <ImportSheet file={shared.value} onClose={() => { shared.value = null; }} onDone={s.onboarded ? undefined : () => void setSettings({ onboarded: true })} />;
+  if (!s.onboarded) return <>{storage.value === 'memory' && <div class="strip bad" role="alert"><span>{NOSTORE}</span></div>}<Welcome />{incoming}<Toasts /></>;
   const tab = HOME[pg] ?? pg;
   const view = pg === 'train' ? <Train /> : pg === 'workout' ? <WorkoutPage /> : pg === 'log' ? <LogPage key={arg.value} /> : pg === 'lift' ? <LiftPage key={arg.value} /> : pg === 'peptides' ? <Peptides /> : pg === 'protocol' ? <ProtocolPage key={arg.value} /> : pg === 'progress' ? <Progress /> : pg === 'report' ? <Report /> : pg === 'you' ? <You /> : pg === 'method' ? <Method /> : <Today />;
   return (
     <div class="shell">
-      <nav aria-label="Main"><p class="brand">glpathlete</p>{TABS.map(([id, l, i]) => <button type="button" key={id} aria-current={tab === id || (id === 'today' && !TABS.some((x) => x[0] === tab)) ? 'page' : undefined} onClick={() => go(id)}><Icon n={i} size={24} /><span>{l}</span></button>)}</nav>
+      <nav aria-label="Main"><p class="brand"><img src="./icon-192.png" width="38" height="38" alt="" />glpathlete</p>{TABS.map(([id, l, i]) => <button type="button" key={id} aria-current={tab === id || (id === 'today' && !TABS.some((x) => x[0] === tab)) ? 'page' : undefined} onClick={() => go(id)}><Icon n={i} size={24} /><span>{l}</span></button>)}</nav>
       <div class="page">
         {s.sample && <div class="strip" role="region" aria-label="Sample data"><span>Sample data for an invented lifter.</span><button type="button" onClick={() => ask({ title: 'Start your own log?', body: 'The sample data goes, and so does anything you logged while looking around.', yes: 'Start fresh', run: async () => { const { weightUnit, lengthUnit, tested, theme } = settings.value; if (await eraseAll({ weightUnit, lengthUnit, tested, theme, onboarded: true })) go('today'); else toast(KEPT); } })}>Start my own</button></div>}
         {storage.value !== 'ok' && <div class="strip bad" role="alert"><span>{storage.value === 'full' ? 'The last change was not saved. This device may be out of space. Free some, then try again.' : storage.value === 'lost' ? `The last change was not saved. ${LOST}` : NOSTORE}</span>{(storage.value === 'full' || storage.value === 'lost') && <button type="button" onClick={() => void retrySave()}>Try again</button>}{storage.value === 'lost' && <button type="button" onClick={() => location.reload()}>Reload</button>}</div>}
@@ -53,11 +58,11 @@ function App() {
         <Guard key={pg}>{view}</Guard>
       </div>
       {draft.value && pg !== 'workout' && <div ref={barHeight} class="restbar openbar"><button type="button" onClick={() => go('workout')}><span>{draft.value.name}<small>{(() => { const x = draft.value!.entries.flatMap((e) => e.sets); return `${x.filter((s) => s.done).length} of ${x.length} sets done`; })()}</small></span><b>Continue</b></button></div>}
-      <AskSheet /><Toasts />
+      {incoming}<AskSheet /><Toasts />
     </div>
   );
 }
-void boot().then(bootDraft);
+void boot().then(bootDraft).then(readWanted);
 const root = document.getElementById('app')!;
 root.replaceChildren();
 render(<App />, root);

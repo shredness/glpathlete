@@ -16,7 +16,7 @@ import { Checks, DoseSheet, GapsSheet, SiteMap, Syringe, type DoseTarget } from 
 import { CalendarSheet } from './files';
 import { arg, go } from './route';
 
-const ROUTES: { v: Route; l: string }[] = [{ v: 'injection', l: 'Injection' }, { v: 'nasal', l: 'Nasal' }, { v: 'oral', l: 'Oral' }, { v: 'topical', l: 'Topical' }];
+const ROUTES: { v: Route; l: string; i: string }[] = [{ v: 'injection', l: 'Injection', i: 'injection' }, { v: 'nasal', l: 'Nasal', i: 'nasal' }, { v: 'oral', l: 'Oral', i: 'oral' }, { v: 'topical', l: 'Topical', i: 'topical' }];
 const UNITS: { v: DoseUnit; l: string }[] = [{ v: 'mg', l: 'mg' }, { v: 'mcg', l: 'mcg' }, { v: 'IU', l: 'IU' }];
 const blank = (): Schedule => ({ every: 'days', n: 7, days: [], times: ['08:00'] });
 const DAYS = [1, 2, 3, 4, 5, 6, 0], DL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -385,7 +385,7 @@ export function VialSheet({ p, vial, onClose, onMix }: { p: Protocol; vial?: Via
   const miss = (bad: boolean, text: string) => (tried && bad ? text : null);
   return (
     <Sheet title={vial ? `Edit ${word}${single ? 's' : ''}` : form ? `Add ${p.name} ${word}s` : `Add ${p.name}`} onClose={onClose} foot={!form ? undefined : vial ? <button type="button" class="btn" disabled={busy} onClick={() => submit()}>Save changes</button> : single ? <button type="button" class="btn" disabled={busy} onClick={() => submit()}>Add pens</button> : <><button type="button" class="btn ghost" disabled={busy} onClick={() => submit()}>Add sealed</button><button type="button" class="btn" disabled={busy} onClick={() => submit('open')}>Add and {needsMix(p.route, made) ? 'mix' : 'open'} one</button></>}>
-      {wet && !vial && (form ? <Seg show label="How it comes" value={form} onChange={(v) => setForm(v)} options={formsFor(p.route)} /> : <fieldset><legend>How does it come?</legend><ul class="rows pick">{formsFor(p.route).map((o) => <li key={o.v}><button type="button" class="line" onClick={() => setForm(o.v)}><span class="grow"><b>{o.l}</b><small>{o.hint}</small></span><Icon n="next" size={18} /></button></li>)}</ul></fieldset>)}
+      {wet && !vial && (form ? <Seg show label="How it comes" value={form} onChange={(v) => setForm(v)} options={formsFor(p.route)} /> : <fieldset><legend>How does it come?</legend><ul class="rows pick">{formsFor(p.route).map((o) => <li key={o.v}><button type="button" class="line" onClick={() => setForm(o.v)}><span class="ico"><Icon n={o.v === 'pen' ? 'pen' : o.v === 'ready' ? (p.route === 'nasal' ? 'nasal' : 'vial') : 'powder'} /></span><span class="grow"><b>{o.l}</b><small>{o.hint}</small></span><Icon n="next" size={18} /></button></li>)}</ul></fieldset>)}
       {form && <>
         {form === 'pen' && !vial && <Seg show label="Each pen" value={pen} onChange={(v) => setPen(v)} options={[{ v: 'single', l: 'Holds one dose' }, { v: 'dial', l: 'Is set to a dose' }]} />}
         {counted && <><div class="two"><Field label={single ? 'In each pen' : 'In each capsule'} error={miss(!each, 'Enter what is printed on it.')}>{(id, h) => <Num id={id} describedBy={h} value={each} onChange={(v) => set({ each: v ?? undefined })} big />}</Field>{unitSeg}</div>

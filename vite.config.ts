@@ -9,7 +9,9 @@ const serviceWorker = (): Plugin => ({
   apply: 'build',
   generateBundle(_, bundle) {
     const pub = readdirSync('public').filter((f) => !f.startsWith('.'));
-    const files = ['./', ...Object.keys(bundle).filter((f) => f !== 'index.html'), ...pub];
+    // the store pictures are only for the install box
+    const kept = pub.filter((f) => !f.startsWith('shot-'));
+    const files = ['./', ...Object.keys(bundle).filter((f) => f !== 'index.html'), ...kept];
     const h = createHash('sha256');
     for (const [k, v] of Object.entries(bundle)) h.update(k).update(v.type === 'asset' ? v.source : v.code);
     for (const f of pub) h.update(readFileSync(`public/${f}`));

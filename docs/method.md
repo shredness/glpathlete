@@ -73,6 +73,16 @@ sessions. The weight change needs a weigh-in within four days of both ends. Ther
 Weight is the first reading of a day. Resting pulse is the last. Protein is added up within one app and never across two, and the
 larger total counts, because two apps often hold the same meals. A day that was typed by hand keeps what was typed.
 
+### From other apps
+- **Project Phoenix** keeps each set on its own and gives the weight on one cable. Sets with 45 minutes or less between them are one
+  workout, and the weight is multiplied by the cables used, two where the file does not say. Warm-up reps are left out. An Echo set
+  has no set weight, only the highest force measured, so it goes under a lift of its own ("Bench press (Echo)") and is never compared with the other kind.
+- **Agon** stores the whole load. A bar comes in whole, a pair of dumbbells as one of them, and a bodyweight lift as what was added to the
+  body or taken off it. Supplements stay behind.
+- A plan written down in the file beats one worked out from the doses. A plan with no doses starts today, in step with its days on and off, so
+  nothing before it counts as missed. A vial comes with what is left in it and no use-within date, because the file has none.
+- What is already here is never changed by any of this, and the same file twice adds nothing.
+
 A lift with more on the bar than ever before that week is shown as that, whatever the estimate says.
 
 ### Your rule for adding weight

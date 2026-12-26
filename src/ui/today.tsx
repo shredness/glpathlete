@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { readParts, type Placed } from '../core/layout';
 import { addDays, daysBetween, fmtTime, now, relDay, WEEKDAYS, weekday, fmtDay } from '../core/dates';
 import { effectName, weighIns } from '../core/body';
@@ -19,6 +19,7 @@ import { Cap, Icon, Link, refocus, toast } from './bits';
 import { GapChart } from './charts';
 import { CheckIn, wantCheck } from './checkin';
 import { DoseSheet, GapsSheet, LogAll, type DoseTarget } from './dose';
+import { wanted } from './install';
 import { KeepCard, keepShown } from './keep';
 import { ProtocolEditor } from './protocol';
 import { go } from './route';
@@ -163,6 +164,8 @@ export function Today() {
   const [more, setMore] = useState(false);
   const due = useMemo(() => dueOn(d.protocols, d.doses, t, clock.value), [d, t, clock.value]);
   const open = due.filter((x) => !x.dose && !x.missed);
+  // a long press on the icon, "Log a dose": straight to the one that is due
+  useEffect(() => { if (wanted.value !== 'dose') return; wanted.value = null; if (open.length > 1) setAll(true); else if (open[0]) setDose({ protocol: open[0].protocol, slot: open[0].slot }); }, [wanted.value]);
   const [all, setAll] = useState(false);
   const [fill, setFill] = useState(false);
   // a weekly dose asks for itself in the list; these are the daily ones, gone by morning

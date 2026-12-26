@@ -11,7 +11,7 @@ import { e1rm, isWork, lastLike, reading, records, sessionMap, weightOn } from '
 import type { Entry, Exercise, LiftKind, Routine, Workout, WorkSet } from '../core/types';
 import { fromKg, num, showKg, toKg, withKg } from '../core/units';
 import { data, day, loadDraft, put, remove, saveDraft, setSettings, settings, uid, view, whenDraftChanges } from '../store';
-import { ask, barHeight, Field, Icon, Num, Seg, Sheet, Switch, toast } from './bits';
+import { ask, barHeight, Body, Field, Icon, Num, Seg, Sheet, Switch, toast } from './bits';
 import { go } from './route';
 
 export const draft = signal<Workout | null>(null);
@@ -133,7 +133,7 @@ export function ExercisePicker({ onPick, onClose, skip = [], title = 'Add exerci
   return (
     <Sheet title={title} onClose={onClose}>
       <input class="search" type="search" placeholder="Search" aria-label="Search exercises" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-      <ul class="rows pick">{hits.slice(0, 80).map((e) => <li key={e.id}><button type="button" class="line" onClick={() => onPick(e.id)}><span class="grow"><b>{e.name}</b><small>{e.area}{used.get(e.id) ? `, ${used.get(e.id)} ${used.get(e.id) === 1 ? 'session' : 'sessions'}` : ''}</small></span><Icon n="plus" size={18} /></button></li>)}</ul>
+      <ul class="rows pick">{hits.slice(0, 80).map((e) => <li key={e.id}><button type="button" class="line" onClick={() => onPick(e.id)}><Body area={e.area} /><span class="grow"><b>{e.name}</b><small>{e.area}{used.get(e.id) ? `, ${used.get(e.id)} ${used.get(e.id) === 1 ? 'session' : 'sessions'}` : ''}</small></span><Icon n="plus" size={18} /></button></li>)}</ul>
       {!hits.length && <p class="empty">Nothing called “{q}”.</p>}
       <button type="button" class="btn ghost wide" onClick={() => setNeu({ name: q, area: 'Other', kind: 'weight' })}>Make a new exercise</button>
     </Sheet>
