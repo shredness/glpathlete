@@ -1,4 +1,4 @@
-import { expect, sane, seed, tab, test } from './help';
+import { expect, sane, seed, stored, tab, test } from './help';
 
 const ex = (id: string, name: string) => ({ id, updatedAt: 1, name, area: 'Other', kind: 'weight' });
 const set = { kg: 24, reps: 8, done: true };
@@ -40,6 +40,7 @@ test('a helping muscle gets half a set, beside the direct ones, and the person d
   if (process.env.SHOT) await page.getByRole('group', { name: 'Also works' }).screenshot({ path: `${process.env.SHOT}-lift-${test.info().project.name}.png` });
   await chip('Triceps').click();
   await expect(chip('Triceps')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => (await stored(page, 'exercises', 'bench'))?.helps).toEqual(['Shoulders']);
   await page.reload(); await expect(chip('Triceps')).toHaveAttribute('aria-pressed', 'false');
   await tab(page, 'Train');
   await expect(row('Triceps')).toHaveText(/4\.5 with help$/);
