@@ -4,7 +4,7 @@ import { hoursBetween, addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday
 import { partsOf, APPROVAL_WORD, CHECKED, compound, PILLS, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
-import { adherence, answered, FILLED, inOrder, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, type Standing, stepNear, stepOn } from '../core/schedule';
+import { adherence, answered, cycleEnd, FILLED, inOrder, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, type Standing, stepNear, stepOn } from '../core/schedule';
 import { lookOf, holder, holders, needsMix, plan, portion, vialName } from '../core/portion';
 import { reactions, siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
@@ -582,12 +582,15 @@ export function Peptides() {
   const [add, setAdd] = useState(false);
   const [mix, setMix] = useState(false);
   const all = useMemo(() => inOrder(d.protocols, d.doses, t), [d.protocols, d.doses, t]), is = (s: Standing['state']) => all.filter((x) => x.state === s), live = is('running'), ahead = is('upcoming'), ended = is('stopped').map((x) => x.p);
-  const when = (x: Standing) => (x.state === 'running' ? x.next && (relDay(x.next.day, t) === 'today' ? 'Due today' : `Next ${relDay(x.next.day, t)}`) : x.next ? `${x.again ? 'Resumes' : 'Starts'} ${relDay(x.next.day, t)}` : `Starts ${relDay(sortedSteps(x.p)[0].from, t)}`);
+  const when = (x: Standing) => (x.state === 'running' ? x.next && (relDay(x.next.day, t) === 'today' ? 'Next dose today' : `Next dose ${relDay(x.next.day, t)}`) : x.next ? `${x.again ? 'Resumes' : 'Starts'} ${relDay(x.next.day, t)}` : `Starts ${relDay(sortedSteps(x.p)[0].from, t)}`);
   const shelf = (xs: Standing[]) => <ul class="shelf">{xs.map((x) => {
     const p = x.p, s = x.state === 'upcoming' && x.next ? x.next.step : stepNear(p, t), v = shownVial(p, d.vials, d.doses), l = v ? left(v, d.doses) : 0, sup = supply(p, d.vials, d.doses, t);
+    // what is on its way shows the end of the cycle it goes into
+    const end = cycleEnd(p, x.state === 'upcoming' && x.next ? x.next.day : t), sealed = !!v && vialState(v) === 'sealed';
+    const stock = !sup?.runsOut ? null : sup.daysLeft! <= 0 ? 'Out of stock' : !sup.doses ? (sup.wasted ? 'Stock expires before the next dose' : 'Not enough for the next dose') : `Stock runs out after ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`;
     return <li key={p.id}><button type="button" onClick={() => go(`protocol/${p.id}`)}>
       <Art v={v} p={p} l={l} w={42} />
-      <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{[when(x), v && vialState(v) === 'sealed' ? 'not opened yet' : null, sup?.runsOut ? (sup.daysLeft! <= 0 ? 'out of stock' : !sup.doses ? 'not enough for it' : `lasts until ${fmtDay(sup.lastCovered ?? sup.runsOut, t)}`) : null].filter(Boolean).join(', ')}</small></span><Icon n="next" size={18} /></button></li>;
+      <span class="grow"><b>{p.name}</b><span>{showDose(s.amount, p.unit)}, {midSchedule(s.schedule)}</span><small>{when(x)}</small>{end && <small>{end.plan ? 'Plan' : 'Cycle'} ends {relDay(end.day, t)}</small>}{(stock || sealed) && <small>{stock ?? 'Not opened yet'}{stock && sealed ? ', not opened yet' : ''}</small>}</span><Icon n="next" size={18} /></button></li>;
   })}</ul>;
   return (
     <main>

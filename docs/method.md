@@ -220,6 +220,10 @@ What is running comes first, by its next dose. Then what is upcoming, by the day
 Shorter time off, such as weekends, is part of a running plan. What is over comes last, the latest first. The same order is used on Peptides, where a peptide is picked on Progress, in the report and in
 the summary for an AI. Today goes by the hour a dose is due.
 
+Each one says three things, in the order they are asked: the next dose, the last day on of its cycle, and the last dose that what is in stock covers. Stock that passes its date first is said to expire. A cycle here has seven or more days off, so
+weekends off do not count as one. The end takes dose changes and a planned stop into account. A plan with a last day and no cycle says when the plan ends, one that goes on says neither, and one in its days off
+shows the end of the cycle it goes into next.
+
 ## The picture beside a peptide
 A vial, a pen, a pill bottle, a spray bottle or a jar, by how it is taken, filled to what is left. Something counted in capsules is a pill bottle even when an import left its plan on injection,
 and is then never asked to be mixed. Capsules are drawn in tenths, rounded up, so the bottle is only empty when it is. An outline with a broken line means nothing was added yet.
