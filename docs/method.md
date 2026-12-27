@@ -250,7 +250,7 @@ two weeks old. "While on each dose" lists the doses that reach into it, each rea
 
 ## Where workouts are written down
 Asked once, before the log begins, and changed under You. It decides what comes first and never what is there.
-- **In another app:** importing leads on Today and under Training. Bring the whole file each time: a workout already here is not added twice.
+- **In another app:** Today offers "Log a workout" first and "Import workouts" under it; under Train, importing leads. Bring the whole file each time: a workout already here is not added twice.
 - **While training:** set by set, with the rest timer.
 - **Afterwards:** a workout opens with last time's numbers and no timer. "I did all" ticks every set that is filled in, warm-ups apart, and it can be undone.
   Nothing counts until it is ticked. No length is recorded, because how long the typing took says nothing. A log begun before the question was asked works as "while training".

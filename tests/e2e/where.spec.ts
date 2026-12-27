@@ -22,14 +22,15 @@ test('someone with another app is asked for their file first, and can come back 
   await tab(page, 'You');
   await expect(page.getByLabel('Where you log workouts')).toHaveValue('app');
 });
-test('with another app, importing leads and logging here is still there', async ({ page }) => {
+test('with another app, Today offers logging here first, then importing', async ({ page }) => {
   await seed(page, '2026-12-26T10:00:00', log, { logging: 'app' });
-  await page.getByRole('button', { name: 'Import new workouts' }).click();
+  await expect(page.locator('main button.wide')).toHaveText(['Log a workout', 'Import workouts']);
+  await page.getByRole('button', { name: 'Import workouts' }).click();
   await expect(page.getByRole('dialog', { name: /^Import/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await sane(page);
-  await page.getByRole('button', { name: 'Log one here instead' }).click();
-  await expect(page.getByRole('button', { name: 'Import new workouts' })).toBeVisible();
+  await page.getByRole('button', { name: 'Log a workout' }).click();
+  await expect(page.getByRole('button', { name: 'Import workouts' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start Upper' })).toBeVisible();
   await sane(page);
 });

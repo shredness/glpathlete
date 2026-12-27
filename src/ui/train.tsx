@@ -46,7 +46,7 @@ export function Train() {
     <main>
       <div class="pagetitle"><h1>Train</h1></div>
       {draft.value && <button type="button" class="btn wide" onClick={() => go('workout')}>Continue {draft.value.name}</button>}
-      {mode === 'app' && log.length > 0 && <div class="fromapp"><button type="button" class={`btn${draft.value ? ' ghost' : ''}`} onClick={() => setImp(true)}>Import new workouts</button><p class="hint">Bring the whole file each time. What is already here is not added twice.</p></div>}
+      {mode === 'app' && log.length > 0 && <div class="fromapp"><button type="button" class={`btn${draft.value ? ' ghost' : ''}`} onClick={() => setImp(true)}>Import workouts</button><p class="hint">Bring the whole file each time. What is already here is not added twice.</p></div>}
       <div class="cols">
         <div><section class="block"><div class="bh"><h2>Your workouts</h2><button type="button" class="link" onClick={() => setEdit('new')}>New</button></div>
           {routines.length > 0 && <ul class="rows">{routines.map((r) => <li key={r.id} class="line"><button type="button" class="grow plain" onClick={() => setEdit(r)}><b>{r.name}</b><small>{r.items.map((i) => exById(i.exerciseId).name).join(', ')}</small></button><button type="button" class={`btn small${r.id === next && mode !== 'app' ? '' : ' ghost'}`} onClick={() => startWorkout(r)}>{verb}<span class="sr"> {r.name}</span></button></li>)}</ul>}
