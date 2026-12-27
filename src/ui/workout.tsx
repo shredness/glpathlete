@@ -358,7 +358,7 @@ export function WorkoutPage() {
   return (
     <main class={`lifting${w.entries.length > 1 ? ' many' : ''}`} onKeyDown={arrows}>
       <header class="pagehead"><button type="button" class="icon" aria-label="Back, keep workout open" onClick={() => go('train')}><Icon n="back" /></button><div class="grow"><h1>{w.name}</h1><p>{saved || w.past ? (w.start.slice(0, 10) === day.value ? 'Today' : fmtDay(w.start, day.value)) : `Started ${w.start.slice(0, 10) === day.value ? '' : `${fmtDay(w.start, day.value)}, `}${fmtTime(w.start)}`}, {doneN} of {all} sets done</p></div><button type="button" class="link" onClick={cancel}>Cancel<span class="sr"> {saved ? 'these changes' : 'this workout'}</span></button><button type="button" class="icon" aria-label="Workout details" onClick={() => setDetails(true)}><Icon n="more" /></button></header>
-      {w.easy && <p class="note">Easy session. It stays in your log and is left out of your strength line.</p>}
+      {w.easy && <p class="note">{w.deload ? 'Deload' : 'Easy session'}. It stays in your log and is left out of your strength line.</p>}
       {w.past && !saved && unticked(w) > 0 && <div class="note asdone"><p>{lastFilled ? 'Your last numbers are filled in. Change what was different first.' : 'Tick each set you did, or all of them at once.'}</p><button type="button" class="btn small" onClick={() => { const n = unticked(w), was = w.entries; upd({ entries: tickFilled(was) }); toast(`${n} ${n === 1 ? 'set' : 'sets'} ticked`, () => { const x = draft.value; if (x?.id === w.id) setDraft({ ...x, entries: x.entries.map((e, i) => (e.exerciseId === was[i]?.exerciseId ? { ...e, sets: e.sets.map((s, j) => (was[i].sets[j] && !was[i].sets[j].done ? { ...s, done: false } : s)) } : e)) }); }); }}>I did {unticked(w) === 1 ? 'it' : `all ${unticked(w)} sets`}</button></div>}
       <div class="wgrid">{inGroups(w.entries, (e, i) => {
         const ex = exById(e.exerciseId), last = lastTime(e.exerciseId, w.start, w.name), timed = ex.kind === 'time';
@@ -462,7 +462,7 @@ const took = (begun: number | undefined, past: boolean | undefined, w: Workout, 
   return mins < 0 || mins > 720 ? { end: undefined } : { end: now(), mins };
 };
 /** What goes into the log: the ticked sets, and no superset left pointing at a lift that is gone. */
-const tidy = ({ begun, past, ...w }: Workout, old: Workout | undefined, easy: boolean): Workout => ({ ...w, easy: easy || undefined, ...took(begun, past, w, old), entries: w.entries.map((e) => ({ ...e, note: e.note?.trim() || undefined, sets: e.sets.filter((s) => s.done && (s.reps > 0 || s.missed)) })).map((e, i, all) => (e.link && !all[i + 1]?.sets.length ? { ...e, link: undefined } : e)).filter((e) => e.sets.length) });
+const tidy = ({ begun, past, ...w }: Workout, old: Workout | undefined, easy: boolean): Workout => ({ ...w, /* taken off by hand stays off when the same file comes in again */ easy: easy || (old?.easy !== undefined ? false : undefined), deload: easy ? w.deload : undefined, ...took(begun, past, w, old), entries: w.entries.map((e) => ({ ...e, note: e.note?.trim() || undefined, sets: e.sets.filter((s) => s.done && (s.reps > 0 || s.missed)) })).map((e, i, all) => (e.link && !all[i + 1]?.sets.length ? { ...e, link: undefined } : e)).filter((e) => e.sets.length) });
 async function keep(clean: Workout, w: Workout, before: Workout | undefined, then?: () => void) {
   if (!(await put('workouts', clean))) return;
   setDraft(null); rest.value = null; if (!before) justDone.value = clean.id; then?.(); go(`log/${clean.id}`);

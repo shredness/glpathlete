@@ -14,7 +14,7 @@ import type { Sheet } from './xlsx';
  */
 export interface OtherFile { app: 'Agon' | 'Project Phoenix'; workouts?: string; body?: string; stack?: Stack; /** said to the person before anything is saved */ notes: string[] }
 
-const HEAD = ['date', 'time', 'workout', 'exercise', 'set', 'weight_kg', 'reps', 'workout_note', 'kind', 'share', 'reps_left', 'part', 'minutes_in_all'];
+const HEAD = ['date', 'time', 'workout', 'exercise', 'set', 'weight_kg', 'reps', 'workout_note', 'kind', 'share', 'reps_left', 'part', 'minutes_in_all', 'easy'];
 type Cell = string | number | null | undefined;
 type Obj = Record<string, any>;
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
@@ -44,19 +44,29 @@ function agonSets(date: Day, bw: number | null, note: string, ex: Obj, part = ''
 const mainMuscle = (v: unknown): string => { const xs = typeof v === 'string' ? (() => { try { return JSON.parse(v); } catch { return []; } })() : v; return Array.isArray(xs) ? s(xs[0]) : ''; };
 const weightRow = (date: Day | null, bw: number | null, note: string): Cell[][] => (date && (bw || note) ? [[date, bw ? load(bw) : '', note]] : []);
 
+/** Days inside a Deload phase. Where one phase ends on the day the next begins, that day belongs to the next. */
+function deloads(phases: { type: unknown; from: Day | null; to: Day | null }[]): (d: Day) => boolean {
+  const xs = phases.filter((p) => p.from).sort((a, b) => a.from!.localeCompare(b.from!));
+  return (d) => /^deload$/i.test(s(xs.findLast((p) => p.from! <= d && (!p.to || p.to >= d))?.type));
+}
+const DELOAD = (k: number) => `${many(k, 'workout')} fell in a Deload phase and ${k === 1 ? 'is' : 'are'} marked easy, so ${k === 1 ? 'it is' : 'they are'} kept out of strength and volume.`;
 export function fromAgon(file: Obj): OtherFile {
   const t = file.tables as Obj, out: OtherFile = { app: 'Agon', notes: [] };
 
+  const light = deloads(list(t.phases).map((p) => ({ type: p.phase_type, from: dayOf(p.start_date), to: dayOf(p.end_date) }))), easy = new Set<Day>();
   const parts = new Map(list(t.exercises).map((x) => [s(x.name), mainMuscle(x.muscles)]));
   const sets: Cell[][] = [], body = new Map<Day, Cell[]>();
   for (const w of list(t.daily_metrics)) { const d = dayOf(w.date); for (const r of weightRow(d, n(w.bw), s(w.notes))) body.set(d!, r); }
   for (const w of list(t.sessions)) {
     const d = dayOf(w.date), ex = typeof w.exercises === 'string' ? JSON.parse(w.exercises) : w.exercises;
     if (!d) continue;
-    for (const e of list(ex)) sets.push(...agonSets(d, n(w.bw), s(w.notes), e, parts.get(s(e.name))));
+    const off = light(d);
+    if (off && list(ex).length) easy.add(d);
+    for (const e of list(ex)) sets.push(...agonSets(d, n(w.bw), s(w.notes), e, parts.get(s(e.name))).map((x) => [...x, off ? 'deload' : '']));
     if (!body.get(d)?.[1]) for (const r of weightRow(d, n(w.bw), '')) body.set(d, [r[0], r[1], body.get(d)?.[2] ?? '']);
   }
 
+  if (easy.size) out.notes.push(DELOAD(easy.size));
   return lists(out, sets, [...body.values()], readStack(list(t.protocols), list(t.inventory_items), list(t.dose_events)));
 }
 
@@ -69,14 +79,16 @@ export function fromAgonBook(book: Sheet[]): OtherFile | null {
   for (const r of rows('Daily')) { const d = dayOf(r['Date']); for (const x of weightRow(d, n(r['Bodyweight (lbs)']), s(r['Notes']))) body.set(d!, x); }
   const count = new Map<string, number>(), parts = new Map(rows('ExerciseBank').map((x) => [s(x['Name']), mainMuscle(s(x['Muscle Group']).split('/'))]));
   // each row stands alone here, so a lift with short sets beside a long one is found first
+  const light = deloads(rows('Phases').map((p) => ({ type: p['Phase'], from: dayOf(p['Start Date']), to: dayOf(p['End Date']) }))), easy = new Set<Day>();
   const short = new Set(rows('Log').filter((r) => !isBlock(r['Time (min)'])).map((r) => `${dayOf(r['Date'])}|${r['Exercise']}`));
   for (const r of rows('Log')) {
     const d = dayOf(r['Date']), bw = n(r['Weight (lbs)']);
     if (!d || !s(r['Exercise'])) continue;
     const at = `${d}|${r['Exercise']}`, k = (count.get(at) ?? 0) + 1; count.set(at, k);
-    for (const x of agonSets(d, bw, s(r['Notes']), { name: r['Exercise'], tool: r['Tool'], mult: r['Multiplier'], sets: [{ rawLoad: r['Load (lbs)'], trueLbs: r['True (lbs)'], reps: r['Reps'], time: short.has(at) ? '' : r['Time (min)'] }] }, parts.get(s(r['Exercise'])))) { x[4] = k; sets.push(x); }
+    for (const x of agonSets(d, bw, s(r['Notes']), { name: r['Exercise'], tool: r['Tool'], mult: r['Multiplier'], sets: [{ rawLoad: r['Load (lbs)'], trueLbs: r['True (lbs)'], reps: r['Reps'], time: short.has(at) ? '' : r['Time (min)'] }] }, parts.get(s(r['Exercise'])))) { x[4] = k; if (light(d)) easy.add(d); sets.push([...x, light(d) ? 'deload' : '']); }
     if (!body.get(d)?.[1]) for (const x of weightRow(d, bw, '')) body.set(d, [x[0], x[1], body.get(d)?.[2] ?? '']);
   }
+  if (easy.size) out.notes.push(DELOAD(easy.size));
   const plans = rows('Protocols').filter((r) => s(r['Protocol Name'])).map((r, i) => { const m = /^\s*([\d.]+)\s*([a-zµ]+)/i.exec(s(r['Dose'])); return { id: i + 1, name: r['Protocol Name'], category: r['Category'], dose: r['Dose'], dose_amount: m?.[1], dose_unit: m?.[2], frequency: r['Frequency'], start_date: r['Start Date'], end_date: r['End Date'], cycle_on_days: r['Cycle On (days)'], cycle_off_days: r['Cycle Off (days)'], cycle_anchor_date: r['Cycle Anchor'], interval_days: r['Every N Days'], interval_anchor_date: r['Interval Anchor'] }; });
   // several rows can share a name, so the one that ran that day is meant
   const planId = (name: unknown, day: Day | null) => { const xs = plans.filter((p) => s(p.name) === s(name)); return (xs.find((p) => !!day && (!s(p.start_date) || s(p.start_date) <= day) && (!s(p.end_date) || s(p.end_date) > day)) ?? xs[0])?.id ?? null; };

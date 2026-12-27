@@ -8,7 +8,7 @@ import type { Break, Day, Exercise, Workout } from './types';
  * The weight often cannot go up, so the reps of all working sets are added together and set against other sessions at the
  * same weight. No set of them points to a one-rep max, so they stay out of the strength line.
  */
-export interface Total { day: Day; at: string; workoutId: string; easy: boolean; off?: boolean; kg: number; /** all working reps at that weight */ reps: number; sets: number[]; /** the time all of it was done in, where it is known */ mins: number | null }
+export interface Total { day: Day; at: string; workoutId: string; easy: boolean; off?: boolean; deload?: boolean; kg: number; /** all working reps at that weight */ reps: number; sets: number[]; /** the time all of it was done in, where it is known */ mins: number | null }
 
 /** One row per session. With more than one weight in it, the weight most of the reps were done at. */
 export function totalsOf(ex: Exercise, workouts: Workout[], breaks: Break[] = []): Total[] {
@@ -20,7 +20,7 @@ export function totalsOf(ex: Exercise, workouts: Workout[], breaks: Break[] = []
     const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0), top = [...by].sort((a, b) => sum(b[1]) - sum(a[1]) || b[0] - a[0])[0];
     if (!top) continue;
     const day = w.start.slice(0, 10), off = !!offOn(breaks, day, ex.id), mins = es.reduce((n, e) => n + (e.mins ?? 0), 0);
-    out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy || off, ...(off ? { off } : {}), kg: top[0], reps: sum(top[1]), sets: top[1], mins: mins || ex.mins || null });
+    out.push({ day, at: w.start, workoutId: w.id, easy: !!w.easy || off, ...(off ? { off } : w.deload && w.easy ? { deload: true } : {}), kg: top[0], reps: sum(top[1]), sets: top[1], mins: mins || ex.mins || null });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }

@@ -186,3 +186,6 @@ My inference, from how many reviews are about lost history: the largest shot tra
 - **Lifts done against the clock** (first user, 26 December 2026): with one heavy kettlebell and nothing heavier to go to, swings are done in sets inside 20 minutes, and the aim each week is to beat last week's total. Judged by the best set, a better week read as a loss.
 
 **Built as:** swings, and any lift the person switches over, are scored by every working rep of the session against sessions at the same weight in about the same time. They stay out of the strength line.
+- **The work behind the strength** (first user, 26 December 2026): the best set can stand still while the work under it grows, and that work is a foundation for later.
+
+**Built as:** each lift's weekly volume against its start, beside its strength and never mixed into it. Deloads and time off do not count as a drop.

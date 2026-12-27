@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/dates';
 import { empty } from '../../src/core/defaults';
 import { byTotal } from '../../src/core/exercises';
-import { withMins } from '../../src/core/importers';
+import { filledIn } from '../../src/core/importers';
 import { openPack, readText } from '../../src/core/otherapps';
 import { sessionsOf } from '../../src/core/strength';
 import { csvRows } from '../../src/core/tables';
@@ -61,14 +61,30 @@ describe('the time of a block from Agon', () => {
   it('comes along for the long one and is not made up from the short ones', () => expect(res!.workouts.map((x) => x.entries[0].mins)).toEqual([20, undefined]));
   it('is added to workouts imported before, unless their sets were changed since', () => {
     const old = res!.workouts.map((x) => ({ ...x, note: 'mine', entries: x.entries.map(({ mins, ...e }) => e) }));
-    expect(withMins(old, res!.workouts)).toEqual([{ ...old[0], entries: [{ ...old[0].entries[0], mins: 20 }] }]);
-    expect(withMins(res!.workouts, res!.workouts)).toEqual([]);
+    expect(filledIn(old, res!.workouts)).toEqual([{ ...old[0], entries: [{ ...old[0].entries[0], mins: 20 }] }]);
+    expect(filledIn(res!.workouts, res!.workouts)).toEqual([]);
     old[0].entries[0].sets = [{ ...old[0].entries[0].sets[0], reps: 200 }];
-    expect(withMins(old, res!.workouts)).toEqual([]);
+    expect(filledIn(old, res!.workouts)).toEqual([]);
   });
   it('survives the spreadsheet this app writes', () => {
     const d = { ...empty(), workouts: [w('2026-12-01', [20, 15, 15], { mins: 20 })] };
     const back = openPack(readText(toCsv(csvRows('workouts', d))), { exercises: d.exercises, protocols: [], doses: [], vials: [], today: '2026-12-20', stampMs: 5 }, 'kg');
     expect(back.res!.workouts[0].entries[0]).toMatchObject({ mins: 20, sets: [{ reps: 20 }, { reps: 15 }, { reps: 15 }] });
+  });
+});
+
+describe('a Deload phase in Agon', () => {
+  const at = (date: string) => ({ date, bw: 180, exercises: [{ name: 'Back Squat', tool: 'Bar', mult: 1, isBW: false, sets: [{ reps: 5, rawLoad: 200, trueLbs: 200, vol: 1000, time: 1.5 }] }] });
+  const phase = (phase_type: string, start_date: string, end_date: string | null) => ({ phase_type, start_date, end_date });
+  const file = JSON.stringify({ format: 'agon-backup', version: 1, dose_times_are_local: true, settings: {}, tables: { daily_metrics: [], protocols: [], inventory_items: [], dose_events: [], phases: [phase('Recomp', '2026-11-23', null), phase('Deload', '2026-11-16', '2026-11-23'), phase('Cut', '2026-10-01', '2026-11-16')], sessions: ['2026-11-15', '2026-11-16', '2026-11-20', '2026-11-23'].map(at) } });
+  const pack = readText(file), { res } = openPack(pack, { exercises: empty().exercises, protocols: [], doses: [], vials: [], today: '2026-12-20', stampMs: 5 }, 'lb');
+  it('marks its workouts easy, and gives a shared day to the phase that begins on it', () => {
+    expect(res!.workouts.map((x) => [x.easy, x.deload])).toEqual([[undefined, undefined], [true, true], [true, true], [undefined, undefined]]);
+    expect(pack.file!.notes.join(' ')).toContain('2 workouts fell in a Deload phase and are marked easy');
+  });
+  it('reaches workouts already here, but not one marked as not easy by hand', () => {
+    const old = res!.workouts.map(({ easy, deload, ...x }) => x as Workout);
+    expect(filledIn(old, res!.workouts).map((x) => [x.start.slice(0, 10), x.easy])).toEqual([['2026-11-16', true], ['2026-11-20', true]]);
+    expect(filledIn(old.map((x) => ({ ...x, easy: false })), res!.workouts)).toEqual([]);
   });
 });
