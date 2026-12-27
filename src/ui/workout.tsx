@@ -128,7 +128,7 @@ export function ExercisePicker({ onPick, onClose, skip = [], title = 'Add exerci
   const [neu, setNeu] = useState<{ name: string; area: string; kind: LiftKind } | null>(null);
   const used = useMemo(() => { const m = new Map<string, number>(); for (const w of data.value.workouts) if (!w.deleted) for (const e of w.entries) m.set(e.exerciseId, (m.get(e.exerciseId) ?? 0) + 1); return m; }, []);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = data.value.exercises.filter((e) => !e.deleted && !skip.includes(e.id) && words.every((w) => `${e.name} ${partOf(e)} ${otherNames(e.id)}`.toLowerCase().includes(w))).sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || a.name.localeCompare(b.name));
+  const hits = data.value.exercises.filter((e) => !e.deleted && !skip.includes(e.id) && words.every((w) => `${e.name} ${partOf(e)} ${['Biceps', 'Triceps', 'Forearms'].includes(partOf(e)) ? 'arms' : ''} ${otherNames(e.id)}`.toLowerCase().includes(w))).sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   if (neu) {
     const dup = data.value.exercises.some((e) => !e.deleted && e.name.trim().toLowerCase() === neu.name.trim().toLowerCase());
     return (

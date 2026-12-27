@@ -1,7 +1,7 @@
 import type { Exercise, LiftKind, Routine } from './types';
 
 const E = (id: string, name: string, area: string, kind: LiftKind = 'weight', share?: number): Exercise => ({ id, name, area, kind, ...(share ? { share } : {}), updatedAt: 0 });
-export const AREAS = ['Legs', 'Chest', 'Back', 'Shoulders', 'Arms', 'Core', 'Full body', 'Other'];
+export const AREAS = ['Legs', 'Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Core', 'Full body', 'Other'];
 export const EXERCISES: Exercise[] = [
   E('squat', 'Back squat', 'Legs'), E('front-squat', 'Front squat', 'Legs'), E('leg-press', 'Leg press', 'Legs'), E('hack-squat', 'Hack squat', 'Legs'),
   E('split-squat', 'Bulgarian split squat', 'Legs'), E('lunge', 'Lunge', 'Legs'), E('leg-extension', 'Leg extension', 'Legs'), E('leg-curl', 'Leg curl', 'Legs'),
@@ -11,7 +11,7 @@ export const EXERCISES: Exercise[] = [
   E('row', 'Barbell row', 'Back'), E('db-row', 'Dumbbell row', 'Back'), E('cable-row', 'Seated cable row', 'Back'), E('pulldown', 'Lat pulldown', 'Back'),
   E('pull-up', 'Pull-up', 'Back', 'bodyweight', 1), E('chin-up', 'Chin-up', 'Back', 'bodyweight', 1), E('assisted-pull-up', 'Assisted pull-up', 'Back', 'assisted', 1), E('t-bar-row', 'T-bar row', 'Back'),
   E('press', 'Overhead press', 'Shoulders'), E('db-press', 'Dumbbell shoulder press', 'Shoulders'), E('lateral-raise', 'Lateral raise', 'Shoulders'), E('rear-delt', 'Rear delt fly', 'Shoulders'), E('face-pull', 'Face pull', 'Shoulders'),
-  E('curl', 'Biceps curl', 'Arms'), E('hammer-curl', 'Hammer curl', 'Arms'), E('pushdown', 'Triceps pushdown', 'Arms'), E('skullcrusher', 'Skullcrusher', 'Arms'), E('close-grip', 'Close-grip bench press', 'Arms'),
+  E('curl', 'Biceps curl', 'Biceps'), E('hammer-curl', 'Hammer curl', 'Biceps'), E('pushdown', 'Triceps pushdown', 'Triceps'), E('skullcrusher', 'Skullcrusher', 'Triceps'), E('close-grip', 'Close-grip bench press', 'Triceps'),
   E('cable-crunch', 'Cable crunch', 'Core'), E('leg-raise', 'Hanging leg raise', 'Core', 'bodyweight', 0.5), E('ab-wheel', 'Ab wheel', 'Core', 'bodyweight', 0.5),
   E('bw-squat', 'Bodyweight squat', 'Legs', 'bodyweight', 0.88), E('sit-to-stand', 'Sit to stand', 'Legs', 'bodyweight', 0.88), E('sit-to-stand-hands', 'Sit to stand, using your hands', 'Legs', 'bodyweight', 0.5), E('step-up', 'Step-up', 'Legs', 'bodyweight', 0.88), E('glute-bridge', 'Glute bridge', 'Legs', 'bodyweight', 0.6),
   E('knee-push-up', 'Knee push-up', 'Chest', 'bodyweight', 0.49), E('incline-push-up', 'Incline push-up', 'Chest', 'bodyweight', 0.5), E('inverted-row', 'Inverted row', 'Back', 'bodyweight', 0.6),

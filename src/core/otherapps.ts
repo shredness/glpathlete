@@ -40,8 +40,8 @@ function agonSets(date: Day, bw: number | null, note: string, ex: Obj, part = ''
     return [date, '', 'Workout', as, i + 1, kg, reps ?? '', note, kind, share, '', part, blocks ? n(x.time)! : ''];
   });
 }
-/** The first muscle on a lift is the one it is done for. */
-const mainMuscle = (v: unknown): string => { const xs = typeof v === 'string' ? (() => { try { return JSON.parse(v); } catch { return []; } })() : v; return Array.isArray(xs) ? s(xs[0]) : ''; };
+/** The muscles on a lift, the one it is done for first. */
+const muscles = (v: unknown): string => { const xs = typeof v === 'string' ? (() => { try { return JSON.parse(v); } catch { return []; } })() : v; return Array.isArray(xs) ? xs.map(s).filter(Boolean).join('/') : ''; };
 const weightRow = (date: Day | null, bw: number | null, note: string): Cell[][] => (date && (bw || note) ? [[date, bw ? load(bw) : '', note]] : []);
 
 /** Days inside a Deload phase. Where one phase ends on the day the next begins, that day belongs to the next. */
@@ -54,7 +54,7 @@ export function fromAgon(file: Obj): OtherFile {
   const t = file.tables as Obj, out: OtherFile = { app: 'Agon', notes: [] };
 
   const light = deloads(list(t.phases).map((p) => ({ type: p.phase_type, from: dayOf(p.start_date), to: dayOf(p.end_date) }))), easy = new Set<Day>();
-  const parts = new Map(list(t.exercises).map((x) => [s(x.name), mainMuscle(x.muscles)]));
+  const parts = new Map(list(t.exercises).map((x) => [s(x.name), muscles(x.muscles)]));
   const sets: Cell[][] = [], body = new Map<Day, Cell[]>();
   for (const w of list(t.daily_metrics)) { const d = dayOf(w.date); for (const r of weightRow(d, n(w.bw), s(w.notes))) body.set(d!, r); }
   for (const w of list(t.sessions)) {
@@ -77,7 +77,7 @@ export function fromAgonBook(book: Sheet[]): OtherFile | null {
   if (!log.includes('True (lbs)') || !log.includes('Exercise')) return null;
   const out: OtherFile = { app: 'Agon', notes: [] }, sets: Cell[][] = [], body = new Map<Day, Cell[]>();
   for (const r of rows('Daily')) { const d = dayOf(r['Date']); for (const x of weightRow(d, n(r['Bodyweight (lbs)']), s(r['Notes']))) body.set(d!, x); }
-  const count = new Map<string, number>(), parts = new Map(rows('ExerciseBank').map((x) => [s(x['Name']), mainMuscle(s(x['Muscle Group']).split('/'))]));
+  const count = new Map<string, number>(), parts = new Map(rows('ExerciseBank').map((x) => [s(x['Name']), muscles(s(x['Muscle Group']).split('/'))]));
   // each row stands alone here, so a lift with short sets beside a long one is found first
   const light = deloads(rows('Phases').map((p) => ({ type: p['Phase'], from: dayOf(p['Start Date']), to: dayOf(p['End Date']) }))), easy = new Set<Day>();
   const short = new Set(rows('Log').filter((r) => !isBlock(r['Time (min)'])).map((r) => `${dayOf(r['Date'])}|${r['Exercise']}`));

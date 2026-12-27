@@ -1,7 +1,7 @@
 import { parseCsv } from './csv';
 import { isDay, stampOf } from './dates';
 import { guessKind, matchExercise } from './exercises';
-import { partFromTag } from './parts';
+import { helpsFromTags, helpsOf, partFromTag, partOf } from './parts';
 import { EFFECTS, ownEffect } from './body';
 import type { BodyDay, Entry, Exercise, ScanBy, Workout } from './types';
 import { ambiguous, LB, parseNum, toKg } from './units';
@@ -159,7 +159,7 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
   res.needsUnit = !headUnit && wuCol < 0;
   const timeCol = ours ? col('time') : -1, warmCol = col('warm_up'), easyCol = ours ? col('easy') : -1, leftCol = ours ? col('reps_left') : -1;
   const order = slashOrder(rows.slice(1).map((r) => r[dCol] ?? ''));
-  const pool = [...have];
+  const pool = [...have], tagged = new Set<string>();
   const by = new Map<string, Workout>();
   rows.slice(1).forEach((r, i) => {
     const when = `${r[dCol] ?? ''}${timeCol >= 0 ? ` ${r[timeCol]}` : ''}`;
@@ -178,14 +178,20 @@ export function importCsv(text: string, unit: 'lb' | 'kg', have: Exercise[], sta
     if (!got) return void res.skipped.push({ row: i + 2, why: ambiguous(r[wCol] ?? '') ? `${r[wCol]} is read differently from country to country` : `Weight not understood: ${r[wCol]}`, name: exName });
     if (toKg(Math.abs(got.v), got.unit ?? rowUnit) > 1000) return void res.skipped.push({ row: i + 2, why: `${r[wCol]} is more than anyone has lifted`, name: exName });
     let ex = matchExercise(exName, pool);
-    const part = partCol >= 0 ? partFromTag(r[partCol] ?? '') : null;
-    if (ex && part && ex.area === 'Other' && !ex.filed) { const was = ex; ex = { ...was, area: part }; pool[pool.indexOf(was)] = ex; res.filed.push(ex); }
+    const tags = partCol >= 0 ? (r[partCol] ?? '').split('/') : [], part = partFromTag(tags[0] ?? ''), helps = helpsFromTags(tags);
+    // two names in a file can be one lift here, and the first of them speaks for it
+    if (ex && tags[0] && !tagged.has(ex.id)) {
+      tagged.add(ex.id);
+      const was = ex, next = part && ['Other', 'Arms'].includes(was.area) && !was.filed ? { ...was, area: part } : was;
+      const key = (xs: string[]) => xs.filter((a) => a !== partOf(next)).sort().join(), own = helps && !was.helpsSet && key(helps) !== key(helpsOf(next));
+      if (own || next !== was) { ex = own ? { ...next, helps } : next; pool[pool.indexOf(was)] = ex; res.filed.push(ex); }
+    }
     if (!ex) {
       // a "plank tap" is counted in reps, whatever its name says
       const told = kindCol >= 0 ? (r[kindCol] ?? '') : '', share = shareCol >= 0 ? parseNum(r[shareCol] ?? '') : null;
       const guess = guessKind(exName), g = ['weight', 'bodyweight', 'assisted', 'time'].includes(told) ? { kind: told as Exercise['kind'], ...(share !== null ? { share } : {}) } : bare && !missed ? { kind: 'time' as const } : guess.kind === 'time' ? { kind: 'bodyweight' as const, share: 0.6 } : guess;
-      ex = { id: slug(exName), name: exName, area: part ?? 'Other', ...g, updatedAt: stampMs };
-      pool.push(ex);
+      ex = { id: slug(exName), name: exName, area: part ?? 'Other', ...(helps ? { helps } : {}), ...g, updatedAt: stampMs };
+      pool.push(ex); tagged.add(ex.id);
       res.newExercises.push(ex);
     }
     if (bare && ex.kind !== 'time' && !missed) return void res.skipped.push({ row: i + 2, why: 'A timed set on a lift counted in reps', name: exName });

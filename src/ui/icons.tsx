@@ -43,9 +43,9 @@ export const Icon = ({ n, size = 22 }: { n: string; size?: number }) => {
   return <svg class="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'more' ? 3 : 1.9} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{fill && <path class="in" d={fill} />}<path d={line} /></svg>;
 };
 
-const ARMS = 'M9.2 11 7 19M22.8 11 25 19', LEGS = 'M13.8 21 13 29.5M18.2 21l.8 8.5', TORSO = 'M11.5 9h9l-1 10.5h-7Z';
+const ARMS = 'M9.2 11 7 19M22.8 11 25 19', UPPER = 'M9.2 11 8.1 15M22.8 11 23.9 15', LEGS = 'M13.8 21 13 29.5M18.2 21l.8 8.5', TORSO = 'M11.5 9h9l-1 10.5h-7Z';
 const PARTS: Record<string, { line?: string; fill?: string }> = {
-  Legs: { line: LEGS }, Arms: { line: ARMS }, Chest: { fill: 'M11.5 9h9l-.5 5c-1.5.9-3 .9-4 0-1 .9-2.5.9-4 0Z' }, Back: { fill: 'M11.5 9h9l-3 9h-3Z' }, Core: { fill: 'M12 14.2h8l-.5 5.3h-7Z' },
+  Legs: { line: LEGS }, Biceps: { line: UPPER }, Triceps: { line: UPPER }, Forearms: { line: 'M8.1 15 7 19M23.9 15 25 19' }, Chest: { fill: 'M11.5 9h9l-.5 5c-1.5.9-3 .9-4 0-1 .9-2.5.9-4 0Z' }, Back: { fill: 'M11.5 9h9l-3 9h-3Z' }, Core: { fill: 'M12 14.2h8l-.5 5.3h-7Z' },
   Shoulders: { fill: 'M9.7 8a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4ZM22.3 8a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4Z' }, 'Full body': { line: `${ARMS}${LEGS}`, fill: TORSO },
 };
 /** The part of the body a lift trains, lit on a small figure. The name always stands beside it. */

@@ -142,7 +142,7 @@ export function ImportSheet({ onClose, onDone, file }: { onClose: () => void; on
     const old = new Map((settings.value.sample ? [] : data.value.body).filter((x) => !x.deleted).map((x) => [x.id, x])), d = shots && nDoses + nPlans + nVials + nDrop ? dosePart(shots) : null;
     if (!(await clear())) return;
     const untimed = data.value.workouts.filter((w) => timed.some((x) => x.id === w.id));
-    const wasFiled = filed.map((e) => ({ ...e, area: 'Other' }));
+    const wasFiled = data.value.exercises.filter((e) => filed.some((x) => x.id === e.id));
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId))), exs = res?.newExercises.filter((e) => usedEx.has(e.id)) ?? [];
     if (await save([...[...exs, ...filed].map((r) => ({ c: 'exercises' as const, r })), ...[...fresh, ...timed].map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r })), ...(d?.add ?? [])])) {
       onClose(); if (onDone) onDone(); else if (d?.first && !n) show(d.first);
