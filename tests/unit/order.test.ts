@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inOrder, standing } from '../../src/core/schedule';
+import { cycleEnd, inOrder, standing } from '../../src/core/schedule';
 import type { Dose, Protocol, Schedule, Step } from '../../src/core/types';
 
 const t = '2026-12-26';
@@ -37,4 +37,24 @@ it('lists what is running by the next dose, then what is upcoming, then what is 
   expect(names()).toEqual(['Morning', 'Evening', 'Weekly', 'Needed', 'Off until January', 'Starts later', 'Over lately', 'Over early']);
   // once this morning's is ticked, the evening one is next
   expect(names([{ id: 'd', updatedAt: 1, protocolId: 'Morning', at: `${t}T08:05`, slot: `${t}#08:00`, amount: 1, unit: 'mg', status: 'taken' }]).slice(0, 2)).toEqual(['Evening', 'Morning']);
+});
+
+describe('when a cycle ends', () => {
+  const on = (x: Protocol, day = t) => { const e = cycleEnd(x, day); return e && [e.day, e.plan]; }, c = (n: number, off: number) => every(1, { cycle: { on: n, off } });
+  it('is the last day on, in every round, and nothing in the days off', () => {
+    const x = p('A', [['2026-12-01', c(20, 28)]]);
+    expect([on(x, '2026-12-01'), on(x, '2026-12-20'), on(x, '2026-12-21'), on(x, '2027-01-18'), on(x, '2026-11-30')]).toEqual([['2026-12-20', false], ['2026-12-20', false], null, ['2027-02-06', false], null]);
+  });
+  it('is not there for a plan that goes on, or one with only weekends off', () => {
+    expect([on(p('A', [['2026-12-01', every(7)]])), on(p('B', [['2026-12-01', c(5, 2)]])), on(p('C', [['2026-12-01', every(1, { every: 'asNeeded' })]]))]).toEqual([null, null, null]);
+  });
+  it('comes sooner with a planned stop, and says when it is the plan that ends', () => {
+    expect(on(p('A', [['2026-12-20', c(28, 28)]], { endDate: '2027-01-02' }))).toEqual(['2027-01-02', false]);
+    expect(on(p('B', [['2026-12-20', every(7)]], { endDate: '2027-01-02' }))).toEqual(['2027-01-02', true]);
+  });
+  it('is carried through a dose change, and moves when the change brings another cycle', () => {
+    expect(on(p('A', [['2026-12-20', c(28, 28)], ['2027-01-01', c(28, 28)]]))).toEqual(['2027-01-16', false]);
+    expect(on(p('B', [['2026-12-20', c(28, 28)], ['2027-01-01', c(10, 28)]]))).toEqual(['2027-01-10', false]);
+    expect(on(p('C', [['2026-12-20', c(28, 28)], ['2027-01-01', every(1)]]))).toBeNull();
+  });
 });

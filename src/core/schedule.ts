@@ -79,6 +79,28 @@ export function standing(p: Protocol, doses: Dose[], day: Day): Standing {
   const paused = !!p.pauses?.some((x) => day >= x.from && day <= x.to && daysBetween(x.from, x.to) + 1 >= OFF_DAYS);
   return { p, state: !off && !paused ? 'running' : next ? 'upcoming' : 'stopped', next, again };
 }
+/**
+ * The last day on of the cycle this day is in, dose changes and a planned stop included. `plan` says it is the plan that ends
+ * and not a cycle. Null for a plan that goes on, and in days off. Weekends off are no cycle here, as everywhere.
+ */
+export function cycleEnd(p: Protocol, day: Day): { day: Day; plan: boolean } | null {
+  const steps = sortedSteps(p), long = (s: Step) => !!s.schedule.cycle && s.schedule.cycle.on > 0 && s.schedule.cycle.off >= OFF_DAYS && s.schedule.every !== 'asNeeded';
+  let i = steps.findLastIndex((s) => s.from <= day);
+  if (i < 0 || (p.endDate && p.endDate < day)) return null;
+  const off = (d: Day) => long(steps[i]) && mod(daysBetween(cycleStart(steps, i), d), steps[i].schedule.cycle!.on + steps[i].schedule.cycle!.off) >= steps[i].schedule.cycle!.on;
+  if (off(day)) return null;
+  if (!steps.slice(i).some(long)) return p.endDate ? { day: p.endDate, plan: true } : null;
+  let cycled = long(steps[i]);
+  for (let d = day, n = 0; n < 1100; n++) {
+    if (d === p.endDate) return { day: d, plan: !cycled };
+    const next = addDays(d, 1);
+    while (i + 1 < steps.length && steps[i + 1].from <= next) i++;
+    if (off(next)) return { day: d, plan: false };
+    cycled = long(steps[i]);
+    d = next;
+  }
+  return null;
+}
 /** Running first by the next dose, then what is to come by its day, then what is over, the latest first. */
 export function inOrder(ps: Protocol[], doses: Dose[], day: Day): Standing[] {
   const rank = { running: 0, upcoming: 1, stopped: 2 }, at = (x: Standing) => (x.next ? `${x.next.day}T${x.next.time}` : '9');
