@@ -148,6 +148,10 @@ export interface Exercise extends Rec {
   area: string;
   /** someone chose the area, so 'Other' is an answer and not a gap */
   filed?: boolean;
+  /** the parts it works as well, each at half a set; left out, the name says */
+  helps?: string[];
+  /** someone chose them, so an import leaves them be */
+  helpsSet?: boolean;
   kind: LiftKind;
   /** share of bodyweight moved, for bodyweight lifts */
   share?: number;

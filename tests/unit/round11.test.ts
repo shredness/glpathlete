@@ -80,7 +80,7 @@ describe('sets this week', () => {
   it('counts working sets by part of the body, against the usual week', () => {
     const r = weekSets(three(5), day(29))!;
     expect(r.workouts).toBe(1);
-    expect(r.rows).toEqual([{ area: 'Legs', now: 2, usual: 2 }, { area: 'Chest', now: 2, usual: 4 }]);
+    expect(r.rows).toEqual([{ area: 'Legs', now: 2, all: 2, usual: 2 }, { area: 'Chest', now: 2, all: 2, usual: 4 }, { area: 'Shoulders', now: 0, all: 1, usual: 0 }, { area: 'Triceps', now: 0, all: 1, usual: 0 }]);
   });
   it('knows no usual week before two full ones', () => { expect(weekSets(three(2), day(9))!.rows.every((x) => x.usual === null)).toBe(true); });
   it('leaves warm-ups, misses and drops out', () => {
@@ -92,7 +92,7 @@ describe('sets this week', () => {
     expect(weekSets(d, day(29))!.rows[1].usual).toBe(3);
     expect(weekSets({ ...d, breaks: [off(day(21), day(26), { why: 'ill' })] }, day(29))!.rows[1].usual).toBe(4);
   });
-  it('still shows the usual on a week with nothing in it yet', () => { expect(weekSets(three(4), day(28))!.rows[1]).toEqual({ area: 'Chest', now: 0, usual: 4 }); });
+  it('still shows the usual on a week with nothing in it yet', () => { expect(weekSets(three(4), day(28))!.rows[1]).toEqual({ area: 'Chest', now: 0, all: 0, usual: 4 }); });
 });
 
 describe('a break nobody ended', () => {

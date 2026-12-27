@@ -17,7 +17,7 @@ import { ImportSheet } from './files';
 import { doseBands } from './today';
 import { Away } from './away';
 import { partOf } from '../core/parts';
-import { PartField, Week } from './week';
+import { HelpField, PartField, Week } from './week';
 import { Month } from './month';
 import { backFrom, days, offOn, sayWhy } from '../core/breaks';
 import { workOf, WORK_HOLD, type Work } from '../core/work';
@@ -199,6 +199,7 @@ export function LiftPage() {
       </>)}
       {!ex.deleted && ex.kind !== 'time' && d.exercises.some((e) => e.id === ex.id) && <section class="block"><TotalField ex={ex} key={ex.id} /></section>}
       {!ex.deleted && ex.updatedAt > 0 && <section class="block"><PartField ex={ex} label="Part of the body" /></section>}
+      {!ex.deleted && d.exercises.some((e) => e.id === ex.id) && <section class="block"><HelpField ex={ex} /></section>}
     </main>
   );
 }

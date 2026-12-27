@@ -230,13 +230,25 @@ connection that stays silent, tries again on a new one, reads entry by entry whe
 and offers a copy of all that can be read.
 
 ## Sets this week
-Working sets since the day the week starts on, by the part of the body each lift is filed under. A lift counts once, so a press is chest and not arms.
+Working sets since the day the week starts on, by the part of the body each lift is filed under. Those are the direct sets, and they stand in front.
+"With help" is the direct sets plus half a set for each part a lift also works: a bench press is one set for chest and half for triceps and shoulders. The bar is solid
+for direct sets and an outline for the help, and the mark for the usual week is of direct sets.
 Warm-ups, misses and drop sets do not count, easy sessions do. The mark is the average of the last four full weeks, leaving out weeks with three days or more of time
 off and the week the log began in. The week starts on Monday unless the person picks another day under You; past weeks, the look back and the log follow it, and dose days never do. It needs two such weeks. There is no target: how many sets are enough is not something a log can know.
 
 A lift that came from another app is filed where the person puts it, else where that app says (Agon's first muscle), else where its name says. The name is read each time and not saved,
 so a better reading reaches lifts already in the log. A name that could mean two parts ("kettlebell press", "pullover", "squat to row") is left under Other and the person is asked.
-Where a lift is filed never touches strength.
+Arms are biceps, triceps and forearms. A lift filed under Arms before they were split goes where its name says, else the person is asked again.
+
+What a lift also works is what the person chose on its page, else the muscles its app gave (Agon's after the first, when there is more than one), else the usual ones for a
+lift of that name: presses and dips help with triceps and shoulders, rows and pull-ups with biceps, deadlifts and swings with legs and back. A name on none of those lines has
+no helpers, because a missing one is easier to see than an invented one. An import never changes helpers a person chose.
+
+Why half: a [meta-regression of 67 studies](https://doi.org/10.1007/s40279-025-02344-w) compared counting indirect sets as 1, 0.5 and 0, and 0.5 fitted best. The same group
+[says the half is not derived from data](https://doi.org/10.1007/s40279-026-02590-6), and there direct sets alone fitted strength best per session. So it is a way of counting work,
+it is never called a target, and direct sets lead. Checked 27 Dec 2026.
+
+Where a lift is filed and what it helps never touch strength.
 
 ## Which workout is next
 The one after the last, going round. If the same one was done on this weekday every time in the last four weeks, at least twice, it is that one, so
