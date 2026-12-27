@@ -1,0 +1,45 @@
+import { expect, sane, seed, tab, test } from './help';
+
+const w = (day: string, reps: number[], x: object = {}) => ({ id: day, updatedAt: 1, name: 'Bells', start: `${day}T10:00`, end: `${day}T10:30`, entries: [{ exerciseId: 'kb-swing', ...x, sets: reps.map((r) => ({ kg: 31.7515, reps: r, done: true })) }] });
+const shot = async (page: import('@playwright/test').Page, n: string) => { if (process.env.SHOT) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOT}-${n}-${test.info().project.name}.png` }); } };
+test('swings are scored by the whole session, from logging it to the lift page', async ({ page }) => {
+  await seed(page, '2026-12-23T12:00:00', { workouts: [w('2026-10-07', [260], { mins: 20 }), w('2026-11-11', [10, 10, 10, 10]), w('2026-11-18', [12, 11, 10, 10]), w('2026-12-02', [15, 13, 12, 11]), w('2026-12-09', [17, 13, 12, 12]), w('2026-12-16', [20, 14, 13, 12])] }, { startDay: '2026-10-01' });
+  await tab(page, 'Progress');
+  const row = page.locator('#totals li');
+  await expect(row).toContainText('59 reps at 70 lb on 16 Dec, 5 more than the time before');
+  await sane(page);
+  if (process.env.SHOT) await row.scrollIntoViewIfNeeded();
+  await shot(page, 'progress');
+  await row.getByRole('button').click();
+  await expect(page.getByRole('heading', { name: '59 reps, 5 more than the time before' })).toBeVisible();
+  await expect(page.getByText('One long set', { exact: true })).toBeVisible();
+  await expect(page.getByText(/1 session was done another way/)).toBeVisible();
+  await sane(page); await shot(page, 'lift');
+  await tab(page, 'Train');
+  await expect(page.getByText('Kettlebell swing 59')).toBeVisible();
+  await page.getByRole('button', { name: /^Repeat last/ }).click();
+  const tally = page.locator('.tally');
+  await expect(tally).toContainText('0 reps so far. 59 on 16 Dec');
+  await page.getByLabel('Minutes for all sets of Kettlebell swing').fill('20');
+  await page.getByLabel('Kettlebell swing set 2 reps').fill('17');
+  for (const n of [1, 2, 3, 4]) await page.getByRole('button', { name: `Kettlebell swing set ${n} done` }).click();
+  await expect(tally).toContainText('62 reps so far, 3 more than on 16 Dec');
+  await sane(page); await shot(page, 'log');
+  await page.locator('.finish').click();
+  await expect(page.getByRole('dialog')).toContainText('62 reps at 70 lb in 20 min. Last time 59');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save workout' }).click();
+  await expect(page.locator('.moment')).toContainText('62 reps'); await expect(page.locator('.moment')).toContainText('3 more than last time');
+  await sane(page);
+});
+test('any lift can be switched to total reps, and back', async ({ page }) => {
+  await seed(page, '2026-12-23T12:00:00', { workouts: ['2026-12-02', '2026-12-09', '2026-12-16'].map((d, i) => { const x = w(d, [12 + i, 10, 10]); x.entries[0].exerciseId = 'goblet-squat'; return x; }) }, { startDay: '2026-12-01' });
+  await page.goto('/#lift/goblet-squat');
+  await expect(page.getByText(/^points to/).first()).toBeVisible();
+  await page.getByRole('switch', { name: /Score by total reps/ }).click();
+  await expect(page.getByRole('heading', { name: '34 reps, 1 more than the time before' })).toBeVisible();
+  await page.getByLabel('Usual time for all its sets').fill('15');
+  await expect(page.getByText('34 reps at 70 lb in 15 min').first()).toBeVisible();
+  await sane(page);
+  await page.getByRole('switch', { name: /Score by total reps/ }).click();
+  await expect(page.getByText(/^points to/).first()).toBeVisible();
+});

@@ -487,3 +487,5 @@ nav .brand img { display: block; margin-bottom: 8px; }
 .glass.none { stroke-dasharray: 3 3; } .pagetitle + .span { margin-bottom: 14px; } .span > .seg + .hint { margin-top: 8px; } details.sub summary { color: #c5dfe3; min-height: 40px; display: flex; align-items: center; cursor: pointer; } details.sub p { margin-bottom: 8px; } details.sub p { color: #c5dfe3; }
 @media (max-width: 21em) { .span > .seg { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rib { fill: none; stroke: #fff; stroke-width: 1; opacity: .45; stroke-linecap: round; }
+/* a lift scored by its whole session */
+.tally { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin: 8px 0; } .tally p { margin: 0; font-variant-numeric: tabular-nums; } .tally label { display: flex; align-items: center; gap: 8px; font-size: .9375rem; } .tally label .num { width: 104px; }

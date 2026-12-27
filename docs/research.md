@@ -183,3 +183,6 @@ My inference, from how many reviews are about lost history: the largest shot tra
 - **Sets under the right part of the body** (first user, 26 December 2026): a log brought from another app had 84 of 100 weekly sets under "Other".
 
 **Built as:** the part is read from the lift's name or from the app it came from, and what is still unclear is listed for the person to choose, never guessed.
+- **Lifts done against the clock** (first user, 26 December 2026): with one heavy kettlebell and nothing heavier to go to, swings are done in sets inside 20 minutes, and the aim each week is to beat last week's total. Judged by the best set, a better week read as a loss.
+
+**Built as:** swings, and any lift the person switches over, are scored by every working rep of the session against sessions at the same weight in about the same time. They stay out of the strength line.

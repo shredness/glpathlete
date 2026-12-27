@@ -120,6 +120,8 @@ export interface Entry {
   /** done back to back with the exercise after it */
   link?: boolean;
   note?: string;
+  /** the minutes all its sets were done in, for a lift done against the clock */
+  mins?: number;
 }
 export interface Workout extends Rec {
   name: string;
@@ -147,6 +149,10 @@ export interface Exercise extends Rec {
   kind: LiftKind;
   /** share of bodyweight moved, for bodyweight lifts */
   share?: number;
+  /** scored by all the reps of a session, not by its best set; left out, only swings are */
+  total?: boolean;
+  /** the minutes a session of it usually has, for the ones that do not say */
+  mins?: number;
   /** what its bar weighs, 0 for no bar; left out, the usual bar for that lift */
   barKg?: number;
   /** its own rest, when the usual one does not suit it */

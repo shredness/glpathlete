@@ -7,7 +7,7 @@ import { fmtDay } from '../core/dates';
 import { spanOf } from '../core/doselog';
 import { calendar, stockDays } from '../core/ics';
 import { readHealth, type HealthImport, type HealthKind } from '../core/applehealth';
-import { type ImportResult } from '../core/importers';
+import { withMins, type ImportResult } from '../core/importers';
 import { guessColumns, openPack, readSheets, readText, withColumns, type Columns, type Pack, type Shots } from '../core/otherapps';
 import { readXlsx } from '../core/xlsx';
 import { zipList, zipOpen } from '../core/zip';
@@ -103,6 +103,7 @@ export function ImportSheet({ onClose, onDone, file }: { onClose: () => void; on
   const sameAs = (w: Workout) => `${w.start}|${w.name}`;
   const have = new Set(data.value.workouts.filter((w) => !w.deleted).flatMap((w) => [w.id, sameAs(w)]));
   const fresh = settings.value.sample ? res?.workouts ?? [] : res?.workouts.filter((w) => !have.has(w.id) && !have.has(sameAs(w))) ?? [];
+  const timed = useMemo(() => (res && !settings.value.sample ? withMins(data.value.workouts, res.workouts) : []), [res]);
   const freshBody = res?.body.flatMap((b) => { const was = settings.value.sample ? undefined : data.value.body.find((x) => x.id === b.id && !x.deleted), sum = was ? addTo(was, b) : b; return sum ? [sum] : []; }) ?? [];
   const n = fresh.length + freshBody.length;
   const unweighed = useMemo(() => {
@@ -134,17 +135,18 @@ export function ImportSheet({ onClose, onDone, file }: { onClose: () => void; on
   }
   const nDoses = shots?.doses.length ?? 0, nPlans = shots?.protocols.filter((p) => !shots.doses.some((x) => x.protocolId === p.id)).length ?? 0, nVials = shots?.vials.length ?? 0, filed = settings.value.sample ? [] : res?.filed ?? [], nDrop = shots ? shots.drop.protocols.length + shots.drop.doses.length + shots.drop.vials.length : 0, count = (k: number, one: string) => `${num(k, 0)} ${one}${k === 1 ? '' : 's'}`;
   /** everything new in the file, in words */
-  const parts = [fresh.length && count(fresh.length, 'workout'), freshBody.length && count(freshBody.length, health ? 'day' : 'weigh-in'), nDoses && count(nDoses, 'dose'), nPlans && count(nPlans, 'plan'), nVials && count(nVials, 'vial'), nDrop && count(nDrop, 'correction'), filed.length && count(filed.length, 'muscle group')].filter(Boolean) as string[];
-  const total = n + nDoses + nPlans + nVials + nDrop + filed.length, said = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+  const parts = [fresh.length && count(fresh.length, 'workout'), freshBody.length && count(freshBody.length, health ? 'day' : 'weigh-in'), nDoses && count(nDoses, 'dose'), nPlans && count(nPlans, 'plan'), nVials && count(nVials, 'vial'), nDrop && count(nDrop, 'correction'), filed.length && count(filed.length, 'muscle group'), timed.length && count(timed.length, 'block length')].filter(Boolean) as string[];
+  const total = n + nDoses + nPlans + nVials + nDrop + filed.length + timed.length, said = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
   async function go() {
     setBusy(total);
     const old = new Map((settings.value.sample ? [] : data.value.body).filter((x) => !x.deleted).map((x) => [x.id, x])), d = shots && nDoses + nPlans + nVials + nDrop ? dosePart(shots) : null;
     if (!(await clear())) return;
+    const untimed = data.value.workouts.filter((w) => timed.some((x) => x.id === w.id));
     const wasFiled = filed.map((e) => ({ ...e, area: 'Other' }));
     const usedEx = new Set(fresh.flatMap((w) => w.entries.map((e) => e.exerciseId))), exs = res?.newExercises.filter((e) => usedEx.has(e.id)) ?? [];
-    if (await save([...[...exs, ...filed].map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r })), ...(d?.add ?? [])])) {
+    if (await save([...[...exs, ...filed].map((r) => ({ c: 'exercises' as const, r })), ...[...fresh, ...timed].map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r })), ...(d?.add ?? [])])) {
       onClose(); if (onDone) onDone(); else if (d?.first && !n) show(d.first);
-      toast(`${said(parts)} imported`, () => save([...wasFiled.map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r: { ...r, deleted: true } })), ...freshBody.map((r) => ({ c: 'body' as const, r: old.get(r.id) ?? { ...r, deleted: true } })), ...(d?.undo ?? [])]));
+      toast(`${said(parts)} imported`, () => save([...wasFiled.map((r) => ({ c: 'exercises' as const, r })), ...fresh.map((r) => ({ c: 'workouts' as const, r: { ...r, deleted: true } })), ...untimed.map((r) => ({ c: 'workouts' as const, r })), ...freshBody.map((r) => ({ c: 'body' as const, r: old.get(r.id) ?? { ...r, deleted: true } })), ...(d?.undo ?? [])]));
     } else setBusy(0);
   }
   const columns = pack?.loose && cols ? pack.loose : null, pick = (c: Columns) => { setCols(c); };
@@ -170,7 +172,8 @@ export function ImportSheet({ onClose, onDone, file }: { onClose: () => void; on
       {(res || shots) && settings.value.sample && <p class="note">The sample data makes way for this.</p>}
       {res && res.skipped.length > 0 && res.skipped.length >= res.sets * 0.05 && res.skipped.some((x) => !/No reps|timed set/.test(x.why)) && <p class="check stop" role="alert">{res.skipped.length} rows cannot be read, so part of your history would be missing. The list below says why.</p>}
       {health && res && <fieldset class="ticks"><legend>Found in your export</legend>{([['kg', 'Weight'], ['pulse', 'Resting pulse'], ['proteinG', 'Protein'], ['waistCm', 'Waist']] as const).filter(([k]) => health.count[k]).map(([k, l]) => <label class="tick" key={k}><input type="checkbox" checked={!skip.includes(k)} onChange={(e) => pickHealth(health, e.currentTarget.checked ? skip.filter((x) => x !== k) : [...skip, k])} /><span>{l}, {num(health.count[k], 0)} {health.count[k] === 1 ? 'day' : 'days'}</span></label>)}</fieldset>}
-      {res && <div class="note"><p>{res.workouts.length ? `${count(res.workouts.length, 'workout')}, ${count(res.sets, 'set')}, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : health ? (res.body.length ? `${num(res.body.length, 0)} ${res.body.length === 1 ? 'day' : 'days'}, ${[...new Set([res.body[0].id, res.body.at(-1)!.id])].map((x) => fmtDay(x, '1999')).join(' to ')}. What you typed yourself is kept.` : 'Nothing is ticked.') : `${count(res.body.length, 'weigh-in')}.`}{res.workouts.length && res.body.length ? ` ${count(res.body.length, 'weigh-in')}.` : ''}{res.workouts.length + res.body.length > n ? ` ${res.workouts.length + res.body.length - n} are already here and will be left alone.` : ''}</p>
+      {res && <div class="note"><p>{res.workouts.length ? `${count(res.workouts.length, 'workout')}, ${count(res.sets, 'set')}, ${fmtDay(res.workouts[0].start, '1999')} to ${fmtDay(res.workouts.at(-1)!.start, '1999')}.` : health ? (res.body.length ? `${num(res.body.length, 0)} ${res.body.length === 1 ? 'day' : 'days'}, ${[...new Set([res.body[0].id, res.body.at(-1)!.id])].map((x) => fmtDay(x, '1999')).join(' to ')}. What you typed yourself is kept.` : 'Nothing is ticked.') : `${count(res.body.length, 'weigh-in')}.`}{res.workouts.length && res.body.length ? ` ${count(res.body.length, 'weigh-in')}.` : ''}{res.workouts.length + res.body.length > n + timed.length ? ` ${res.workouts.length + res.body.length - n - timed.length} are already here and will be left alone.` : ''}</p>
+        {timed.length > 0 && <p>{count(timed.length, 'workout')} already here {timed.length === 1 ? 'gets' : 'get'} the minutes a long block took. Nothing else in {timed.length === 1 ? 'it' : 'them'} changes.</p>}
         {unweighed.length > 0 && <p><b>{unweighed.slice(0, 5).join(', ')}{unweighed.length > 5 ? ` and ${unweighed.length - 5} more` : ''}</b> {unweighed.length === 1 ? 'moves' : 'move'} your bodyweight, so {unweighed.length === 1 ? 'it counts' : 'they count'} toward strength only near a weigh-in, and most of these workouts have none within three weeks. Import a list of dates and weights as well, and they join in.</p>}
         {res.far > 0 && <p>{num(res.far, 0)} {res.far === 1 ? 'set has' : 'sets have'} a distance. The time is kept and the distance is not.</p>}
         {res.newExercises.length > 0 && <details><summary>{res.newExercises.length} {res.newExercises.length === 1 ? 'exercise is' : 'exercises are'} new to this app</summary><p>{res.newExercises.map((e) => e.name).join(', ')}</p></details>}

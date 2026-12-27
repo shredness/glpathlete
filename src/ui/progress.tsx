@@ -5,6 +5,8 @@ import { addDays, fmtDay } from '../core/dates';
 import { offOn, unsettled } from '../core/breaks';
 import { sayBreak } from './away';
 import { byDose, fell, gapSeries, lastTrained, mainProtocol, SHOT_MIN, shotWeek, thenAndNow, type Overview } from '../core/insight';
+import { byTotal } from '../core/exercises';
+import { reportTotal, totalsOf } from '../core/totals';
 import { partOf } from '../core/parts';
 import { against, bodyWithin, ranged, ranges, stretchLine, within, type Range, type Span } from '../core/range';
 import { inOrder, isRunning } from '../core/schedule';
@@ -15,10 +17,10 @@ import { data, day, setSettings, settings, view } from '../store';
 import { Body, Icon, Seg } from './bits';
 import { GapChart, LineChart } from './charts';
 import { arg, go } from './route';
-import { explain, tone, verdictText } from './train';
+import { explain, tone, VERDICT, verdictText } from './train';
 import { WeekBack } from './week';
 import { doseBands, drawable, Hero } from './today';
-import { setText } from './workout';
+import { moreText, sayTotal, setText } from './workout';
 
 const pct = (r: number) => { const n = Math.round((r - 1) * 100); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}%`; };
 const repsUp = (l: LiftReport) => Math.round(l.now!.reps + (l.now!.rir ?? 0) - l.base!.reps - (l.base!.rir ?? 0));
@@ -69,6 +71,7 @@ export function Progress() {
   const begun = drawable(full, full && gapSeries(d, full));
   const choices = inOrder(d.protocols, d.doses, t).map((x) => x.p);
   const lifts = lo?.strength.lifts ?? [];
+  const tallied = useMemo(() => d.exercises.filter((e) => !e.deleted && byTotal(e)).flatMap((ex) => { const r = reportTotal(ex, totalsOf(ex, d.workouts, d.breaks), o?.start ?? null, t); return r && r.last.day > addDays(t, -91) ? [r] : []; }), [d, o, t]);
   const known = lifts.filter((l) => l.verdict !== 'unclear').sort((a, b) => a.ratio! - b.ratio!), unknown = lifts.filter((l) => l.verdict === 'unclear');
   /** the best of 28 days can hide the last one: say so when that was a long way under */
   const lately = (l: LiftReport) => { const all = lo!.map.get(l.exercise.id) ?? [], fell_ = l.verdict !== 'below' && !unsettled(d.breaks, t, l.exercise.id) ? dropped(all, lo!.asOf) : null; if (fell_) return `. Lower for ${fell_.sessions.length} sessions now, ${num(fell_.drop * 100, 0)}% under the weeks before`; const last = all.filter((s) => !s.easy && s.day <= lo!.asOf).at(-1), r = last && l.verdict !== 'below' ? reading(last, all, lo!.start) : null; return r?.under && r.under >= 0.05 ? `. Last session ${setText(last!.best, l.exercise, true)}, ${num(r.under * 100, 0)}% under` : ''; };
@@ -113,6 +116,9 @@ export function Progress() {
           {from && rows.some((x) => x.from < from) && <p class="hint">Each dose that reaches into this stretch, read over its whole length.</p>}
           <p class="hint">This shows timing. It does not show that the dose caused it.</p><details><summary>How each figure is worked out</summary><p class="hint">Training, food and time changed too. A new dose is judged on its first two weeks until it is four weeks old. After that, strength compares the last two weeks on a dose with the two weeks before it, for lifts done at least twice in both. If you began lifting with your first dose, that one is held against its own first two weeks. A lift is named when it fell 8% or more, because less than that can be chance. Side effects count days logged as moderate or severe.{rows.some((x) => x.off) ? ' The time since you stopped is held against your last two weeks on it.' : ''}</p></details></>)}
       </section>}
+      {tallied.length > 0 && <section class="block" id="totals"><div class="bh"><h2>By total reps</h2></div>
+        <ul class="lifts">{tallied.map((r) => { const v = r.verdict; return <li key={r.exercise.id}><button type="button" onClick={() => go(`lift/${r.exercise.id}`)}><Body area={partOf(r.exercise)} /><span class="lname"><b>{r.exercise.name}</b><small>{sayTotal(r.last, r.exercise)} on {fmtDay(r.last.day, t)}{r.prev ? `, ${r.prev.reps === r.last.reps ? 'the same as' : `${moreText(r.last, r.prev)} than`} the time before` : ''}</small></span><span class={`lv ${v}`}><b>{v === 'unclear' ? '–' : pct(r.ratio!)}</b><small>{v === 'unclear' ? 'Not enough yet' : r.since ? `since ${fmtDay(r.since, t)}` : from && v === 'below' ? 'Lower' : VERDICT[v]}</small></span></button></li>; })}</ul>
+        <p class="hint">Lifts done against the clock: every working rep of a session, at the same weight. They are not part of your strength line.</p></section>}
       {tn.length > 0 && <section class="block" id="kept"><div class="bh"><h2>Then and now</h2></div>
         <ul class="tn">{tn.slice(0, allKept ? 30 : 3).map((x) => { const say = (b: { kg: number; reps: number }) => setText(b, x.exercise, true); return <li key={x.exercise.id}><h3>{x.exercise.name}</h3><p><small>{fmtDay(x.then.day, t)}</small><b>{say(x.then)}</b><span>at {withKg(x.thenKg, u, 0)}</span></p><p class="is"><small>{fmtDay(x.now.day, t)}</small><b>{say(x.now)}</b><span>at {withKg(x.nowKg, u, 0)}</span></p></li>; })}</ul>
         {tn.length > 3 && <button type="button" class="link" aria-expanded={allKept} onClick={() => setKept(!allKept)}>{allKept ? 'Show fewer' : `Show all ${tn.length}`}</button>}

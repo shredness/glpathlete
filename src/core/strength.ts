@@ -1,6 +1,6 @@
 import { addDays, dayNum } from './dates';
 import { trend, weighIns, type Point } from './body';
-import { isBig } from './exercises';
+import { byTotal, isBig } from './exercises';
 import { offOn } from './breaks';
 import type { BodyDay, Break, Day, Exercise, Workout, WorkSet } from './types';
 
@@ -34,6 +34,9 @@ export function e1rm(kg: number, reps: number, rir = 0): number | null {
   const r = Math.min(MAX_REPS, reps + Math.max(0, rir));
   return r <= 1 ? kg : kg * (1 + r / 30);
 }
+
+/** A long set that took more minutes than this was done against the clock and says nothing about a one-rep max. */
+export const BLOCK_MINS = 3;
 
 /** How far a weigh-in may be from a workout and still say what the body weighed that day. */
 export const WEIGH_DAYS = 21;
@@ -75,6 +78,7 @@ export const isWork = (s: WorkSet) => s.done && !s.warm && s.reps > 0;
 /** One row per session of a lift, with its best set. Empty sets are left out. */
 export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], tr = ex.kind === 'weight' ? [] : trend(weighIns(body)), breaks: Break[] = []): Session[] {
   const out: Session[] = [];
+  if (byTotal(ex)) return out;
   for (const w of workouts) {
     if (w.deleted) continue;
     const day = w.start.slice(0, 10);
@@ -85,6 +89,8 @@ export function sessionsOf(ex: Exercise, workouts: Workout[], body: BodyDay[], t
       if (e.exerciseId !== ex.id) continue;
       for (const s of e.sets) {
         if (!isWork(s)) continue;
+        // eighty reps in ten minutes is work against the clock, whatever the lift
+        if (e.mins && e.mins > BLOCK_MINS && s.reps > MAX_REPS) continue;
         if (bw === undefined) bw = weightOn(day, tr);
         const load = loadOf(s, ex, bw);
         if (load === null || (ex.kind === 'weight' && !(load > 0))) continue;
@@ -175,7 +181,7 @@ export function reading(me: Session, all: Session[], start: Day | null): Reading
 
 /** Sessions that define where a lift started. */
 export function baseline(all: Session[], start: Day): Session[] { return startOf(all, start).sessions; }
-function startOf(all: Session[], start: Day): { sessions: Session[]; late: boolean } {
+export function startOf<T extends { day: Day; easy: boolean }>(all: T[], start: Day): { sessions: T[]; late: boolean } {
   const lo = addDays(start, -BASE_BEFORE), hi = addDays(start, BASE_AFTER), far = addDays(start, -SELDOM_DAYS);
   const hard = all.filter((s) => !s.easy);
   const near = hard.filter((s) => s.day >= lo && s.day <= hi);

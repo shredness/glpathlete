@@ -79,6 +79,8 @@ export function matchExercise(name: string, have: Exercise[]): Exercise | null {
   const id = ALIASES[n];
   return id ? have.find((e) => e.id === id && !e.deleted) ?? null : null;
 }
+/** Scored by the reps of a whole session. A swing has no one-rep max, and the next kettlebell is often one nobody owns. */
+export const byTotal = (ex: Exercise): boolean => ex.kind !== 'time' && (ex.total ?? /\bswings?\b/.test(norm(ex.name)));
 /** Guess the kind of an unknown lift from its name, so "Pull Up (Assisted)" is not read as weight lifted. */
 export function guessKind(name: string): { kind: LiftKind; share?: number } {
   const n = norm(name);
