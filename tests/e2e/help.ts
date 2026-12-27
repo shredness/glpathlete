@@ -36,6 +36,9 @@ export const start = async (page: Page) => { await page.goto('/'); await begin(p
 export const sample = async (page: Page) => { await page.goto('/'); await page.getByRole('button', { name: 'Look around with sample data' }).click(); await expect(page.getByRole('heading', { level: 1 })).toContainText('Strength'); };
 export const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
 
+/** What is on the disk for one record. A tap shows at once and is stored a moment later, so a test waits for this before it reloads. */
+export const stored = (page: Page, store: string, id: string) => page.evaluate(([s, i]) => new Promise<any>((ok, no) => { const q = indexedDB.open('glpathlete'); q.onerror = () => no(q.error); q.onsuccess = () => { const r = q.result.transaction(s).objectStore(s).get(i); r.onerror = () => no(r.error); r.onsuccess = () => { q.result.close(); ok(r.result ?? null); }; }; }), [store, id]);
+
 /** Opens the app at a given moment with this data in it, through the same door a real backup uses. */
 export async function seed(page: Page, at: string, data: Record<string, unknown[]>, settings: Record<string, unknown> = {}) {
   await page.clock.install({ time: new Date(at) });
