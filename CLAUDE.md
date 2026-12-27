@@ -17,7 +17,7 @@ glpathlete: a local-first strength tracker for people who lift and use peptides.
 - `src/ui/` is Preact. Sheets are native `<dialog>`. Preact 11 does not add `px` to numeric styles.
 - A timed lift (`kind: 'time'`) keeps seconds in `reps` and has no one-rep max, so it never enters strength. Check `kind` before treating a lift that is not `weight` as bodyweight.
 - `src/core/otherapps.ts` turns files from Agon and Phoenix into the CSV lists the importer already reads. Any new source goes there.
-- The icons come from `art/emblem.png` (the owner's logo in this app's colours) through `scripts/icons.mjs`; in-app icons are drawn in `src/ui/icons.tsx`.
+- The icons come from `art/emblem.png` (the owner's logo in this app's colours) through `scripts/icons.mjs`; in-app icons are drawn in `src/ui/icons.tsx`. The owner's original logo is kept beside it as `art/glpathlete-original.png`, and cropped to a banner as `art/glpathlete-logo.png`; no script reads those two.
 - `src/sw.js` catches a file shared from another Android app at `./share`; it is never sent on. It gets its file list and version from `vite.config.ts`. A new version waits until the person taps Update.
 
 ## Before a commit
