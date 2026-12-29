@@ -7,5 +7,6 @@ playwright-report
 shots
 deploy/*
 !deploy/nginx.conf
+!deploy/meet.js
 !deploy/garmin.sh
 !deploy/sync.sh
