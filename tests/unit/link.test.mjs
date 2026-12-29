@@ -62,3 +62,8 @@ it('a note between two devices is left once, read once, and never anything but a
   expect(ask('DELETE')).toEqual([405]); expect(box.size).toBe(0);
   delete globalThis.ngx;
 });
+it('every file of deploy/ that the image copies is let through to its build', () => {
+  const let_in = readFileSync('.dockerignore', 'utf8').split('\n'), copied = [...readFileSync('Dockerfile', 'utf8').matchAll(/^COPY (?:--\S+ )*(deploy\/\S+)/gm)].map((m) => m[1]);
+  expect(copied.length).toBeGreaterThan(3);
+  for (const f of copied) expect(let_in).toContain(`!${f}`);
+});
