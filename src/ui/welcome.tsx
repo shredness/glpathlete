@@ -3,7 +3,7 @@ import type { Logging } from '../core/types';
 import { loadSample, setSettings } from '../store';
 import { Icon, refocus, Seg, Sheet } from './bits';
 import { ImportSheet, RestoreSheet } from './files';
-import { SyncSheet } from './sync';
+import { meeting } from './meet';
 import { go } from './route';
 
 /** Said the same here and under You, where it can be changed. */
@@ -17,7 +17,6 @@ export function Welcome() {
   const [unit, setUnit] = useState<'lb' | 'kg'>(/^(en-US|en-CA)/.test(navigator.language) ? 'lb' : 'kg');
   const [imp, setImp] = useState<'move' | 'app' | null>(null), [ask, setAsk] = useState(false);
   const [restore, setRestore] = useState(false);
-  const [sync, setSync] = useState(false);
   const begin = (logging?: Logging) => setSettings({ weightUnit: unit, lengthUnit: unit === 'lb' ? 'in' : 'cm', onboarded: true, ...(logging ? { logging } : {}) });
   return (
     <main class="welcome">
@@ -30,7 +29,7 @@ export function Welcome() {
         <Seg label="Weights in" value={unit} onChange={setUnit} options={[{ v: 'lb', l: 'Pounds' }, { v: 'kg', l: 'Kilos' }]} />
         <button type="button" class="btn wide" onClick={() => setAsk(true)}>Start my log</button>
         <button type="button" class="btn ghost wide" onClick={async () => { await loadSample(); await setSettings({ weightUnit: unit, lengthUnit: unit === 'lb' ? 'in' : 'cm' }); go('today'); refocus(document.body); }}>Look around with sample data</button>
-        <div class="wlinks"><button type="button" class="link" onClick={() => setImp('move')}>Import from another app</button><button type="button" class="link" onClick={() => setRestore(true)}>I have a backup file</button><button type="button" class="link" onClick={() => setSync(true)}>Join my other device</button></div>
+        <div class="wlinks"><button type="button" class="link" onClick={() => setImp('move')}>Import from another app</button><button type="button" class="link" onClick={() => setRestore(true)}>I have a backup file</button><button type="button" class="link" onClick={() => { meeting.value = {}; }}>Join my other device</button></div>
         <p class="hint">glpathlete records what you do: it does not recommend doses, and it is not medical advice. For adults.</p>
       </div>
       {ask && <Sheet title="Where do you log workouts?" onClose={() => setAsk(false)}>
@@ -38,7 +37,6 @@ export function Welcome() {
         <p class="hint">This only decides what comes first. Everything stays available, and you can change it under You.</p>
       </Sheet>}
       {imp && <ImportSheet onClose={async () => { setImp(null); /* no file at hand is no reason to stop here */ if (imp === 'app') { await begin('app'); go('today'); } }} onDone={async () => { await begin(imp === 'app' ? 'app' : undefined); go('progress'); }} />}
-      {sync && <SyncSheet onClose={() => setSync(false)} />}
       {restore && <RestoreSheet onClose={() => setRestore(false)} onDone={() => go('today')} />}
     </main>
   );

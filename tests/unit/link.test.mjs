@@ -51,3 +51,14 @@ it('every sync address asks for the code, and only a file can be written or dele
   for (const p of places) expect(p).toContain(`if ($http_x_code != "${GARMIN_CODE}") { return 403; }`);
   expect(places.filter((p) => p.includes('dav_methods'))).toHaveLength(1);
 });
+it('a note between two devices is left once, read once, and never anything but a small locked one', async () => {
+  const { default: meet } = await import('../../deploy/meet.js'), box = new Map(), at = `/meet/${'a'.repeat(64)}.offer`;
+  globalThis.ngx = { shared: { meet: { add: (k, v) => !box.has(k) && !!box.set(k, v), pop: (k) => { const v = box.get(k); box.delete(k); return v; } } } };
+  const ask = (method, requestText) => { let out; meet.pass({ method, uri: at, requestText, headersOut: {}, return: (...a) => { out = a; } }); return out; };
+  expect(ask('GET')).toEqual([204]);
+  expect(ask('POST', 'beef')).toEqual([201]); expect(ask('POST', 'dead')).toEqual([409]);
+  expect(ask('GET')).toEqual([200, 'beef']); expect(ask('GET')).toEqual([204]);
+  for (const x of ['', undefined, '{"a":1}', 'a'.repeat(12001)]) expect(ask('POST', x)).toEqual([400]);
+  expect(ask('DELETE')).toEqual([405]); expect(box.size).toBe(0);
+  delete globalThis.ngx;
+});
