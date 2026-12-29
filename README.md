@@ -57,7 +57,15 @@ docker compose up -d
 ```
 There is nothing to back up on the server: every log is on its owner's device, and sync below only keeps sealed copies.
 
-## One log on your phone and your computer
+## Matching two devices up by scanning a code
+Works on any copy, with nothing to set. You, Sync my devices: one device shows a QR code, the other scans it, and both logs merge in
+both directions. The log goes straight between them over the network they share. `deploy/meet.js`, a small part of the web server, passes
+one locked note each way so they can find each other. It keeps notes in memory only, for two minutes at most, and cannot read them.
+
+It needs HTTPS, for the camera and the locking. A proxy in front has to let `POST` through to `/meet/`, pass the `X-Link` header and not cache.
+The container counts requests by the `X-Real-IP` the proxy sets, so set it. If the proxy adds a `Permissions-Policy`, it must allow `camera=(self)`.
+
+## One log on your phone and your computer, by itself
 Off unless you turn it on, and only for a copy you host. One copy serves one household: whoever has the code can store files on it.
 `deploy/sync.sh` gives the web server a folder where your devices leave sealed copies of the log for each other. There is no
 database and no sign-in. The log is locked on the device before it is sent, and the server never gets the key.
@@ -68,8 +76,8 @@ database and no sign-in. The log is locked on the device before it is sent, and 
 | `SYNC_DIR` | Where the files go, `/data` unless you say otherwise. Mount a folder or a volume there that the web server can write to |
 
 1. Set `SYNC_CODE`, mount the folder, and start the app again. Its log says `sync is on`, or what is missing, and the app says the same under Sync my devices.
-2. On the first device: You, Sync my devices, type the `SYNC_CODE`, Turn it on. It shows a QR code and the same thing as text.
-3. On the second: scan the QR code with the phone's camera, or paste the text under You, Sync my devices.
+2. On the first device: You, Sync my devices, Sync through my own server, type the `SYNC_CODE`, Turn it on. It shows a QR code and the same thing as text.
+3. On the second: scan the QR code with the phone's camera, or paste the text in the same place.
 
 Docker Compose changes some symbols in an `.env` file before the app sees them: `$` starts a variable, and ` #` a comment. Put a code
 that has one in single quotes, like `SYNC_CODE='...'`, or use only letters and digits.

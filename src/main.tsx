@@ -19,6 +19,7 @@ import { readWanted, shared, wanted } from './ui/install';
 import { catchUp } from './garmin';
 import { linked, news, syncNow, watchSync, WHY } from './sync';
 import { asked, readJoin, SyncSheet } from './ui/sync';
+import { MeetHost, readMeetLink } from './ui/meet';
 import { applyUpdate, waiting, watchForUpdates } from './update';
 
 const TABS = [['today', 'Today', 'today'], ['train', 'Train', 'train'], ['peptides', 'Peptides', 'vial'], ['progress', 'Progress', 'progress'], ['you', 'You', 'you']] as const;
@@ -92,11 +93,11 @@ function App() {
     </div>
   );
 }
-readJoin();
-addEventListener('hashchange', readJoin);
+for (const f of [readJoin, readMeetLink]) { f(); addEventListener('hashchange', f); }
 void boot().then(bootDraft).then(readWanted).then(() => { watchSync(); void syncNow(); return catchUp(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ready.value) void catchUp(); });
 const root = document.getElementById('app')!;
 root.replaceChildren();
 render(<App />, root);
+render(<MeetHost />, root.parentElement!.appendChild(document.createElement('div')));
 watchForUpdates();

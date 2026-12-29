@@ -6,7 +6,7 @@ export const test = base.extend<{ page: Page }>({
     const bad: string[] = [];
     page.on('pageerror', (e) => bad.push(`page error: ${e.message}`));
     // the browser notes every refusal, and the Garmin link and sync refuse on purpose
-    page.on('console', (m) => { if (m.type() === 'error' && !/\/(garmin|sync)\//.test(m.location().url)) bad.push(`console: ${m.text()}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !/\/(garmin|sync|meet)\//.test(m.location().url)) bad.push(`console: ${m.text()}`); });
     page.on('request', (r) => { if (!/^(http:\/\/localhost:\d+|blob:|data:)/.test(r.url())) bad.push(`outside request: ${r.url()}`); });
     // A sheet stays up until its save has landed. Moving on before that is a test's hurry, not a person's: they cannot reach past it.
     const settled = () => page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 2000 }).catch(() => undefined);

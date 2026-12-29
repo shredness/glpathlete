@@ -30,6 +30,7 @@ async function pair(phone: Page, browser: Browser, theirs: Record<string, unknow
   await seed(phone, AT, { protocols: [plan], ...theirs });
   await tab(phone, 'You');
   await phone.getByRole('button', { name: /Sync my devices/ }).click();
+  await phone.getByRole('button', { name: 'Sync through my own server' }).click();
   await phone.getByLabel('Code', { exact: true }).fill(CODE);
   await phone.getByRole('button', { name: 'Turn it on' }).click();
   await expect(phone.getByRole('img', { name: /Pairing code/ })).toBeVisible();
@@ -43,6 +44,7 @@ async function pair(phone: Page, browser: Browser, theirs: Record<string, unknow
 async function joined(desk: Page, code: string) {
   await desk.goto('/');
   await desk.getByRole('button', { name: 'Join my other device' }).click();
+  await desk.getByRole('button', { name: 'Sync through my own server' }).click();
   await desk.getByLabel('Code', { exact: true }).fill(code);
   await desk.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(desk.getByText('Joined. This device has the whole log now')).toBeVisible();
@@ -103,7 +105,7 @@ test('ending it everywhere clears the server and leaves each log where it is', a
   await tab(desk, 'You');
   await desk.getByRole('button', { name: /Sync my devices/ }).click();
   await desk.getByRole('button', { name: 'Match up now' }).click();
-  await expect(desk.getByLabel('Code', { exact: true })).toBeVisible();
+  await expect(desk.getByRole('button', { name: 'Show a code' })).toBeVisible();
   await desk.keyboard.press('Escape');
   expect([await doses(desk), await doses(page)]).toEqual([0, 0]);
   await desk.context().close();
@@ -114,6 +116,7 @@ test('a code full of symbols turns it on, and a refused one says why', async ({ 
   await seed(page, AT, { protocols: [plan] });
   await tab(page, 'You');
   await page.getByRole('button', { name: /Sync my devices/ }).click();
+  await page.getByRole('button', { name: 'Sync through my own server' }).click();
   const box = page.getByLabel('Code', { exact: true }), on = page.getByRole('button', { name: 'Turn it on' });
   s.why = 'short'; await box.fill('p@$sw0rd#of/symbols!'); await on.click();
   await expect(page.getByRole('alert')).toContainText('too short');
@@ -133,6 +136,7 @@ test('a copy with no sync says so, and nothing is turned on', async ({ page }) =
   await seed(page, AT, { protocols: [plan] });
   await tab(page, 'You');
   await page.getByRole('button', { name: /Sync my devices/ }).click();
+  await page.getByRole('button', { name: 'Sync through my own server' }).click();
   await page.getByLabel('Code', { exact: true }).fill('some-code-that-is-long');
   await page.getByRole('button', { name: 'Turn it on' }).click();
   await expect(page.getByRole('alert')).toContainText('has no sync');
