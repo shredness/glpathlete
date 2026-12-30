@@ -66,17 +66,20 @@ const opened = (pc: RTCPeerConnection, ch: RTCDataChannel, stop: AbortSignal) =>
 
 export interface Done { name: string; /** entries that were new or changed here */ came: number; twice: number; /** whether there was a log here to send */ gave: boolean }
 type Role = 'host' | 'guest';
-/** Both send what they hold and take in what comes. Neither waits for the other's answer first, so it is one trip each way. */
+/**
+ * Both send what they hold and take in what comes. The one that showed the code speaks first. Chrome can hand the scanning device a line it calls
+ * open and lose what is said on it right away, without an error, so that one speaks once it has heard the other.
+ */
 async function swap(pc: RTCPeerConnection, ch: RTCDataChannel, k: Keys, role: Role, stop: AbortSignal): Promise<Done> {
   ch.binaryType = 'arraybuffer';
   const other: Role = role === 'host' ? 'guest' : 'host', say = (s: Say) => ch.send(JSON.stringify(s));
   let head: Head | null = null, got = 0, last = Date.now();
   const parts: ArrayBuffer[] = [];
-  let heard!: (h: Head) => void, taken!: () => void, fail!: (e: Error) => void;
-  const theirs = new Promise<Head>((ok) => { heard = ok; }), answer = new Promise<void>((ok) => { taken = ok; }), broke = new Promise<never>((_, bad) => { fail = bad; });
+  let met!: () => void, heard!: (h: Head) => void, taken!: () => void, fail!: (e: Error) => void;
+  const spoken = new Promise<void>((ok) => { met = ok; }), theirs = new Promise<Head>((ok) => { heard = ok; }), answer = new Promise<void>((ok) => { taken = ok; }), broke = new Promise<never>((_, bad) => { fail = bad; });
   broke.catch(() => { /* heard by whoever is waiting */ });
   ch.onmessage = (e) => {
-    last = Date.now();
+    last = Date.now(); met();
     if (typeof e.data === 'string') {
       const s = readSay(e.data);
       if (!s) return fail(no('damaged'));
@@ -104,6 +107,7 @@ async function swap(pc: RTCPeerConnection, ch: RTCDataChannel, k: Keys, role: Ro
     const send = async () => {
       const body = none ? new Uint8Array(0) : await seal(await packCopy(mine, thisDevice(), Date.now()), k, `log.${role}`);
       if (body.length > MOST) throw no('big');
+      if (role === 'guest') await or(spoken);
       await up();
       say({ t: 'log', name: thisDevice(), size: body.length });
       ch.bufferedAmountLowThreshold = 262_144;

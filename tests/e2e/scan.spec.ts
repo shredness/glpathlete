@@ -24,18 +24,44 @@ async function two(phone: Page, browser: Browser, own = true) {
   const s = server(), wide = await browser.newContext({ baseURL: REAL ?? 'http://localhost:4173', viewport: { width: 1360, height: 860 }, isMobile: false, hasTouch: false, timezoneId: 'America/New_York', locale: 'en-US' });
   await s.on(phone.context()); await s.on(wide);
   const desk = await wide.newPage();
+  await watch(desk); await watch(phone);
   await seed(desk, AT, { protocols: [plan], routines: [upper], workouts: [lifts('w1', back(4))] }, { logging: 'after' });
   if (own) await seed(phone, AT, {}, { logging: 'after' });
   return { s, desk };
 }
 const show = async (p: Page) => { await tab(p, 'You'); await p.getByRole('button', { name: /Sync my devices/ }).click(); await p.getByRole('button', { name: 'Show a code' }).click(); await expect(p.getByRole('img', { name: /Code to scan/ })).toBeVisible(); return (await p.locator('.paircode').innerText()).replace(/ /g, ''); };
 const MATCHED = 'Both devices match now.';
+/** Keeps what the connection did, so that a run that fails far from here says why. */
+const watch = async (p: Page) => {
+  const seen: string[] = []; saw.set(p, seen);
+  p.on('console', (m) => { if (m.type() !== 'log') seen.push(m.text()); }); p.on('pageerror', (e) => seen.push(String(e)));
+  await p.addInitScript(() => {
+    const at = (globalThis as any).__met = [] as string[], note = (s: string) => at.push(`${Math.round(performance.now())} ${s}`), Real = RTCPeerConnection;
+    const line = (c: RTCDataChannel) => { note(`line ${c.readyState}`); for (const e of ['open', 'close', 'error']) c.addEventListener(e, () => note(`line ${e}`)); c.addEventListener('message', (e) => note(typeof e.data === 'string' ? `heard ${e.data.slice(0, 12)}` : `took ${e.data.byteLength}`)); };
+    globalThis.RTCPeerConnection = class extends Real {
+      constructor(...a: any[]) {
+        super(...a); note('made');
+        this.addEventListener('connectionstatechange', () => note(this.connectionState)); this.addEventListener('iceconnectionstatechange', () => note(`ice ${this.iceConnectionState}`)); this.addEventListener('icegatheringstatechange', () => note(`gathering ${this.iceGatheringState}`));
+        this.addEventListener('icecandidate', (e) => { if (e.candidate) note(`reached at ${e.candidate.candidate.split(' ').slice(2, 8).join(' ')}`); }); this.addEventListener('datachannel', (e) => line(e.channel));
+      }
+      createDataChannel(...a: [string]) { const c = super.createDataChannel(...a); line(c); return c; }
+    };
+  });
+};
+const saw = new WeakMap<Page, string[]>();
+async function matched(...both: Page[]) {
+  try { for (const p of both) await expect(p.getByText(MATCHED)).toBeVisible({ timeout: 15_000 }); } catch (e) {
+    const told = await Promise.all(both.map(async (p, i) => `Device ${i + 1}: ${(await p.getByRole('dialog').innerText().catch(() => 'no sheet')).replace(/\s+/g, ' ').slice(0, 300)}\n  ${[...await p.evaluate(() => [...(globalThis as any).__met ?? [], `${Math.round(performance.now())} now`]).catch(() => []), ...saw.get(p) ?? []].join('\n  ')}`));
+    throw new Error(`${(e as Error).message}\n${told.join('\n')}`);
+  }
+}
 /** The desktop shows a code, the phone scans it, and both say so. */
 async function scan(desk: Page, phone: Page) {
   const code = await show(desk);
   await phone.goto(`/#meet=${code}`);
   await phone.getByRole('button', { name: 'Match up', exact: true }).click();
-  for (const p of [desk, phone]) { await expect(p.getByText(MATCHED)).toBeVisible({ timeout: 15_000 }); await p.getByRole('button', { name: 'Done', exact: true }).click(); }
+  await matched(desk, phone);
+  for (const p of [desk, phone]) await p.getByRole('button', { name: 'Done', exact: true }).click();
   return code;
 }
 const take = async (p: Page) => { await tab(p, 'Today'); await p.getByRole('main').getByRole('button', { name: /Ipamorelin/ }).first().click(); await p.getByRole('button', { name: 'Log dose', exact: true }).click(); await expect(p.getByRole('button', { name: 'Log dose', exact: true })).toHaveCount(0); };
@@ -110,7 +136,21 @@ test('the camera inside the app reads the code', async ({ page: phone, browser }
   await phone.getByRole('button', { name: /Sync my devices/ }).click();
   await sane(phone);
   await phone.getByRole('button', { name: 'Scan a code', exact: true }).click();
-  for (const p of [desk, phone]) await expect(p.getByText(MATCHED)).toBeVisible({ timeout: 15_000 });
+  await matched(desk, phone);
+  await desk.context().close();
+});
+test('a line that loses what is said too early still matches both', async ({ page: phone, browser }) => {
+  const { desk } = await two(phone, browser);
+  // Chrome does this now and then on the device that scanned: the line says it is open, and what is sent goes nowhere
+  await phone.addInitScript(() => {
+    const heard = new WeakSet<RTCDataChannel>(), send = RTCDataChannel.prototype.send;
+    const Real = RTCPeerConnection;
+    globalThis.RTCPeerConnection = class extends Real { constructor(...a: any[]) { super(...a); this.addEventListener('datachannel', (e) => e.channel.addEventListener('message', () => heard.add(e.channel))); } };
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, x: any) { if (heard.has(this)) send.call(this, x); };
+  });
+  await phone.reload();
+  await scan(desk, phone);
+  await expect.poll(() => log(phone)).toEqual({ doses: 0, workouts: 1 });
   await desk.context().close();
 });
 test('a code is good once, a wrong one says so, and with no camera it can be typed', async ({ page: phone, browser }) => {
