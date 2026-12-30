@@ -97,11 +97,14 @@ async function swap(pc: RTCPeerConnection, ch: RTCDataChannel, k: Keys, role: Ro
   // a phone that went to sleep does not say so
   const quiet = setInterval(() => { if (Date.now() - last > 30_000) cut(); }, 2000);
   const or = <T>(p: Promise<T>) => Promise.race([p, broke]);
+  /** Chrome can call a line it was just handed open, and then not open for a moment. Sending in that moment throws, so what is said waits for it. */
+  const up = async () => { while (ch.readyState !== 'open') await or(new Promise<void>((ok) => setTimeout(ok, 20))); };
   try {
     const mine = data.value, none = bare(mine);
     const send = async () => {
       const body = none ? new Uint8Array(0) : await seal(await packCopy(mine, thisDevice(), Date.now()), k, `log.${role}`);
       if (body.length > MOST) throw no('big');
+      await up();
       say({ t: 'log', name: thisDevice(), size: body.length });
       ch.bufferedAmountLowThreshold = 262_144;
       for (let i = 0; i < body.length; i += PIECE) {
@@ -111,7 +114,7 @@ async function swap(pc: RTCPeerConnection, ch: RTCDataChannel, k: Keys, role: Ro
     };
     const take = async (): Promise<Done> => {
       const h = await or(theirs), out: Done = { name: h.name, came: 0, twice: 0, gave: !none };
-      if (!h.size) { if (none) throw no('empty'); say({ t: 'got' }); return out; }
+      if (!h.size) { if (none) throw no('empty'); await up(); say({ t: 'got' }); return out; }
       try {
         let copy: Copy;
         try { copy = await openCopy(await unseal(new Uint8Array(await new Blob(parts).arrayBuffer()), k, `log.${other}`)); } catch (e) { throw no(e instanceof BackupError && e.code === 'newer' ? 'newer' : 'damaged'); }
