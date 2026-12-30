@@ -17,13 +17,27 @@ export function stepNear(p: Protocol, day: Day): Step {
 }
 export const isRunning = (p: Protocol, day: Day) => !p.deleted && (!p.endDate || p.endDate >= day);
 
+/** Shorter time off than this, such as weekends, is part of a running plan. */
+const OFF_DAYS = 7;
+type Pause = { from: Day; to: Day };
 /**
- * The stretches it is stopped for. A step that begins inside one ends it: whoever plans a dose for a day in a break means to be back
- * that day. The one from the plan's first day on is left whole, since an import puts it there for the time before anything was logged.
+ * The stretches it is stopped for. A step that begins inside one is due from its own day: whoever plans a dose for a day in a break means
+ * to be back that day. When that step runs in cycles of its own, the break goes on after its first days on, since it was planned up to
+ * the step that ends it. The one from the plan's first day on is left whole: an import puts it there for the time before anything was logged.
  */
-export function pausesOf(p: Protocol): { from: Day; to: Day }[] {
-  const steps = sortedSteps(p);
-  return (p.pauses ?? []).map((x) => { const back = x.from > (steps[0]?.from ?? '') ? steps.find((s) => s.from > x.from && s.from <= x.to) : undefined; return back ? { from: x.from, to: addDays(back.from, -1) } : x; });
+export function pausesOf(p: Protocol): Pause[] {
+  const steps = sortedSteps(p), out: Pause[] = [];
+  for (const x of p.pauses ?? []) {
+    let rest: Pause | null = x;
+    while (rest) {
+      const { from, to }: Pause = rest, i: number = x.from > (steps[0]?.from ?? '') ? steps.findIndex((s) => s.from > from && s.from <= to) : -1, s: Step | undefined = steps[i], c = s?.schedule.cycle;
+      out.push(s ? { from, to: addDays(s.from, -1) } : rest);
+      // the days on come first only when the cycle is counted from this step
+      const again: Day | null = s && c && c.on > 0 && c.off >= OFF_DAYS && cycleStart(steps, i) === s.from ? addDays(s.from, c.on) : null;
+      rest = again && again <= to && !steps.some((y) => y.from > s.from && y.from <= again) ? { from: again, to } : null;
+    }
+  }
+  return out;
 }
 /** Days on and off are counted from where this cycle began, so a dose change in the middle does not restart it. */
 function cycleStart(steps: Step[], i: number): Day {
@@ -73,8 +87,6 @@ export function nextSlot(p: Protocol, after: Day, answered: Set<string>): Slot |
   return null;
 }
 
-/** Shorter time off than this, such as weekends, is part of a running plan. */
-const OFF_DAYS = 7;
 export interface Standing { p: Protocol; state: 'running' | 'upcoming' | 'stopped'; /** the next planned dose nobody has answered */ next: Slot | null; /** it was taken before, so it resumes and does not start */ again: boolean }
 /** Where a plan stands today: running, still to begin or in its weeks off, or over. */
 export function standing(p: Protocol, doses: Dose[], day: Day): Standing {

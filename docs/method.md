@@ -179,7 +179,7 @@ The weight change on a dose comes only from weigh-ins made on it, give or take t
   stops and asks whether the number was units. Tablets run far higher, so the limit goes by how it is taken. A drug sold as both asks which one it is, and quotes that one's label.
 - "2,500" is refused, because it is 2.5 in one country and 2500 in another.
 - A dose can finish one vial and start the next, and comes off both. A pause leaves the plan as it was.
-- A step that begins inside a pause ends the pause, so its doses are due from its own day.
+- A step that begins inside a pause is due from its own day. If it runs in cycles, the pause goes on after its first days on.
 - Correcting a step's start day moves the end of the pause before it, and any days on and off counted from the old day.
 - Supply counts a mixed vial only up to its discard date, 28 days unless you set another.
 - Late-dose text is quoted from a label, or there is none. Unknown stays unknown.

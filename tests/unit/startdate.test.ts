@@ -40,4 +40,16 @@ describe('a step that begins inside a pause', () => {
     const plain = plan([['2026-01-01', s()], ['2026-06-01', s()]], [{ from: '2026-03-01', to: '2026-05-31' }]);
     expect(pausesOf(plain)).toEqual(plain.pauses);
   });
+  it('goes on after the first days on of a run in cycles, so the next run is the next one planned', () => {
+    const c = (from?: string) => s({ cycle: { on: 28, off: 100, ...(from ? { from } : {}) } });
+    const q = plan([['2026-03-01', s()], ['2026-07-10', c()], ['2027-01-05', c('2027-01-05')]], [{ from: '2026-04-01', to: '2027-01-04' }]);
+    expect(pausesOf(q)).toEqual([{ from: '2026-04-01', to: '2026-07-09' }, { from: '2026-08-07', to: '2027-01-04' }]);
+    const days = slots(q, '2026-04-01', '2027-02-28').map((x) => x.day);
+    expect([days[0], days[27], days[28], days.at(-1), days.length]).toEqual(['2026-07-10', '2026-08-06', '2027-01-05', '2027-02-01', 56]);
+    expect(runDays(q, '2026-07-10', '2027-01-05')).toBe(28);
+  });
+  it('ends for good when the step inside it has no weeks off', () => {
+    const q = plan([['2026-03-01', s()], ['2026-07-10', s({ cycle: { on: 5, off: 2 } })]], [{ from: '2026-04-01', to: '2027-01-04' }]);
+    expect(pausesOf(q)).toEqual([{ from: '2026-04-01', to: '2026-07-09' }]);
+  });
 });
