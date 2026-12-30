@@ -139,6 +139,20 @@ test('the camera inside the app reads the code', async ({ page: phone, browser }
   await matched(desk, phone);
   await desk.context().close();
 });
+test('a line that loses what is said too early still matches both', async ({ page: phone, browser }) => {
+  const { desk } = await two(phone, browser);
+  // Chrome does this now and then on the device that scanned: the line says it is open, and what is sent goes nowhere
+  await phone.addInitScript(() => {
+    const heard = new WeakSet<RTCDataChannel>(), send = RTCDataChannel.prototype.send;
+    const Real = RTCPeerConnection;
+    globalThis.RTCPeerConnection = class extends Real { constructor(...a: any[]) { super(...a); this.addEventListener('datachannel', (e) => e.channel.addEventListener('message', () => heard.add(e.channel))); } };
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, x: any) { if (heard.has(this)) send.call(this, x); };
+  });
+  await phone.reload();
+  await scan(desk, phone);
+  await expect.poll(() => log(phone)).toEqual({ doses: 0, workouts: 1 });
+  await desk.context().close();
+});
 test('a code is good once, a wrong one says so, and with no camera it can be typed', async ({ page: phone, browser }) => {
   const { desk } = await two(phone, browser);
   const code = await scan(desk, phone);
