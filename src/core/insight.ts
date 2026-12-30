@@ -2,7 +2,7 @@ import { CLEAR, nearby } from './breaks';
 import { addDays, daysBetween } from './dates';
 import { trend, trendOn, weighIns } from './body';
 import { compound } from './compounds';
-import { gapDays, sortedSteps } from './schedule';
+import { gapDays, sortedSteps, pausesOf } from './schedule';
 import { against, atBodies, BASE_BEFORE, baseline, beforeStart, bestOf, evenly, heaviestBody, HOLD, indexSeries, lighterBody, matched, median, RECENT_DAYS, sessionMap, smaller, strengthIndex, tooFar, top, weightOn, type Best, type Session, type SessionMap } from './strength';
 import { convert } from './units';
 import type { BodyDay, Break, Data, Day, Exercise, Protocol, Step } from './types';
@@ -140,7 +140,7 @@ export function stepsTaken(d: Data, p: Protocol, asOf: Day): { step: Step; from:
     const near = (n: number) => (was === undefined || was === step.amount ? Math.abs(n - step.amount) <= step.amount * 0.1 : Math.abs(n - step.amount) < Math.abs(n - was) && n >= step.amount * 0.75 && n <= step.amount * 1.5);
     const first = mine.find((x, k) => x.day >= addDays(step.from, -1) && x.day < end && x.amount !== null && (near(x.amount) || (half > 1 && near(mine.slice(k).filter((y) => y.day <= addDays(x.day, half)).reduce((s, y) => s + (y.amount ?? 0), 0)))));
     // restarted after a stop: it begins on its day, or the weeks off would read as weeks on the dose
-    if (!first && p.pauses?.some((x) => addDays(x.to, 1) === step.from)) return [{ step, from: step.from }];
+    if (!first && pausesOf(p).some((x) => addDays(x.to, 1) === step.from)) return [{ step, from: step.from }];
     if (first) return [{ step, from: i && first.day > step.from ? first.day : step.from }];
     // nothing at all logged in it says nothing; other amounts, or a dose still to come, say it has not begun
     const some = mine.some((x) => x.day >= step.from && x.day < end);
@@ -189,7 +189,7 @@ export function byDose(d: Data, p: Protocol, o: Overview): StepRow[] {
 /** Asked for by several screens and cards, and the slowest thing here after years of logging. */
 const rowsOf = new WeakMap<Overview, Map<Protocol, StepRow[]>>();
 /** Weeks without it, from a stop and a restart. Shorter ones are a missed dose, not a stretch of their own. */
-const breaks = (p: Protocol) => (p.pauses ?? []).filter((x) => daysBetween(x.from, x.to) >= 13);
+const breaks = (p: Protocol) => pausesOf(p).filter((x) => daysBetween(x.from, x.to) >= 13);
 /** Another incretin drug that took over after this one was stopped: from then on the time is not "off" anything. */
 export function successor(d: Data, p: Protocol): { p: Protocol; from: Day } | null {
   if (!p.endDate || !compound(p.compoundId)?.incretin) return null;

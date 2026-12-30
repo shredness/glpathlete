@@ -187,7 +187,7 @@ function StepSheet({ p, step, onClose, onStep }: { p: Protocol; step?: Step; onC
   const moved = shift ? new Map(later.map((x) => [x.s.id, x.to])) : new Map<string, Day>();
   // a new day for a weekly shot: the one still planned just before it would land a day or two earlier, at the full dose
   const skipped = off && off.was >= t && off.was < start && !answered(p, d.doses, t, addDays(off.was, 1)).has(slots(p, off.was, off.was)[0]?.key ?? '') && slots(p, off.was, off.was).length ? off.was : null, swap = !!skipped && instead;
-  const pauses = step && !fork ? movePauses(p.pauses, step.from, start) : p.pauses;
+  const pauses = step && !fork ? movePauses(p.pauses, step.from, start) : p.pauses?.filter((x) => x.from !== start);
   const plan2: Protocol = { ...p, ...(pauses ? { pauses } : {}), ...(swap ? { pauses: [...(pauses ?? []), { from: skipped!, to: addDays(start, -1) }] } : {}), steps: [...p.steps.filter((x) => x.id !== next.id).map((x) => (moved.has(x.id) ? { ...x, from: moved.get(x.id)! } : x)), next].sort((a, b) => a.from.localeCompare(b.from)) };
   const fill = start < t && amount ? d.doses.filter((x) => inside(x, start) && x.note === FILLED && x.status === 'taken' && x.amount !== amount) : [];
   const x = amount && prev ? amount / prev.amount : 1;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { moveCycle, movePauses } from '../../src/core/schedule';
+import { moveCycle, movePauses, nextSlot, pausesOf, runDays, slots, standing } from '../../src/core/schedule';
+import type { Protocol, Schedule } from '../../src/core/types';
 
 describe('correcting the day a step starts', () => {
   const gap = [{ from: '2026-10-01', to: '2027-10-31' }];
@@ -19,5 +20,24 @@ describe('correcting the day a step starts', () => {
     expect(moveCycle(s('2027-11-01'), '2027-11-01', '2026-11-01')).toEqual(s('2026-11-01'));
     expect(moveCycle(s('2026-03-01'), '2027-11-01', '2026-11-01')).toEqual(s('2026-03-01'));
     expect(moveCycle(s(), '2027-11-01', '2026-11-01')).toEqual(s());
+  });
+});
+
+describe('a step that begins inside a pause', () => {
+  const s = (x: Partial<Schedule> = {}): Schedule => ({ every: 'days', n: 1, days: [], times: ['08:00'], ...x });
+  const plan = (from: [string, Schedule][], pauses: Protocol['pauses']): Protocol => ({ id: 'p', updatedAt: 1, name: 'Testpeptide', compoundId: null, route: 'injection', unit: 'mg', color: 0, endDate: null, pauses, steps: from.map(([d, schedule]) => ({ id: d, from: d, amount: 1, schedule })) });
+  const p = plan([['2026-03-01', s()], ['2026-07-10', s({ cycle: { on: 28, off: 300 } })], ['2027-01-05', s()]], [{ from: '2026-04-01', to: '2027-01-04' }]);
+  it('is due from its own day, and the break before it holds', () => {
+    expect(nextSlot(p, '2026-04-08', new Set())?.day).toBe('2026-07-10');
+    expect(standing(p, [], '2026-04-08')).toMatchObject({ state: 'upcoming', next: { day: '2026-07-10' }, again: true });
+    expect(slots(p, '2026-04-01', '2027-01-04')).toHaveLength(28);
+    expect(runDays(p, '2026-07-10', '2027-01-05')).toBeGreaterThan(0);
+  });
+  it('leaves the time before anything was logged as it is, and a pause with no step in it', () => {
+    const early = plan([['2026-01-01', s()], ['2026-02-01', s()]], [{ from: '2026-01-01', to: '2026-02-20' }]);
+    expect(pausesOf(early)).toEqual(early.pauses);
+    expect(slots(early, '2026-01-01', '2026-02-22')).toHaveLength(2);
+    const plain = plan([['2026-01-01', s()], ['2026-06-01', s()]], [{ from: '2026-03-01', to: '2026-05-31' }]);
+    expect(pausesOf(plain)).toEqual(plain.pauses);
   });
 });

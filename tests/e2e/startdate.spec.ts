@@ -1,4 +1,4 @@
-import { daily, expect, protocol, sane, seed, test } from './help';
+import { daily, expect, protocol, sane, seed, tab, test } from './help';
 
 /** One run is over, a year of pause was planned, and the next run was given the wrong year. */
 const cycle = (from: string) => ({ ...daily(1), cycle: { on: 28, off: 28, from } });
@@ -34,4 +34,14 @@ test('changing the dose on a day that is taken leads to the step that has it', a
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/Next dose Friday/)).toBeVisible();
+});
+
+test('a run added inside a planned break is the next dose, on its page and in the list', async ({ page }) => {
+  const mid = { id: 'mid', from: '2026-07-10', amount: 2, schedule: cycle('2026-07-10') };
+  await seed(page, '2026-04-08T07:00:00', { protocols: [{ ...plan, steps: [plan.steps[0], mid, plan.steps[1]] }] });
+  await page.goto('/#protocol/p');
+  await expect(page.getByText(/Next dose 10 Jul/)).toBeVisible();
+  await expect(page.locator('.steps')).not.toContainText('0 days');
+  await tab(page, 'Peptides');
+  await expect(page.getByRole('main')).toContainText('Resumes 10 Jul');
 });
