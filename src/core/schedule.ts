@@ -17,6 +17,28 @@ export function stepNear(p: Protocol, day: Day): Step {
 }
 export const isRunning = (p: Protocol, day: Day) => !p.deleted && (!p.endDate || p.endDate >= day);
 
+/** Shorter time off than this, such as weekends, is part of a running plan. */
+const OFF_DAYS = 7;
+type Pause = { from: Day; to: Day };
+/**
+ * The stretches it is stopped for. A step that begins inside one is due from its own day: whoever plans a dose for a day in a break means
+ * to be back that day. When that step runs in cycles of its own, the break goes on after its first days on, since it was planned up to
+ * the step that ends it. The one from the plan's first day on is left whole: an import puts it there for the time before anything was logged.
+ */
+export function pausesOf(p: Protocol): Pause[] {
+  const steps = sortedSteps(p), out: Pause[] = [];
+  for (const x of p.pauses ?? []) {
+    let rest: Pause | null = x;
+    while (rest) {
+      const { from, to }: Pause = rest, i: number = x.from > (steps[0]?.from ?? '') ? steps.findIndex((s) => s.from > from && s.from <= to) : -1, s: Step | undefined = steps[i], c = s?.schedule.cycle;
+      out.push(s ? { from, to: addDays(s.from, -1) } : rest);
+      // the days on come first only when the cycle is counted from this step
+      const again: Day | null = s && c && c.on > 0 && c.off >= OFF_DAYS && cycleStart(steps, i) === s.from ? addDays(s.from, c.on) : null;
+      rest = again && again <= to && !steps.some((y) => y.from > s.from && y.from <= again) ? { from: again, to } : null;
+    }
+  }
+  return out;
+}
 /** Days on and off are counted from where this cycle began, so a dose change in the middle does not restart it. */
 function cycleStart(steps: Step[], i: number): Day {
   const c = steps[i].schedule.cycle;
@@ -40,11 +62,12 @@ export function slots(p: Protocol, from: Day, to: Day): Slot[] {
   if (!steps.length) return out;
   let day = from > steps[0].from ? from : steps[0].from;
   const end = p.endDate && p.endDate < to ? p.endDate : to;
+  const pauses = pausesOf(p);
   let i = 0;
   while (day <= end) {
     while (i + 1 < steps.length && steps[i + 1].from <= day) i++;
     const s = steps[i];
-    if (!p.pauses?.some((x) => day >= x.from && day <= x.to) && onDay(s, day, cycleStart(steps, i))) {
+    if (!pauses.some((x) => day >= x.from && day <= x.to) && onDay(s, day, cycleStart(steps, i))) {
       const times = s.schedule.times.length ? [...s.schedule.times].sort() : ['08:00'];
       times.forEach((time) => out.push({ key: `${day}#${time}`, day, time, step: s, protocolId: p.id }));
     }
@@ -64,8 +87,6 @@ export function nextSlot(p: Protocol, after: Day, answered: Set<string>): Slot |
   return null;
 }
 
-/** Shorter time off than this, such as weekends, is part of a running plan. */
-const OFF_DAYS = 7;
 export interface Standing { p: Protocol; state: 'running' | 'upcoming' | 'stopped'; /** the next planned dose nobody has answered */ next: Slot | null; /** it was taken before, so it resumes and does not start */ again: boolean }
 /** Where a plan stands today: running, still to begin or in its weeks off, or over. */
 export function standing(p: Protocol, doses: Dose[], day: Day): Standing {
@@ -76,7 +97,7 @@ export function standing(p: Protocol, doses: Dose[], day: Day): Standing {
   if (!again) return { p, state: 'upcoming', next, again };
   const i = steps.findLastIndex((s) => s.from <= day), c = steps[i].schedule.cycle;
   const off = !!c && c.on > 0 && c.off >= OFF_DAYS && steps[i].schedule.every !== 'asNeeded' && mod(daysBetween(cycleStart(steps, i), day), c.on + c.off) >= c.on;
-  const paused = !!p.pauses?.some((x) => day >= x.from && day <= x.to && daysBetween(x.from, x.to) + 1 >= OFF_DAYS);
+  const paused = pausesOf(p).some((x) => day >= x.from && day <= x.to && daysBetween(x.from, x.to) + 1 >= OFF_DAYS);
   return { p, state: !off && !paused ? 'running' : next ? 'upcoming' : 'stopped', next, again };
 }
 /**
@@ -260,10 +281,21 @@ export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day, to:
   return a;
 }
 
+/**
+ * The pauses once a step's start day is corrected. The pause that ran up to the old day runs up to the new one, and one that the new
+ * day falls inside ends before it. Left as they were, they would hide the doses of the day the step was moved to.
+ */
+export function movePauses(pauses: Protocol['pauses'], was: Day, now: Day): Protocol['pauses'] {
+  if (was === now) return pauses;
+  return pauses?.map((x) => (addDays(x.to, 1) === was || (x.from <= now && now <= x.to && x.to < was) ? { from: x.from, to: addDays(now, -1) } : x)).filter((x) => x.from <= x.to);
+}
+/** Days on and off that an import counts from the step's own first day move along with that day. */
+export const moveCycle = (s: Schedule, was: Day, now: Day): Schedule => (s.cycle?.from === was ? { ...s, cycle: { ...s.cycle, from: now } } : s);
+
 /** Days a stretch of the plan really ran, with any pause taken out. */
 export function runDays(p: Protocol, from: Day, to: Day): number {
   let n = daysBetween(from, to);
-  for (const x of p.pauses ?? []) {
+  for (const x of pausesOf(p)) {
     const a = x.from > from ? x.from : from, b = addDays(x.to, 1) < to ? addDays(x.to, 1) : to;
     if (a < b) n -= daysBetween(a, b);
   }

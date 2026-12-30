@@ -9,7 +9,7 @@ import { barrel, checkGap } from '../core/mix';
 import { plan } from '../core/portion';
 import { compound } from '../core/compounds';
 import { notices, type Notice } from '../core/notices';
-import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, gapDays, stepOn, forgotten, type Due } from '../core/schedule';
+import { answered, dueOn, isRunning, lastTaken, nextSlot, kin, gapDays, stepOn, forgotten, type Due, pausesOf } from '../core/schedule';
 import { siteName } from '../core/sites';
 import type { Data } from '../core/types';
 import { backFrom, days, offOn, SETTLE } from '../core/breaks';
@@ -41,7 +41,7 @@ export function doseBands(d: Data, end: string) {
   if (!p) return undefined;
   type Band = { from: string; to: string; label: string };
   const of = (q: typeof p): Band[] => {
-    const st = stepsTaken(d, q, end), gaps = (q.pauses ?? []).filter((x) => daysBetween(x.from, x.to) >= 13 && x.from < end);
+    const st = stepsTaken(d, q, end), gaps = pausesOf(q).filter((x) => daysBetween(x.from, x.to) >= 13 && x.from < end);
     return st.flatMap(({ step: s, from }, i) => {
       const to = st[i + 1]?.from ?? (q.endDate && q.endDate < end ? q.endDate : end), g = gaps.find((x) => x.from > from && x.from < to);
       return [{ from, to: g?.from ?? to, label: showDose(s.amount, q.unit) }, ...(g ? [{ from: g.from, to, label: 'Off' }] : [])];
