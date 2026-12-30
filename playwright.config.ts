@@ -3,11 +3,15 @@ import { defineConfig, devices } from '@playwright/test';
 // so that a time written in a test means the same to the test and to the page
 process.env.TZ = 'America/New_York';
 
+// Two browsers that match up find each other by names on the local network, and a test machine does not always answer for them. Here
+// they use the plain address instead. The app does nothing different.
+const LOCAL = ['--disable-features=WebRtcHideLocalIpsWithMdns'];
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
   reporter: [['list']],
-  use: { actionTimeout: 6000, baseURL: process.env.SYNC_URL ?? 'http://localhost:4173', timezoneId: 'America/New_York', locale: 'en-US' },
+  use: { actionTimeout: 6000, baseURL: process.env.SYNC_URL ?? 'http://localhost:4173', timezoneId: 'America/New_York', locale: 'en-US', launchOptions: { args: LOCAL } },
   webServer: { command: 'npx vite preview --port 4173 --strictPort', url: 'http://localhost:4173', reuseExistingServer: !process.env.CI },
   projects: [
     { name: 'phone', testIgnore: /(android|desk)\.spec\.ts/, use: { actionTimeout: 6000, viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true } },
