@@ -260,6 +260,17 @@ export function adherence(p: Protocol, doses: Dose[], from: Day, today: Day, to:
   return a;
 }
 
+/**
+ * The pauses once a step's start day is corrected. The pause that ran up to the old day runs up to the new one, and one that the new
+ * day falls inside ends before it. Left as they were, they would hide the doses of the day the step was moved to.
+ */
+export function movePauses(pauses: Protocol['pauses'], was: Day, now: Day): Protocol['pauses'] {
+  if (was === now) return pauses;
+  return pauses?.map((x) => (addDays(x.to, 1) === was || (x.from <= now && now <= x.to && x.to < was) ? { from: x.from, to: addDays(now, -1) } : x)).filter((x) => x.from <= x.to);
+}
+/** Days on and off that an import counts from the step's own first day move along with that day. */
+export const moveCycle = (s: Schedule, was: Day, now: Day): Schedule => (s.cycle?.from === was ? { ...s, cycle: { ...s.cycle, from: now } } : s);
+
 /** Days a stretch of the plan really ran, with any pause taken out. */
 export function runDays(p: Protocol, from: Day, to: Day): number {
   let n = daysBetween(from, to);

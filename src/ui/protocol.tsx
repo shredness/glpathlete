@@ -4,7 +4,7 @@ import { hoursBetween, addDays, dayNum, daysBetween, fmtDay, fmtTime, fmtWeekday
 import { partsOf, APPROVAL_WORD, CHECKED, compound, PILLS, COMPOUNDS, findCompounds, GLOBAL_DRO, SPORT_WORD, USADA, WADA, type Compound } from '../core/compounds';
 import { CURVE_MIN_HALF_LIFE, levelAt } from '../core/levels';
 import { barrel, barrelKind, BARRELS, checkDraw, checkSize, draw, sayDose, waterFor, type Check } from '../core/mix';
-import { adherence, answered, cycleEnd, FILLED, inOrder, meant, isRunning, lastTaken, midSchedule, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, type Standing, stepNear, stepOn } from '../core/schedule';
+import { adherence, answered, cycleEnd, FILLED, inOrder, meant, isRunning, lastTaken, midSchedule, moveCycle, movePauses, nextSlot, offRhythm, runDays, saySchedule, sayTimes, slots, sortedSteps, type Standing, stepNear, stepOn } from '../core/schedule';
 import { lookOf, holder, holders, needsMix, plan, portion, vialName } from '../core/portion';
 import { reactions, siteName } from '../core/sites';
 import type { BarrelId, Day, Dose, DoseUnit, Protocol, Route, Schedule, Step, Vial } from '../core/types';
@@ -82,6 +82,7 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [newId] = useState(uid);
+  const [step, setStep] = useState<Step | null>(null);
   const live = data.value.protocols.filter((p) => !p.deleted);
   if (!picked) {
     const hits = findCompounds(q), plain = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -121,7 +122,7 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
   const who = <><Field label="Name" error={tried && !name.trim() ? 'Give it a name.' : null}>{(id, h) => <input id={id} aria-describedby={h} value={name} onInput={(e) => setName(e.currentTarget.value)} />}</Field>
     <Seg label="How you take it" value={route} onChange={way} options={ROUTES} /></>;
   const note = <Field label="Notes">{(id) => <textarea id={id} rows={2} value={notes} onInput={(e) => setNotes(e.currentTarget.value)} />}</Field>;
-  return (
+  return (<>
     <Sheet title={edit ? 'Edit details' : picked.c ? `${name || picked.c.name}, ${ROUTES.find((r) => r.v === route)!.l.toLowerCase()}` : 'Add a peptide'} onClose={onClose} foot={<button type="button" class="btn" disabled={busy || blocked} onClick={submit}>{edit ? 'Save changes' : 'Add to my plan'}</button>}>
       {!short && who}
       {short && picked.c!.pill && <Seg show label="Which one is it?" value={route === 'oral' ? 'oral' : 'injection'} onChange={way} options={[{ v: 'injection', l: 'The weekly shot' }, { v: 'oral', l: 'The daily tablet' }]} />}
@@ -143,16 +144,18 @@ export function ProtocolEditor({ onClose, edit }: { onClose: () => void; edit?: 
       {edit && <Field label="Unit" hint={used ? 'Fixed once doses are logged, so old entries keep their meaning.' : undefined}>{(id, h) => <select id={id} aria-describedby={h} disabled={!!used} value={unit} onChange={(e) => { setUnit(e.currentTarget.value as DoseUnit); setSure(false); }}>{UNITS.map((u) => <option key={u.v}>{u.v}</option>)}</select>}</Field>}
       {edit && unit !== edit.unit && <p class="check care" role="status">The number stays: {showDose(cur!.amount, edit.unit)} becomes {showDose(cur!.amount, unit)}. If the dose itself is right, change it under Change dose instead.</p>}
       {edit && size && <SizeCheck c={size} sure={sure} set={setSure} />}
+      {edit && <fieldset><legend>Start dates and doses</legend><ul class="rows pick">{sortedSteps(edit).map((s) => <li key={s.id}><button type="button" class="line" onClick={() => setStep(s)}><span class="grow"><b>{s.from > day.value ? 'Starts' : 'Started'} {fmtDay(s.from, day.value)}</b><small>{showDose(s.amount, edit.unit)}, {midSchedule(s.schedule)}</small></span><Icon n="next" size={18} /></button></li>)}</ul></fieldset>}
       {short ? <details><summary>Name, how you take it, notes</summary>{who}{note}</details> : note}
     </Sheet>
-  );
+    {edit && step && <StepSheet p={edit} step={step} onClose={() => setStep(null)} />}
+  </>);
 }
 
 const SizeCheck = ({ c, sure, set }: { c: Check; sure: boolean; set: (v: boolean) => void }) => (<><Checks list={[c]} />{c.level === 'stop' && <label class="tick"><input type="checkbox" checked={sure} onChange={(e) => set(e.currentTarget.checked)} /><span>I have checked, and this is right</span></label>}</>);
 
 const sayDay = (x: Day) => `${fmtWeekday(x)} ${fmtDay(x, day.value)}`;
 
-function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: () => void }) {
+function StepSheet({ p, step, onClose, onStep }: { p: Protocol; step?: Step; onClose: () => void; /** goes to a step that is already in the plan */ onStep?: (s: Step) => void }) {
   const t = day.value, d = data.value;
   const cur = stepNear(p, t);
   const open = nextSlot(p, t, new Set(answered(p, d.doses, t, addDays(t, 60)).keys()));
@@ -176,15 +179,16 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
   const lived = !!step && step.from < t && step.id === cur.id && d.doses.some((x) => inside(x, step.from));
   const fork = lived && changed && when === 'now' && !!open && open.day > step!.from;
   const start = fork ? open!.day : from;
-  const clash = p.steps.some((s) => s.id !== step?.id && s.from === start) || (fork && start === step!.from);
+  const there = p.steps.find((s) => s.id !== step?.id && s.from === start), clash = !!there || (fork && start === step!.from);
   const prev = fork ? step! : sortedSteps(p).filter((s) => s.id !== step?.id && s.from < start).at(-1);
-  const next: Step = { id: step && !fork ? step.id : newId, from: start, amount: amount ?? 0, schedule: counted(sch, step && !fork && start === step.from ? step.schedule : null, prev?.schedule ?? null), ...(step?.newCycle && !fork ? { newCycle: true } : {}) };
+  const next: Step = { id: step && !fork ? step.id : newId, from: start, amount: amount ?? 0, schedule: counted(step && !fork ? moveCycle(sch, step.from, start) : sch, step && !fork && start === step.from ? step.schedule : null, prev?.schedule ?? null), ...(step?.newCycle && !fork ? { newCycle: true } : {}) };
   const off = offRhythm(prev, start, sch);
   const later = sortedSteps(p).filter((s) => s.from > start && s.id !== next.id).map((s) => ({ s, o: offRhythm(next, s.from, s.schedule) })).filter((x) => x.o).map(({ s, o }) => ({ s, to: daysBetween(o!.was, s.from) <= daysBetween(s.from, o!.fits) && o!.was > start ? o!.was : o!.fits }));
   const moved = shift ? new Map(later.map((x) => [x.s.id, x.to])) : new Map<string, Day>();
   // a new day for a weekly shot: the one still planned just before it would land a day or two earlier, at the full dose
   const skipped = off && off.was >= t && off.was < start && !answered(p, d.doses, t, addDays(off.was, 1)).has(slots(p, off.was, off.was)[0]?.key ?? '') && slots(p, off.was, off.was).length ? off.was : null, swap = !!skipped && instead;
-  const plan2: Protocol = { ...p, ...(swap ? { pauses: [...(p.pauses ?? []), { from: skipped!, to: addDays(start, -1) }] } : {}), steps: [...p.steps.filter((x) => x.id !== next.id).map((x) => (moved.has(x.id) ? { ...x, from: moved.get(x.id)! } : x)), next].sort((a, b) => a.from.localeCompare(b.from)) };
+  const pauses = step && !fork ? movePauses(p.pauses, step.from, start) : p.pauses;
+  const plan2: Protocol = { ...p, ...(pauses ? { pauses } : {}), ...(swap ? { pauses: [...(pauses ?? []), { from: skipped!, to: addDays(start, -1) }] } : {}), steps: [...p.steps.filter((x) => x.id !== next.id).map((x) => (moved.has(x.id) ? { ...x, from: moved.get(x.id)! } : x)), next].sort((a, b) => a.from.localeCompare(b.from)) };
   const fill = start < t && amount ? d.doses.filter((x) => inside(x, start) && x.note === FILLED && x.status === 'taken' && x.amount !== amount) : [];
   const x = amount && prev ? amount / prev.amount : 1;
   const size: Check | null = checkSize(amount, p.unit, c, p.route) ?? (x >= 5 ? { level: 'stop', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check mg against mcg, and the decimal point.` } : x >= 2.5 ? { level: 'care', text: `${showDose(amount!, p.unit)} is ${num(x, 1)} times the dose before it. Check it against what was prescribed.` } : null);
@@ -208,7 +212,8 @@ function StepSheet({ p, step, onClose }: { p: Protocol; step?: Step; onClose: ()
       {size && <SizeCheck c={size} sure={sure} set={setSure} />}
       {will && was && <p class="hint">From what you have open: {will.charAt(0).toLowerCase() + will.slice(1)}. Today's {showDose(cur.amount, p.unit)} is {was.replace(/^Draw /, '').replace(/ from the.*/, '')}.</p>}
       {up && c?.warns?.filter((w) => PILLS.includes(w)).map((w) => <p key={w} class="note">From the label: {w.replace(/^B/, 'b')}</p>)}
-      {!fork && <Field label="From" error={clash ? 'Another step starts that day. Edit that one.' : null} hint={step ? undefined : 'Everything before this day stays as it was.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" value={from} onChange={(e) => e.currentTarget.value && setFrom(e.currentTarget.value)} />}</Field>}
+      {!fork && <Field label="From" error={there ? `${showDose(there.amount, p.unit)} is already in your plan from this day.` : null} hint={step ? undefined : 'Everything before this day stays as it was. To correct a start date, use Edit at the top of the page.'}>{(id, h) => <input id={id} aria-describedby={h} type="date" value={from} onChange={(e) => e.currentTarget.value && setFrom(e.currentTarget.value)} />}</Field>}
+      {there && onStep && <button type="button" class="btn ghost wide" onClick={() => onStep(there)}>Change that one, or its date</button>}
       {off && <div class="check care" role="status"><p>{sayDay(start)} moves your dose day. By your plan so far, it falls on {sayDay(off.was)} and {sayDay(off.fits)}.</p><button type="button" class="link" onClick={() => setFrom(off.fits)}>Start {sayDay(off.fits)} instead</button></div>}
       {skipped && <Switch label={`Skip the one on ${sayDay(skipped)}`} hint={`${sayDay(start)} takes its place. Leave this off to take both, ${daysBetween(skipped, start) === 1 ? 'one day' : `${daysBetween(skipped, start)} days`} apart.`} on={instead} onChange={setInstead} />}
       {near > 0 && <p class="check care" role="status">{sayDay(line[near - 1].slice(0, 10))} and {sayDay(line[near].slice(0, 10))} are {num(hoursBetween(line[near - 1], line[near]), 0)} hours apart. The label says to leave at least {c!.minGapH} hours between shots.</p>}
@@ -567,7 +572,7 @@ export function ProtocolPage() {
       {dose && <DoseSheet {...dose} onClose={() => setDose(null)} />}
       {gaps && <GapsSheet of={[p]} from={addDays(t, -90)} onClose={() => setGaps(false)} />}
       {remind && <CalendarSheet onClose={() => setRemind(false)} />}
-      {step && <StepSheet p={p} step={step === 'new' ? undefined : step} onClose={() => setStep(null)} />}
+      {step && <StepSheet key={step === 'new' ? 'new' : step.id} p={p} step={step === 'new' ? undefined : step} onClose={() => setStep(null)} onStep={setStep} />}
       {vial && <VialSheet p={p} vial={vial === 'new' ? undefined : vial} onClose={() => setVial(null)} onMix={(v) => setMix(v)} />}
       {ending && <StopSheet p={p} onClose={() => setEnding(false)} />}
       {back && <RestartSheet p={p} onClose={() => setBack(false)} />}
